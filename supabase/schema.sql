@@ -554,10 +554,12 @@ BEGIN
     RAISE EXCEPTION 'Item no encontrado: %', p_item_id;
   END IF;
 
-  -- Seguridad: el actor debe ser quien llama. Sin esto, un usuario podía mandar el UUID de otra
-  -- persona y mover inventario de un negocio ajeno. auth.uid() es NULL solo para service_role /
-  -- triggers internos (anon no tiene EXECUTE), que siguen funcionando.
-  IF auth.uid() IS NOT NULL AND p_actor_user_id IS DISTINCT FROM auth.uid() THEN
+  -- Seguridad: el actor debe ser quien llama. Sin esto, cualquiera podía mandar el UUID de otra
+  -- persona y mover inventario de un negocio ajeno. Solo se exceptúan service_role y una sesión
+  -- directa de administrador de la base (psql); anon ya no tiene EXECUTE.
+  IF p_actor_user_id IS DISTINCT FROM auth.uid()
+     AND coalesce(auth.role(), '') <> 'service_role'
+     AND session_user NOT IN ('postgres', 'supabase_admin') THEN
     RAISE EXCEPTION 'El usuario del movimiento no coincide con la sesión';
   END IF;
 
@@ -621,6 +623,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 REVOKE ALL ON FUNCTION apply_inventory_movement FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION apply_inventory_movement FROM anon;
 GRANT EXECUTE ON FUNCTION apply_inventory_movement TO authenticated;
 
 -- Auto-descuento de inventario al recibir un pago (ref_entity_id = payment.id)

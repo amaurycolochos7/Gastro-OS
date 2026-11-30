@@ -7,9 +7,12 @@ Estado al 30-nov-2026 (autorizados por el usuario):
   Prueba local: 5 entradas simultáneas de +1 → +5 exacto y 5 movimientos registrados.
 - **S3 resuelto**: el ticket de corte muestra el negocio y quien cierra (sin "GastroOS Business",
   "Cajero Actual" ni "by").
-- **S4**: código listo (`supabase/schema.sql` + `supabase/inventory-actor-guard.sql`), aplicado y
-  probado en local (un actor distinto a la sesión se rechaza). **Falta aplicarlo en la base de
-  producción** (requiere acceso al servidor).
+- **S4 resuelto y aplicado en producción** (30-nov-2026, respaldo previo en
+  `/root/backups/apply_inventory_movement-pre-S4-*.sql`). Además de exigir que el actor sea
+  `auth.uid()`, se encontró que **`anon` (sin sesión) también tenía EXECUTE** sobre la función por los
+  privilegios por defecto de Supabase; se revocó. Probado en local por la API: sin sesión → permiso
+  denegado; otro usuario con el UUID del dueño → rechazado; el dueño con su sesión → correcto.
+  Permisos finales: `authenticated`, `service_role`, `postgres`.
 - **Defecto adicional encontrado y corregido**: al finalizar un corte de caja, el asistente borraba el
   resumen al cerrarse, así que no aparecía "Corte realizado", no se podía imprimir el ticket y la
   pantalla seguía mostrando el turno como activo. Prueba `cash-close`: corte completo con ticket.

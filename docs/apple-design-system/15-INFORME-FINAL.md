@@ -59,8 +59,8 @@ autorización del usuario. Sin migraciones de base de datos.
 - 13 errores de ESLint preexistentes (orden de declaración en cargas iniciales de Caja, POS, Inicio y estados de cuenta).
 
 ## Bloqueado / requiere autorización
-- S4 (la RPC de inventario confiaba en el usuario que manda el cliente): migración lista y probada en
-  local; falta aplicarla en la base de producción (requiere acceso al servidor). S1–S3 resueltos.
+- Ninguno de los hallazgos S1–S4 sigue abierto: S4 se aplicó en producción el 30-nov-2026 (incluye
+  revocar EXECUTE a `anon`).
 
 ## Criterios de aceptación (§42)
 | # | Criterio | Estado | Evidencia |
