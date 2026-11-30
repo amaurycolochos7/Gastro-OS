@@ -33,6 +33,27 @@ const nextConfig: NextConfig = {
         }
         return entries;
       };
+
+      // Sistema de diseño en un solo chunk compartido: los componentes de UI
+      // (Icon, Button, Field, Overlay, Data…) quedan por debajo del umbral de
+      // splitChunks y se duplicaban dentro de cada página (+4–6 KB gz por ruta).
+      // Así se descargan una vez y quedan en caché para todas las pantallas.
+      const splitChunks = config.optimization?.splitChunks;
+      if (splitChunks && typeof splitChunks === "object") {
+        splitChunks.cacheGroups = {
+          ...(splitChunks.cacheGroups || {}),
+          gastroUi: {
+            test: /[\\/]src[\\/](components[\\/](ui|layout)[\\/]|components[\\/]LimitReachedModal|lib[\\/](navigation|format|support|context[\\/]DialogContext))/,
+            name: "gastro-ui",
+            chunks: "all",
+            minChunks: 2,
+            minSize: 0,
+            priority: 30,
+            enforce: true,
+            reuseExistingChunk: true,
+          },
+        };
+      }
     }
     return config;
   },
