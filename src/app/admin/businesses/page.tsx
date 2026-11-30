@@ -1,8 +1,15 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Icon, type IconName } from '@/components/ui/Icon'
+import { Page, PageHeader } from '@/components/ui/Page'
+import { DataTable, Toolbar, Tabs, KeyValue, ListGroup, ListRow, type Column } from '@/components/ui/Data'
+import { Select, SearchInput, FormField, Textarea, Input } from '@/components/ui/Field'
+import { Badge, EmptyState, LoadingState, ProgressBar, InlineAlert, StatusIndicator, type BadgeTone } from '@/components/ui/Feedback'
+import { Drawer, Modal } from '@/components/ui/Overlay'
+import { Button, IconButton } from '@/components/ui/Button'
+import { useToast } from '@/components/ui/Toast'
 
 interface Business {
     id: string
@@ -59,75 +66,6 @@ type SortField = 'created_at' | 'period_end' | 'mrr' | 'name'
 type SortDir = 'asc' | 'desc'
 type DrawerTab = 'subscription' | 'limits' | 'activity' | 'operation' | 'actions'
 
-// -- SVG icon components --
-const IconUser = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-        <path d="M10 8a3 3 0 100-6 3 3 0 000 6zM3.465 14.493a1.23 1.23 0 00.41 1.412A9.957 9.957 0 0010 18c2.31 0 4.438-.784 6.131-2.1.43-.333.604-.903.408-1.41a7.002 7.002 0 00-13.074.003z" />
-    </svg>
-)
-
-const IconStore = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-        <path d="M2.879 7.121A3 3 0 007.243 6h5.514a3 3 0 004.364 1.121L18 6.088V14a2 2 0 01-2 2H4a2 2 0 01-2-2V6.088l.879 1.033z" />
-        <path fillRule="evenodd" d="M2 3a1 1 0 011-1h14a1 1 0 011 1v1H2V3z" clipRule="evenodd" />
-    </svg>
-)
-
-const IconCalendar = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-        <path fillRule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clipRule="evenodd" />
-    </svg>
-)
-
-const IconClock = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 000-1.5h-3.25V5z" clipRule="evenodd" />
-    </svg>
-)
-
-const IconPlan = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-        <path fillRule="evenodd" d="M1 2.75A.75.75 0 011.75 2h16.5a.75.75 0 010 1.5H18v8.75A2.75 2.75 0 0115.25 15h-1.072l.798 3.06a.75.75 0 01-1.452.38L13.41 18H6.59l-.114.44a.75.75 0 01-1.452-.38L5.823 15H4.75A2.75 2.75 0 012 12.25V3.5h-.25A.75.75 0 011 2.75z" clipRule="evenodd" />
-    </svg>
-)
-
-const IconCheck = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="12" height="12">
-        <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd" />
-    </svg>
-)
-
-const IconXMark = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="14" height="14">
-        <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
-    </svg>
-)
-
-const IconSearch = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-        <path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" />
-    </svg>
-)
-
-const IconDownload = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-        <path d="M10.75 2.75a.75.75 0 00-1.5 0v8.614L6.295 8.235a.75.75 0 10-1.09 1.03l4.25 4.5a.75.75 0 001.09 0l4.25-4.5a.75.75 0 00-1.09-1.03l-2.955 3.129V2.75z" />
-        <path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z" />
-    </svg>
-)
-
-const IconSort = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-        <path fillRule="evenodd" d="M2 3.75A.75.75 0 012.75 3h11.5a.75.75 0 010 1.5H2.75A.75.75 0 012 3.75zM2 7.5a.75.75 0 01.75-.75h7.508a.75.75 0 010 1.5H2.75A.75.75 0 012 7.5zM14 7a.75.75 0 01.75.75v6.59l1.95-2.1a.75.75 0 111.1 1.02l-3.25 3.5a.75.75 0 01-1.1 0l-3.25-3.5a.75.75 0 111.1-1.02l1.95 2.1V7.75A.75.75 0 0114 7zM2 11.25a.75.75 0 01.75-.75h4.562a.75.75 0 010 1.5H2.75a.75.75 0 01-.75-.75z" clipRule="evenodd" />
-    </svg>
-)
-
-const IconClose = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
-        <path fillRule="evenodd" d="M5.47 5.47a.75.75 0 011.06 0L12 10.94l5.47-5.47a.75.75 0 111.06 1.06L13.06 12l5.47 5.47a.75.75 0 11-1.06 1.06L12 13.06l-5.47 5.47a.75.75 0 01-1.06-1.06L10.94 12 5.47 6.53a.75.75 0 010-1.06z" clipRule="evenodd" />
-    </svg>
-)
-
 const STATUS_LABELS: Record<string, string> = {
     trialing: 'Trial',
     active: 'Activo',
@@ -137,22 +75,13 @@ const STATUS_LABELS: Record<string, string> = {
     suspended: 'Suspendido',
 }
 
-const STATUS_COLORS: Record<string, string> = {
-    trialing: 'var(--warning-fill)',
-    active: 'var(--success-fill)',
-    suspended: 'var(--danger)',
-    past_due: 'var(--warning-fill)',
-    expired: 'var(--danger)',
-    canceled: 'var(--ink-2)',
-}
-
-// --- Usage bar color helper ---
-const getUsageColor = (used: number, limit: number): string => {
-    if (limit <= 0) return 'var(--accent)'
-    const pct = (used / limit) * 100
-    if (pct >= 90) return 'var(--danger)' // Red — at limit
-    if (pct >= 70) return 'var(--warning-fill)' // Amber — getting close
-    return 'var(--accent)'               // Normal purple
+const STATUS_TONES: Record<string, BadgeTone> = {
+    trialing: 'info',
+    active: 'success',
+    past_due: 'warning',
+    expired: 'danger',
+    canceled: 'neutral',
+    suspended: 'danger',
 }
 
 // --- Upsell signal helper ---
@@ -167,19 +96,20 @@ const getUpsellSignal = (biz: Business): UpsellSignal => {
 }
 
 // --- Relative time helper ---
-const timeAgo = (date: string): string => {
+const ONLINE = 'En línea'
+const timeAgo = (date: string, justNow: string = ONLINE): string => {
     const now = new Date()
     const d = new Date(date)
     const diffMs = now.getTime() - d.getTime()
     const diffMin = Math.floor(diffMs / 60000)
-    if (diffMin < 3) return '● En línea'
-    if (diffMin < 60) return `hace ${diffMin}m`
+    if (diffMin < 3) return justNow
+    if (diffMin < 60) return `hace ${diffMin} min`
     const diffH = Math.floor(diffMin / 60)
-    if (diffH < 24) return `hace ${diffH}h`
+    if (diffH < 24) return `hace ${diffH} h`
     const diffD = Math.floor(diffH / 24)
-    if (diffD < 30) return `hace ${diffD}d`
+    if (diffD < 30) return `hace ${diffD} d`
     const diffMo = Math.floor(diffD / 30)
-    return `hace ${diffMo}mo`
+    return `hace ${diffMo} mes${diffMo === 1 ? '' : 'es'}`
 }
 
 // --- Subscription-related actions for timeline ---
@@ -199,20 +129,10 @@ const TIMELINE_ICONS: Record<string, IconName> = {
     cancel_scheduled_change: 'x',
 }
 
-const TIMELINE_COLORS: Record<string, string> = {
-    assign_plan: 'var(--accent)',
-    unassign_plan: 'var(--danger)',
-    extend_trial: 'var(--warning-fill)',
-    suspend_business: 'var(--danger)',
-    unsuspend_business: 'var(--success-fill)',
-    schedule_plan_change: 'var(--info-fill)',
-    cancel_scheduled_change: 'var(--ink-2)',
-}
-
 const SORT_OPTIONS: { value: SortField; label: string }[] = [
     { value: 'created_at', label: 'Fecha de creación' },
     { value: 'period_end', label: 'Vencimiento' },
-    { value: 'mrr', label: 'Precio plan' },
+    { value: 'mrr', label: 'Precio del plan' },
     { value: 'name', label: 'Nombre' },
 ]
 
@@ -230,12 +150,12 @@ const MODE_LABELS: Record<string, string> = {
     restaurant: 'Restaurante',
 }
 
-const TAB_ITEMS: { key: DrawerTab; label: string }[] = [
-    { key: 'subscription', label: 'Suscripción' },
-    { key: 'limits', label: 'Límites' },
-    { key: 'activity', label: 'Actividad' },
-    { key: 'operation', label: 'Operación' },
-    { key: 'actions', label: 'Acciones' },
+const TAB_ITEMS: { value: DrawerTab; label: string }[] = [
+    { value: 'subscription', label: 'Suscripción' },
+    { value: 'limits', label: 'Límites' },
+    { value: 'activity', label: 'Actividad' },
+    { value: 'operation', label: 'Operación' },
+    { value: 'actions', label: 'Acciones' },
 ]
 
 const ACTION_LABELS: Record<string, string> = {
@@ -272,27 +192,87 @@ interface ActionModal {
     membersCount?: number
 }
 
-interface UndoToast {
-    message: string
-    businessId: string
-    previousPlanSlug: string | null
-    secondsLeft: number
+const formatDate = (d: string | null) => {
+    if (!d) return '—'
+    return new Date(d).toLocaleDateString('es-MX', {
+        day: 'numeric', month: 'short', year: 'numeric',
+    })
+}
+
+const formatDateTime = (d: string | null) => {
+    if (!d) return '—'
+    return new Date(d).toLocaleString('es-MX', {
+        day: 'numeric', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+    })
+}
+
+const intervalLabel = (interval: string) => interval === 'annual' ? 'año' : interval === 'trial' ? 'trial' : 'mes'
+
+/** Fecha que importa según el estado: fin del trial o fin del periodo pagado. */
+const expiryOf = (b: Business): string | null => {
+    if (b.sub_status === 'trialing') return b.trial_end
+    if (b.sub_status === 'active') return b.current_period_end
+    return null
+}
+
+function StatusBadge({ biz }: { biz: Pick<Business, 'deleted_at' | 'sub_status'> }) {
+    if (biz.deleted_at) return <Badge tone="danger" dot>Eliminado</Badge>
+    const s = biz.sub_status || ''
+    return <Badge tone={STATUS_TONES[s] || 'outline'} dot>{STATUS_LABELS[s] || 'Sin plan'}</Badge>
+}
+
+function Activity({ at }: { at: string | null }) {
+    if (!at) return <span className="adm-muted">—</span>
+    const text = timeAgo(at)
+    if (text === ONLINE) return <StatusIndicator tone="ok" label={ONLINE} pulse />
+    return <span className="adm-muted" title={formatDateTime(at)}>{text}</span>
+}
+
+function Usage({ biz }: { biz: Business }) {
+    const items = [
+        { label: 'Productos', used: biz.usage_products, limit: biz.limits_products },
+        { label: 'Ventas/día', used: biz.usage_orders_day, limit: biz.limits_orders_day },
+        { label: 'Usuarios', used: biz.usage_users, limit: biz.limits_users },
+    ]
+    return (
+        <div className="adm-usage">
+            {items.map((u) => (
+                <div key={u.label} className="adm-usage__item">
+                    <div className="adm-usage__head">
+                        <span>{u.label}</span>
+                        <span className="tabular">{u.used}/{u.limit}</span>
+                    </div>
+                    <ProgressBar value={u.used} max={u.limit} label={`${u.label}: ${u.used} de ${u.limit}`} usage />
+                </div>
+            ))}
+        </div>
+    )
+}
+
+function Signal({ biz }: { biz: Business }) {
+    const signal = getUpsellSignal(biz)
+    if (signal === 'at_limit') return <Badge tone="danger">Al límite</Badge>
+    if (signal === 'ready_upsell') return <Badge tone="accent">Listo para subir de plan</Badge>
+    return null
+}
+
+function SubHead({ children, danger }: { children: ReactNode; danger?: boolean }) {
+    return <h3 className={['adm-subhead', danger && 'adm-subhead--danger'].filter(Boolean).join(' ')}>{children}</h3>
 }
 
 export default function AdminBusinessesPage() {
+    const toast = useToast()
     const [businesses, setBusinesses] = useState<Business[]>([])
     const [plans, setPlans] = useState<Plan[]>([])
     const [loading, setLoading] = useState(true)
     const [actionLoading, setActionLoading] = useState<string | null>(null)
-    const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
     // Smart confirmation modal
     const [actionModal, setActionModal] = useState<ActionModal | null>(null)
     const [actionNote, setActionNote] = useState('')
 
-    // Undo toast
-    const [undoToast, setUndoToast] = useState<UndoToast | null>(null)
-    const undoTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+    // Undo (acción de deshacer en el aviso)
     const undoRevertRef = useRef<(() => Promise<void>) | null>(null)
 
     // Toolbar state
@@ -315,31 +295,30 @@ export default function AdminBusinessesPage() {
     // Delete confirmation state
     const [deleteConfirmName, setDeleteConfirmName] = useState('')
 
-    const supabase = createClient()
+    const supabase = useMemo(() => createClient(), [])
 
-    useEffect(() => { loadData() }, [])
-
-    const loadData = async () => {
-        const { data } = await supabase.rpc('admin_list_businesses', {
-            p_include_deleted: showDeleted,
-        })
+    const loadData = useCallback(async () => {
+        const [{ data }, { data: plansData }] = await Promise.all([
+            supabase.rpc('admin_list_businesses', { p_include_deleted: showDeleted }),
+            supabase
+                .from('plans')
+                .select('slug, name, price, billing_interval')
+                .eq('active', true)
+                .neq('slug', 'demo')
+                .order('price'),
+        ])
         if (data?.success) {
             setBusinesses(data.businesses || [])
         }
-
-        const { data: plansData } = await supabase
-            .from('plans')
-            .select('slug, name, price, billing_interval')
-            .eq('active', true)
-            .neq('slug', 'demo')
-            .order('price')
-
         if (plansData) setPlans(plansData)
         setLoading(false)
-    }
+    }, [supabase, showDeleted])
 
-    // Reload when showDeleted changes
-    useEffect(() => { loadData() }, [showDeleted])
+    // Carga inicial y al cambiar "Papelera".
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        loadData()
+    }, [loadData])
 
     const openDrawer = async (bizId: string) => {
         setSelectedBizId(bizId)
@@ -358,13 +337,19 @@ export default function AdminBusinessesPage() {
         setDrawerLoading(false)
     }
 
+    // Recarga el detalle sin regresar a la primera pestaña (tras una acción).
+    const refreshDrawer = async (bizId: string) => {
+        const { data } = await supabase.rpc('admin_get_business_detail', { p_business_id: bizId })
+        if (data?.success) setDrawerData(data)
+    }
+
     const closeDrawer = () => {
         setDrawerOpen(false)
         setSelectedBizId(null)
         setDrawerData(null)
     }
 
-    // Filtering + Sorting (same as before)
+    // Filtering + Sorting
     const filteredBusinesses = useMemo(() => {
         let result = [...businesses]
         if (search.trim()) {
@@ -427,7 +412,7 @@ export default function AdminBusinessesPage() {
         const csv = [headers, ...rows]
             .map((row) => row.map((c) => `"${c.replace(/"/g, '""')}"`).join(','))
             .join('\n')
-        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+        const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
@@ -550,16 +535,15 @@ export default function AdminBusinessesPage() {
     // Cancel scheduled change (direct, no modal needed)
     const cancelScheduledChange = async (businessId: string) => {
         setActionLoading(businessId)
-        setMessage(null)
         const { data } = await supabase.rpc('admin_cancel_scheduled_change', {
             p_business_id: businessId,
         })
         if (data?.success) {
-            setMessage({ type: 'success', text: data.message })
+            toast.success(data.message)
             loadData()
-            if (selectedBizId === businessId) openDrawer(businessId)
+            if (selectedBizId === businessId) refreshDrawer(businessId)
         } else {
-            setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+            toast.error(data?.message || 'Error desconocido')
         }
         setActionLoading(null)
     }
@@ -594,41 +578,22 @@ export default function AdminBusinessesPage() {
         })
     }
 
-    // Clear undo timer
-    const clearUndoTimer = useCallback(() => {
-        if (undoTimerRef.current) {
-            clearInterval(undoTimerRef.current)
-            undoTimerRef.current = null
-        }
-        undoRevertRef.current = null
-        setUndoToast(null)
-    }, [])
-
-    // Start undo countdown
-    const startUndoTimer = useCallback((message: string, businessId: string, previousPlanSlug: string | null, revertFn: () => Promise<void>) => {
-        clearUndoTimer()
-        undoRevertRef.current = revertFn
-        setUndoToast({ message, businessId, previousPlanSlug, secondsLeft: 10 })
-
-        undoTimerRef.current = setInterval(() => {
-            setUndoToast((prev) => {
-                if (!prev || prev.secondsLeft <= 1) {
-                    clearUndoTimer()
-                    return null
-                }
-                return { ...prev, secondsLeft: prev.secondsLeft - 1 }
-            })
-        }, 1000)
-    }, [clearUndoTimer])
-
-    // Execute undo (revert)
+    // Deshacer: el aviso muestra "Deshacer" durante 10 s.
     const handleUndo = useCallback(async () => {
         const revert = undoRevertRef.current
-        clearUndoTimer()
-        if (revert) {
-            await revert()
-        }
-    }, [clearUndoTimer])
+        undoRevertRef.current = null
+        if (revert) await revert()
+    }, [])
+
+    const offerUndo = (message: string, revertFn: () => Promise<void>) => {
+        undoRevertRef.current = revertFn
+        toast.show(message, { tone: 'success', duration: 10000, action: { label: 'Deshacer', onClick: handleUndo } })
+    }
+
+    const afterChange = (businessId: string) => {
+        loadData()
+        if (selectedBizId === businessId) refreshDrawer(businessId)
+    }
 
     // Execute confirmed action
     const executeAction = async () => {
@@ -638,11 +603,12 @@ export default function AdminBusinessesPage() {
         const { type, businessId, planSlug } = actionModal
         const previousPlan = businesses.find((b) => b.id === businessId)?.plan_code || null
         const note = actionNote.trim() || 'Acción desde admin panel'
+        const bizName = actionModal.businessName
 
         setActionModal(null)
         setActionNote('')
+        setDeleteConfirmName('')
         setActionLoading(businessId)
-        setMessage(null)
 
         if (type === 'assign' && planSlug) {
             const { data } = await supabase.rpc('admin_assign_plan', {
@@ -651,36 +617,26 @@ export default function AdminBusinessesPage() {
                 p_notes: note,
             })
             if (data?.success) {
-                setMessage({ type: 'success', text: data.message })
-                loadData()
-                if (selectedBizId === businessId) openDrawer(businessId)
-
-                // Start undo timer — revert = reassign previous plan or unassign
-                const bizName = actionModal.businessName
-                startUndoTimer(
-                    `Plan asignado a ${bizName}`,
-                    businessId,
-                    previousPlan,
-                    async () => {
-                        if (previousPlan) {
-                            await supabase.rpc('admin_assign_plan', {
-                                p_business_id: businessId,
-                                p_plan_slug: previousPlan,
-                                p_notes: `Undo: revertido desde ${planSlug} a ${previousPlan}`,
-                            })
-                        } else {
-                            await supabase.rpc('admin_unassign_plan', {
-                                p_business_id: businessId,
-                                p_notes: `Undo: revertido (se removió ${planSlug})`,
-                            })
-                        }
-                        setMessage({ type: 'success', text: 'Acción revertida correctamente' })
-                        loadData()
-                        if (selectedBizId === businessId) openDrawer(businessId)
+                afterChange(businessId)
+                // Deshacer = reasignar el plan anterior o quitar el plan
+                offerUndo(`Plan asignado a ${bizName}`, async () => {
+                    if (previousPlan) {
+                        await supabase.rpc('admin_assign_plan', {
+                            p_business_id: businessId,
+                            p_plan_slug: previousPlan,
+                            p_notes: `Undo: revertido desde ${planSlug} a ${previousPlan}`,
+                        })
+                    } else {
+                        await supabase.rpc('admin_unassign_plan', {
+                            p_business_id: businessId,
+                            p_notes: `Undo: revertido (se removió ${planSlug})`,
+                        })
                     }
-                )
+                    toast.success('Acción revertida correctamente')
+                    afterChange(businessId)
+                })
             } else {
-                setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+                toast.error(data?.message || 'Error desconocido')
             }
         }
 
@@ -690,31 +646,22 @@ export default function AdminBusinessesPage() {
                 p_notes: note,
             })
             if (data?.success) {
-                setMessage({ type: 'success', text: data.message })
-                loadData()
-                if (selectedBizId === businessId) openDrawer(businessId)
-
-                // Start undo timer — revert = reassign previous plan
+                afterChange(businessId)
                 if (previousPlan) {
-                    const bizName = actionModal.businessName
-                    startUndoTimer(
-                        `Plan desasignado de ${bizName}`,
-                        businessId,
-                        previousPlan,
-                        async () => {
-                            await supabase.rpc('admin_assign_plan', {
-                                p_business_id: businessId,
-                                p_plan_slug: previousPlan,
-                                p_notes: `Undo: re-asignado ${previousPlan}`,
-                            })
-                            setMessage({ type: 'success', text: 'Acción revertida correctamente' })
-                            loadData()
-                            if (selectedBizId === businessId) openDrawer(businessId)
-                        }
-                    )
+                    offerUndo(`Plan desasignado de ${bizName}`, async () => {
+                        await supabase.rpc('admin_assign_plan', {
+                            p_business_id: businessId,
+                            p_plan_slug: previousPlan,
+                            p_notes: `Undo: re-asignado ${previousPlan}`,
+                        })
+                        toast.success('Acción revertida correctamente')
+                        afterChange(businessId)
+                    })
+                } else {
+                    toast.success(data.message)
                 }
             } else {
-                setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+                toast.error(data?.message || 'Error desconocido')
             }
         }
 
@@ -726,11 +673,10 @@ export default function AdminBusinessesPage() {
                 p_notes: note,
             })
             if (data?.success) {
-                setMessage({ type: 'success', text: data.message })
-                loadData()
-                if (selectedBizId === businessId) openDrawer(businessId)
+                toast.success(data.message)
+                afterChange(businessId)
             } else {
-                setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+                toast.error(data?.message || 'Error desconocido')
             }
         }
 
@@ -741,11 +687,10 @@ export default function AdminBusinessesPage() {
                 p_notes: note,
             })
             if (data?.success) {
-                setMessage({ type: 'success', text: data.message })
-                loadData()
-                if (selectedBizId === businessId) openDrawer(businessId)
+                toast.success(data.message)
+                afterChange(businessId)
             } else {
-                setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+                toast.error(data?.message || 'Error desconocido')
             }
         }
 
@@ -756,11 +701,10 @@ export default function AdminBusinessesPage() {
                 p_notes: note,
             })
             if (data?.success) {
-                setMessage({ type: 'success', text: data.message })
-                loadData()
-                if (selectedBizId === businessId) openDrawer(businessId)
+                toast.success(data.message)
+                afterChange(businessId)
             } else {
-                setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+                toast.error(data?.message || 'Error desconocido')
             }
         }
 
@@ -772,11 +716,10 @@ export default function AdminBusinessesPage() {
                 p_notes: note,
             })
             if (data?.success) {
-                setMessage({ type: 'success', text: data.message })
-                loadData()
-                if (selectedBizId === businessId) openDrawer(businessId)
+                toast.success(data.message)
+                afterChange(businessId)
             } else {
-                setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+                toast.error(data?.message || 'Error desconocido')
             }
         }
 
@@ -787,11 +730,11 @@ export default function AdminBusinessesPage() {
                 p_notes: note,
             })
             if (data?.success) {
-                setMessage({ type: 'success', text: data.message })
+                toast.success(data.message)
                 closeDrawer()
                 loadData()
             } else {
-                setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+                toast.error(data?.message || 'Error desconocido')
             }
         }
 
@@ -802,35 +745,21 @@ export default function AdminBusinessesPage() {
                 p_notes: note || 'Restaurado desde admin panel',
             })
             if (data?.success) {
-                setMessage({ type: 'success', text: data.message })
+                toast.success(data.message)
                 closeDrawer()
                 loadData()
             } else {
-                setMessage({ type: 'error', text: data?.message || 'Error desconocido' })
+                toast.error(data?.message || 'Error desconocido')
             }
         }
 
         setActionLoading(null)
     }
 
-    // Cleanup timer on unmount
-    useEffect(() => {
-        return () => { if (undoTimerRef.current) clearInterval(undoTimerRef.current) }
-    }, [])
-
-    const formatDate = (d: string | null) => {
-        if (!d) return '—'
-        return new Date(d).toLocaleDateString('es-MX', {
-            day: 'numeric', month: 'short', year: 'numeric',
-        })
-    }
-
-    const formatDateTime = (d: string | null) => {
-        if (!d) return '—'
-        return new Date(d).toLocaleString('es-MX', {
-            day: 'numeric', month: 'short', year: 'numeric',
-            hour: '2-digit', minute: '2-digit',
-        })
+    const closeActionModal = () => {
+        setActionModal(null)
+        setActionNote('')
+        setDeleteConfirmName('')
     }
 
     const uniqueTypes = useMemo(() => Array.from(new Set(businesses.map((b) => b.type))), [businesses])
@@ -849,910 +778,503 @@ export default function AdminBusinessesPage() {
 
     // Get business data for drawer actions
     const selectedBiz = businesses.find((b) => b.id === selectedBizId)
+    const busy = !!selectedBiz && actionLoading === selectedBiz.id
 
     if (loading) {
-        return (
-            <div className="admin-loading">
-                <div className="admin-loading__spinner" />
-                Cargando negocios...
-            </div>
-        )
+        return <LoadingState label="Cargando negocios…" />
     }
 
+    const columns: Column<Business>[] = [
+        {
+            key: 'name',
+            header: 'Negocio',
+            render: (b) => (
+                <div className="adm-biz">
+                    <span className="adm-biz__name">{b.name}</span>
+                    <span className="adm-biz__sub">{b.owner_email || 'Sin dueño'} · {TYPE_LABELS[b.type] || b.type}</span>
+                </div>
+            ),
+        },
+        { key: 'status', header: 'Estado', render: (b) => <StatusBadge biz={b} /> },
+        { key: 'plan', header: 'Plan', render: (b) => b.plan_code || <span className="adm-muted">—</span> },
+        { key: 'expiry', header: 'Vence', muted: true, render: (b) => formatDate(expiryOf(b)) },
+        { key: 'mrr', header: 'MRR', numeric: true, render: (b) => `$${b.plan_price || 0}` },
+        { key: 'activity', header: 'Actividad', render: (b) => <Activity at={b.last_activity} /> },
+        {
+            key: 'usage',
+            header: 'Uso',
+            width: 220,
+            render: (b) => (
+                <div className="adm-usage-cell">
+                    <Usage biz={b} />
+                    <Signal biz={b} />
+                </div>
+            ),
+        },
+    ]
+
+    const renderMobile = (b: Business) => (
+        <button type="button" className="adm-card" onClick={() => openDrawer(b.id)}>
+            <span className="adm-card__head">
+                <span className="adm-biz__name">{b.name}</span>
+                <StatusBadge biz={b} />
+            </span>
+            <span className="adm-biz__sub">{b.owner_email || 'Sin dueño'}</span>
+            <span className="adm-card__meta">
+                <span>{b.plan_code || 'Sin plan'} · ${b.plan_price || 0}</span>
+                {expiryOf(b) && <span>Vence {formatDate(expiryOf(b))}</span>}
+                <Activity at={b.last_activity} />
+            </span>
+            <Usage biz={b} />
+            <Signal biz={b} />
+        </button>
+    )
+
+    // Botones de plan (asignar o programar)
+    const planButton = (plan: Plan, onClick: () => void, current?: boolean) => (
+        <button
+            key={plan.slug}
+            type="button"
+            className={['adm-plan', current && 'is-current'].filter(Boolean).join(' ')}
+            onClick={onClick}
+            disabled={busy || current}
+            aria-pressed={current || undefined}
+        >
+            <span className="adm-plan__name">
+                {current && <Icon name="check" size={16} />}
+                {plan.name}
+            </span>
+            <span className="adm-plan__price">${plan.price}/{intervalLabel(plan.billing_interval)}</span>
+        </button>
+    )
+
+    const dangerType = actionModal && ['unassign', 'suspend', 'delete'].includes(actionModal.type)
+
     return (
-        <div>
-            {/* Page header */}
-            <div className="admin-page-header">
-                <h2 className="admin-page-title">
-                    Negocios
-                    <span className="admin-page-title__count">
-                        ({filteredBusinesses.length}{filteredBusinesses.length !== businesses.length ? ` de ${businesses.length}` : ''})
-                    </span>
-                </h2>
-                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                    <button
-                        className={`admin-toolbar__select ${showDeleted ? 'admin-toolbar__select--active' : ''}`}
-                        onClick={() => setShowDeleted(!showDeleted)}
-                        style={{ cursor: 'pointer', padding: '0.4rem 0.8rem', borderRadius: '8px', border: '1px solid var(--admin-border)', background: showDeleted ? 'var(--danger-soft)' : 'transparent', color: showDeleted ? 'var(--danger)' : 'inherit', fontSize: '0.8rem', fontWeight: 500 }}
-                    >
-                        Papelera
-                    </button>
-                    <button className="admin-export-btn" onClick={exportCSV}>
-                        <IconDownload />
-                        Exportar CSV
-                    </button>
-                </div>
-            </div>
+        <Page width="wide">
+            <PageHeader
+                title="Negocios"
+                subtitle={`${filteredBusinesses.length}${filteredBusinesses.length !== businesses.length ? ` de ${businesses.length}` : ''} ${showDeleted ? 'en total, incluidos los eliminados' : 'negocios'}`}
+                actions={
+                    <>
+                        <Button
+                            variant={showDeleted ? 'danger-tinted' : 'secondary'}
+                            leadingIcon="trash"
+                            aria-pressed={showDeleted}
+                            onClick={() => setShowDeleted(!showDeleted)}
+                        >
+                            {showDeleted ? 'Ocultar eliminados' : 'Ver eliminados'}
+                        </Button>
+                        <Button variant="secondary" leadingIcon="download" onClick={exportCSV}>
+                            Exportar CSV
+                        </Button>
+                    </>
+                }
+            />
 
-            {/* Operator Toolbar */}
-            <div className="admin-toolbar">
-                <div className="admin-toolbar__search">
-                    <IconSearch />
-                    <input
-                        type="text"
-                        placeholder="Buscar por nombre, email o ID..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="admin-toolbar__search-input"
+            <Toolbar className="adm-toolbar">
+                <SearchInput
+                    className="ui-toolbar__search"
+                    value={search}
+                    onChange={setSearch}
+                    placeholder="Buscar por nombre, correo o ID"
+                    label="Buscar negocios"
+                />
+                <Select aria-label="Filtrar por estado" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+                    <option value="all">Todos los estados</option>
+                    <option value="trialing">Trial</option>
+                    <option value="active">Activo</option>
+                    <option value="expired">Expirado</option>
+                    <option value="past_due">Vencido</option>
+                    <option value="canceled">Cancelado</option>
+                    <option value="suspended">Suspendido</option>
+                    <option value="none">Sin plan</option>
+                </Select>
+                <Select aria-label="Filtrar por plan" value={filterPlan} onChange={(e) => setFilterPlan(e.target.value)}>
+                    <option value="all">Todos los planes</option>
+                    {uniquePlans.map((p) => <option key={p} value={p}>{p}</option>)}
+                </Select>
+                <Select aria-label="Filtrar por tipo" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+                    <option value="all">Todos los tipos</option>
+                    {uniqueTypes.map((t) => <option key={t} value={t}>{TYPE_LABELS[t] || t}</option>)}
+                </Select>
+                <Select aria-label="Filtrar por vencimiento" value={filterExpiry} onChange={(e) => setFilterExpiry(Number(e.target.value))}>
+                    <option value={0}>Cualquier vencimiento</option>
+                    <option value={7}>Vence en 7 días</option>
+                    <option value={15}>Vence en 15 días</option>
+                    <option value={30}>Vence en 30 días</option>
+                </Select>
+                <span className="adm-sort">
+                    <Select aria-label="Ordenar por" value={sortField} onChange={(e) => setSortField(e.target.value as SortField)}>
+                        {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </Select>
+                    <IconButton
+                        variant="secondary"
+                        icon={sortDir === 'asc' ? 'chevronUp' : 'chevronDown'}
+                        label={sortDir === 'asc' ? 'Orden ascendente (cambiar a descendente)' : 'Orden descendente (cambiar a ascendente)'}
+                        onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}
                     />
-                    {search && (
-                        <button className="admin-toolbar__search-clear" onClick={() => setSearch('')}>
-                            <IconXMark />
-                        </button>
-                    )}
-                </div>
-                <div className="admin-toolbar__filters">
-                    <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
-                        className={`admin-toolbar__select ${filterStatus !== 'all' ? 'admin-toolbar__select--active' : ''}`}>
-                        <option value="all">Estado: Todos</option>
-                        <option value="trialing">Trial</option>
-                        <option value="active">Activo</option>
-                        <option value="expired">Vencido</option>
-                        <option value="past_due">Pago pendiente</option>
-                        <option value="canceled">Cancelado</option>
-                        <option value="none">Sin plan</option>
-                    </select>
-                    <select value={filterPlan} onChange={(e) => setFilterPlan(e.target.value)}
-                        className={`admin-toolbar__select ${filterPlan !== 'all' ? 'admin-toolbar__select--active' : ''}`}>
-                        <option value="all">Plan: Todos</option>
-                        {uniquePlans.map((p) => <option key={p} value={p}>{p}</option>)}
-                    </select>
-                    <select value={filterType} onChange={(e) => setFilterType(e.target.value)}
-                        className={`admin-toolbar__select ${filterType !== 'all' ? 'admin-toolbar__select--active' : ''}`}>
-                        <option value="all">Modo: Todos</option>
-                        {uniqueTypes.map((t) => <option key={t} value={t}>{TYPE_LABELS[t] || t}</option>)}
-                    </select>
-                    <select value={filterExpiry} onChange={(e) => setFilterExpiry(Number(e.target.value))}
-                        className={`admin-toolbar__select ${filterExpiry > 0 ? 'admin-toolbar__select--active' : ''}`}>
-                        <option value={0}>Vence en: —</option>
-                        <option value={7}>Vence en 7 días</option>
-                        <option value={15}>Vence en 15 días</option>
-                        <option value={30}>Vence en 30 días</option>
-                    </select>
-                    <div className="admin-toolbar__divider" />
-                    <div className="admin-toolbar__sort">
-                        <IconSort />
-                        <select value={sortField} onChange={(e) => setSortField(e.target.value as SortField)}
-                            className="admin-toolbar__select admin-toolbar__select--sort">
-                            {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                        </select>
-                        <button className="admin-toolbar__sort-dir"
-                            onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}
-                            title={sortDir === 'asc' ? 'Ascendente' : 'Descendente'}>
-                            {sortDir === 'asc' ? '↑' : '↓'}
-                        </button>
-                    </div>
-                    {activeFilters > 0 && (
-                        <button className="admin-toolbar__clear" onClick={clearFilters}>
-                            Limpiar filtros ({activeFilters})
-                        </button>
-                    )}
-                </div>
-            </div>
-
-            {/* Toast messages */}
-            {message && (
-                <div className={`admin-toast admin-toast--${message.type}`}>
-                    {message.text}
-                </div>
-            )}
-
-            {/* Business list — simplified cards, click to open drawer */}
-            <div className="admin-biz-list">
-                {filteredBusinesses.map((biz) => (
-                    <div
-                        key={biz.id}
-                        className={`admin-biz-card ${selectedBizId === biz.id ? 'admin-biz-card--selected' : ''}`}
-                        onClick={() => openDrawer(biz.id)}
-                        style={{ cursor: 'pointer' }}
-                    >
-                        <div className="admin-biz-card__inner">
-                            <div className="admin-biz-card__info">
-                                <div className="admin-biz-card__header">
-                                    <h3 className="admin-biz-card__name">{biz.name}</h3>
-                                    {biz.deleted_at ? (
-                                        <span className="admin-badge" style={{ background: 'var(--danger-soft)', color: 'var(--danger)', border: '1px solid var(--danger-soft)' }}>
-                                            ELIMINADO
-                                        </span>
-                                    ) : (
-                                        <span className={`admin-badge admin-badge--${biz.sub_status || 'none'}`}>
-                                            {STATUS_LABELS[biz.sub_status || ''] || 'Sin plan'}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="admin-biz-card__meta">
-                                    <span className="admin-biz-card__meta-item">
-                                        <IconUser /> {biz.owner_email || 'Sin owner'}
-                                    </span>
-                                    <span className="admin-biz-card__meta-item">
-                                        <IconStore /> {TYPE_LABELS[biz.type] || biz.type}
-                                    </span>
-                                    <span className="admin-biz-card__meta-item">
-                                        <IconCalendar /> {formatDate(biz.created_at)}
-                                    </span>
-                                    {biz.plan_code && (
-                                        <span className="admin-biz-card__meta-item">
-                                            <IconPlan /> {biz.plan_code}
-                                        </span>
-                                    )}
-                                    {biz.trial_end && biz.sub_status === 'trialing' && (
-                                        <span className="admin-biz-card__meta-item">
-                                            <IconClock /> Vence: {formatDate(biz.trial_end)}
-                                        </span>
-                                    )}
-                                    {biz.current_period_end && biz.sub_status === 'active' && (
-                                        <span className="admin-biz-card__meta-item">
-                                            <IconClock /> Hasta: {formatDate(biz.current_period_end)}
-                                        </span>
-                                    )}
-                                </div>
-
-                                {/* SaaS Insights: MRR & Activity + Upsell signal */}
-                                <div className="admin-biz-card__insights">
-                                    <div className="admin-insight-item">
-                                        <span className="admin-insight-label">MRR</span>
-                                        <span className="admin-insight-value">
-                                            {biz.plan_price ? `$${biz.plan_price}` : '$0'}
-                                        </span>
-                                    </div>
-                                    <div className="admin-insight-item">
-                                        <span className="admin-insight-label">Actividad</span>
-                                        {(() => {
-                                            const actText = biz.last_activity ? timeAgo(biz.last_activity) : '—'
-                                            const isOnline = actText.includes('En línea')
-                                            return (
-                                                <span
-                                                    className="admin-insight-value"
-                                                    title={biz.last_activity ? formatDateTime(biz.last_activity) : ''}
-                                                    style={isOnline ? { color: 'var(--success-fill)', fontWeight: 600 } : undefined}
-                                                >
-                                                    {actText}
-                                                </span>
-                                            )
-                                        })()}
-                                    </div>
-                                    {(() => {
-                                        const signal = getUpsellSignal(biz)
-                                        if (signal === 'at_limit') return (
-                                            <span className="admin-upsell-badge admin-upsell-badge--limit" title="Al menos un recurso al 95%+">
-                                                <Icon name="flame" size={16} /> Al límite
-                                            </span>
-                                        )
-                                        if (signal === 'ready_upsell') return (
-                                            <span className="admin-upsell-badge admin-upsell-badge--ready" title="Uso alto, listo para upgrade">
-                                                ⬆️ Upsell
-                                            </span>
-                                        )
-                                        return null
-                                    })()}
-                                </div>
-
-                                {/* Usage Bars — color-coded */}
-                                <div className="admin-biz-card__usage">
-                                    {/* Products */}
-                                    <div className="admin-usage-item">
-                                        <div className="admin-usage-header">
-                                            <span>Prod</span>
-                                            <span>{biz.usage_products}/{biz.limits_products}</span>
-                                        </div>
-                                        <div className="admin-usage-bar">
-                                            <div
-                                                className="admin-usage-fill"
-                                                style={{
-                                                    width: `${Math.min((biz.usage_products / biz.limits_products) * 100, 100)}%`,
-                                                    background: getUsageColor(biz.usage_products, biz.limits_products),
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                    {/* Orders */}
-                                    <div className="admin-usage-item">
-                                        <div className="admin-usage-header">
-                                            <span>Ventas/día</span>
-                                            <span>{biz.usage_orders_day}/{biz.limits_orders_day}</span>
-                                        </div>
-                                        <div className="admin-usage-bar">
-                                            <div
-                                                className="admin-usage-fill"
-                                                style={{
-                                                    width: `${Math.min((biz.usage_orders_day / biz.limits_orders_day) * 100, 100)}%`,
-                                                    background: getUsageColor(biz.usage_orders_day, biz.limits_orders_day),
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                    {/* Users */}
-                                    <div className="admin-usage-item">
-                                        <div className="admin-usage-header">
-                                            <span>Usuarios</span>
-                                            <span>{biz.usage_users}/{biz.limits_users}</span>
-                                        </div>
-                                        <div className="admin-usage-bar">
-                                            <div
-                                                className="admin-usage-fill"
-                                                style={{
-                                                    width: `${Math.min((biz.usage_users / biz.limits_users) * 100, 100)}%`,
-                                                    background: getUsageColor(biz.usage_users, biz.limits_users),
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                ))}
-
-                {filteredBusinesses.length === 0 && businesses.length > 0 && (
-                    <div className="admin-empty">
-                        <IconSearch />
-                        <div style={{ marginTop: '0.5rem' }}>No se encontraron negocios con los filtros actuales.</div>
-                        <button className="admin-toolbar__clear" onClick={clearFilters} style={{ marginTop: '0.75rem' }}>
-                            Limpiar filtros
-                        </button>
-                    </div>
+                </span>
+                {activeFilters > 0 && (
+                    <Button variant="plain" onClick={clearFilters}>Limpiar filtros ({activeFilters})</Button>
                 )}
+            </Toolbar>
 
-                {businesses.length === 0 && (
-                    <div className="admin-empty">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                            <path fillRule="evenodd" d="M7.5 5.25a3 3 0 013-3h3a3 3 0 013 3v.205c.933.085 1.857.197 2.774.334 1.454.218 2.476 1.483 2.476 2.917v3.033c0 1.211-.734 2.352-1.936 2.752A24.726 24.726 0 0112 15.75c-2.73 0-5.357-.442-7.814-1.259-1.202-.4-1.936-1.541-1.936-2.752V8.706c0-1.434 1.022-2.7 2.476-2.917A48.814 48.814 0 017.5 5.455V5.25zm7.5 0v.09a49.488 49.488 0 00-6 0v-.09a1.5 1.5 0 011.5-1.5h3a1.5 1.5 0 011.5 1.5zm-3 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clipRule="evenodd" />
-                            <path d="M3 18.4v-2.796a4.3 4.3 0 00.713.31A26.226 26.226 0 0012 17.25c2.892 0 5.68-.468 8.287-1.335.252-.084.49-.189.713-.311V18.4c0 1.452-1.047 2.728-2.523 2.923-2.12.282-4.282.427-6.477.427a49.19 49.19 0 01-6.477-.427C4.047 21.128 3 19.852 3 18.4z" />
-                        </svg>
-                        No hay negocios registrados.
+            <DataTable
+                columns={columns}
+                rows={filteredBusinesses}
+                rowKey={(b) => b.id}
+                onRowClick={(b) => openDrawer(b.id)}
+                renderMobile={renderMobile}
+                caption="Negocios registrados"
+                empty={
+                    businesses.length === 0 ? (
+                        <EmptyState icon="building" title="No hay negocios registrados" />
+                    ) : (
+                        <EmptyState
+                            icon="search"
+                            title="Sin resultados"
+                            description="Ningún negocio coincide con los filtros actuales."
+                            actions={<Button variant="secondary" onClick={clearFilters}>Limpiar filtros</Button>}
+                        />
+                    )
+                }
+            />
+
+            {/* =================== DETALLE DEL NEGOCIO =================== */}
+            <Drawer
+                open={drawerOpen}
+                onClose={closeDrawer}
+                wide
+                title={selectedBiz?.name || 'Negocio'}
+                description={selectedBiz ? <><StatusBadge biz={selectedBiz} /> <span className="adm-muted">{selectedBiz.owner_email || 'Sin dueño'}</span></> : undefined}
+                headerExtra={
+                    <div className="adm-tabs">
+                        <Tabs value={drawerTab} onChange={setDrawerTab} tabs={TAB_ITEMS} label="Secciones del negocio" />
                     </div>
-                )}
-            </div>
-
-            {/* =================== DRAWER =================== */}
-            {drawerOpen && (
-                <>
-                    <div className="admin-drawer-backdrop" onClick={closeDrawer} />
-                    <div className="admin-drawer">
-                        {/* Drawer header */}
-                        <div className="admin-drawer__header">
-                            <div>
-                                <h3 className="admin-drawer__title">{selectedBiz?.name || 'Negocio'}</h3>
-                                {selectedBiz && (
-                                    <span className={`admin-badge admin-badge--${selectedBiz.sub_status || 'none'}`}>
-                                        {STATUS_LABELS[selectedBiz.sub_status || ''] || 'Sin plan'}
-                                    </span>
+                }
+            >
+                {drawerLoading ? (
+                    <LoadingState label="Cargando…" />
+                ) : !drawerData ? (
+                    <EmptyState icon="alert" title="No se pudo cargar el detalle" compact
+                        actions={selectedBizId ? <Button variant="secondary" onClick={() => openDrawer(selectedBizId)}>Reintentar</Button> : undefined} />
+                ) : (
+                    <div className="stack">
+                        {/* Suscripción */}
+                        {drawerTab === 'subscription' && (drawerData.subscription ? (
+                            <>
+                                <KeyValue items={[
+                                    { label: 'Plan', value: drawerData.subscription.plan_name || drawerData.subscription.plan_code },
+                                    { label: 'Estado', value: <Badge tone={STATUS_TONES[drawerData.subscription.status] || 'outline'} dot>{STATUS_LABELS[drawerData.subscription.status] || drawerData.subscription.status}</Badge> },
+                                    { label: 'Precio', value: `$${drawerData.subscription.price} MXN/${intervalLabel(drawerData.subscription.billing_interval)}` },
+                                    { label: 'Asignado por admin', value: drawerData.subscription.admin_assigned ? 'Sí' : 'No (automático)' },
+                                ]} />
+                                <SubHead>Periodos</SubHead>
+                                <KeyValue items={[
+                                    { label: 'Inicio del periodo', value: formatDate(drawerData.subscription.period_start) },
+                                    { label: 'Fin del periodo', value: formatDate(drawerData.subscription.period_end) },
+                                    ...(drawerData.subscription.trial_end ? [{ label: 'Fin del trial', value: formatDate(drawerData.subscription.trial_end) }] : []),
+                                    { label: 'Creado', value: formatDateTime(drawerData.subscription.created_at) },
+                                    { label: 'Última actualización', value: formatDateTime(drawerData.subscription.updated_at) },
+                                ]} />
+                                {drawerData.subscription.notes && (
+                                    <>
+                                        <SubHead>Notas</SubHead>
+                                        <p className="adm-notes">{drawerData.subscription.notes}</p>
+                                    </>
                                 )}
-                            </div>
-                            <button className="admin-drawer__close" onClick={closeDrawer}>
-                                <IconClose />
-                            </button>
-                        </div>
-
-                        {/* Tabs */}
-                        <div className="admin-drawer__tabs">
-                            {TAB_ITEMS.map((tab) => (
-                                <button
-                                    key={tab.key}
-                                    className={`admin-drawer__tab ${drawerTab === tab.key ? 'admin-drawer__tab--active' : ''}`}
-                                    onClick={() => setDrawerTab(tab.key)}
-                                >
-                                    {tab.label}
-                                </button>
-                            ))}
-                        </div>
-
-                        {/* Tab content */}
-                        <div className="admin-drawer__content">
-                            {drawerLoading ? (
-                                <div className="admin-loading" style={{ padding: '3rem' }}>
-                                    <div className="admin-loading__spinner" />
-                                    Cargando...
-                                </div>
-                            ) : drawerData ? (
-                                <>
-                                    {/* Suscripción tab */}
-                                    {drawerTab === 'subscription' && (
-                                        <div className="admin-drawer__section">
-                                            {drawerData.subscription ? (
-                                                <>
-                                                    <div className="admin-detail-grid">
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Plan</span>
-                                                            <span className="admin-detail-value">{drawerData.subscription.plan_name || drawerData.subscription.plan_code}</span>
-                                                        </div>
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Estado</span>
-                                                            <span className={`admin-badge admin-badge--${drawerData.subscription.status}`}>
-                                                                {STATUS_LABELS[drawerData.subscription.status]}
-                                                            </span>
-                                                        </div>
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Precio</span>
-                                                            <span className="admin-detail-value">${drawerData.subscription.price} MXN/{drawerData.subscription.billing_interval === 'annual' ? 'año' : drawerData.subscription.billing_interval === 'trial' ? 'trial' : 'mes'}</span>
-                                                        </div>
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Asignado por admin</span>
-                                                            <span className="admin-detail-value">{drawerData.subscription.admin_assigned ? 'Sí' : 'No (auto)'}</span>
-                                                        </div>
-                                                    </div>
-                                                    <h4 className="admin-drawer__subtitle">Periodos</h4>
-                                                    <div className="admin-detail-grid">
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Inicio período</span>
-                                                            <span className="admin-detail-value">{formatDate(drawerData.subscription.period_start)}</span>
-                                                        </div>
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Fin período</span>
-                                                            <span className="admin-detail-value">{formatDate(drawerData.subscription.period_end)}</span>
-                                                        </div>
-                                                        {drawerData.subscription.trial_end && (
-                                                            <div className="admin-detail-item">
-                                                                <span className="admin-detail-label">Fin trial</span>
-                                                                <span className="admin-detail-value">{formatDate(drawerData.subscription.trial_end)}</span>
-                                                            </div>
-                                                        )}
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Creado</span>
-                                                            <span className="admin-detail-value">{formatDateTime(drawerData.subscription.created_at)}</span>
-                                                        </div>
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Última actualización</span>
-                                                            <span className="admin-detail-value">{formatDateTime(drawerData.subscription.updated_at)}</span>
-                                                        </div>
-                                                    </div>
-                                                    {drawerData.subscription.notes && (
-                                                        <>
-                                                            <h4 className="admin-drawer__subtitle">Notas</h4>
-                                                            <p className="admin-detail-notes">{drawerData.subscription.notes}</p>
-                                                        </>
-                                                    )}
-
-                                                    {/* Subscription Timeline */}
-                                                    {(() => {
-                                                        const subLogs = drawerData.audit_logs.filter(l => SUB_ACTIONS.has(l.action))
-                                                        if (subLogs.length === 0) return null
-                                                        return (
-                                                            <>
-                                                                <h4 className="admin-drawer__subtitle">Historial de cambios</h4>
-                                                                <div className="admin-sub-timeline">
-                                                                    {subLogs.map((log, idx) => (
-                                                                        <div key={idx} className="admin-timeline-item">
-                                                                            <div className="admin-timeline-dot" style={{ background: TIMELINE_COLORS[log.action] || 'var(--ink-2)' }}>
-                                                                                <span className="admin-timeline-icon">{TIMELINE_ICONS[log.action] ? <Icon name={TIMELINE_ICONS[log.action]} size={16} /> : '•'}</span>
-                                                                            </div>
-                                                                            <div className="admin-timeline-body">
-                                                                                <div className="admin-timeline-header">
-                                                                                    <span className="admin-timeline-action">
-                                                                                        {ACTION_LABELS[log.action] || log.action}
-                                                                                    </span>
-                                                                                    <span className="admin-timeline-time" title={formatDateTime(log.created_at)}>
-                                                                                        {timeAgo(log.created_at)}
-                                                                                    </span>
-                                                                                </div>
-                                                                                <div className="admin-timeline-actor">
-                                                                                    {log.actor_email || 'Sistema'}
-                                                                                </div>
-                                                                                {log.metadata && (() => {
-                                                                                    const meta = log.metadata as Record<string, unknown>
-                                                                                    const notes = meta.notes as string | undefined
-                                                                                    const details: string[] = []
-                                                                                    if (meta.days_added) details.push(`+${meta.days_added} días`)
-                                                                                    if (meta.new_trial_end) details.push(`hasta ${formatDate(meta.new_trial_end as string)}`)
-                                                                                    if (meta.previous_status) details.push(`de: ${STATUS_LABELS[meta.previous_status as string] || meta.previous_status}`)
-                                                                                    if (meta.restored_status) details.push(`a: ${STATUS_LABELS[meta.restored_status as string] || meta.restored_status}`)
-                                                                                    if (meta.scheduled_plan) details.push(`→ ${meta.scheduled_plan}`)
-                                                                                    if (meta.canceled_plan) details.push(`cancelado: ${meta.canceled_plan}`)
-                                                                                    return (
-                                                                                        <>
-                                                                                            {details.length > 0 && (
-                                                                                                <div className="admin-timeline-details">
-                                                                                                    {details.join(' · ')}
-                                                                                                </div>
-                                                                                            )}
-                                                                                            {notes && (
-                                                                                                <div className="admin-timeline-note">
-                                                                                                    <Icon name="message" size={16} /> {notes}
-                                                                                                </div>
-                                                                                            )}
-                                                                                        </>
-                                                                                    )
-                                                                                })()}
-                                                                            </div>
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                            </>
-                                                        )
-                                                    })()}
-                                                </>
-                                            ) : (
-                                                <p className="admin-detail-empty">Sin suscripción activa.</p>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {/* Límites tab */}
-                                    {drawerTab === 'limits' && (
-                                        <div className="admin-drawer__section">
-                                            <div className="admin-detail-grid">
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Productos</span>
-                                                    <span className="admin-detail-value admin-detail-value--lg">{drawerData.business.limits_products}</span>
-                                                </div>
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Órdenes/día</span>
-                                                    <span className="admin-detail-value admin-detail-value--lg">{drawerData.business.limits_orders_day}</span>
-                                                </div>
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Usuarios</span>
-                                                    <span className="admin-detail-value admin-detail-value--lg">{drawerData.business.limits_users}</span>
-                                                </div>
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Storage (MB)</span>
-                                                    <span className="admin-detail-value admin-detail-value--lg">{drawerData.business.limits_storage_mb}</span>
-                                                </div>
-                                            </div>
-                                            <h4 className="admin-drawer__subtitle">Configuración de caja</h4>
-                                            <div className="admin-detail-grid">
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Fondo fijo (keep float)</span>
-                                                    <span className="admin-detail-value">${drawerData.business.default_keep_float_amount}</span>
-                                                </div>
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Umbral de diferencia</span>
-                                                    <span className="admin-detail-value">${drawerData.business.cash_difference_threshold}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Actividad tab */}
-                                    {drawerTab === 'activity' && (
-                                        <div className="admin-drawer__section">
-                                            {drawerData.audit_logs.length > 0 ? (
-                                                <div className="admin-audit-list">
-                                                    {drawerData.audit_logs.map((log, idx) => (
-                                                        <div key={idx} className="admin-audit-item">
-                                                            <div className="admin-audit-item__header">
-                                                                <span className="admin-audit-item__action">
-                                                                    {ACTION_LABELS[log.action] || log.action}
-                                                                </span>
-                                                                <span className="admin-audit-item__entity">{log.entity}</span>
-                                                            </div>
-                                                            <div className="admin-audit-item__meta">
-                                                                <span>{log.actor_email || 'Sistema'}</span>
-                                                                <span>{formatDateTime(log.created_at)}</span>
-                                                            </div>
-                                                            {log.metadata && Object.keys(log.metadata).length > 0 && (
-                                                                <div className="admin-audit-item__metadata">
-                                                                    {Object.entries(log.metadata).slice(0, 4).map(([k, v]) => (
-                                                                        <span key={k}>{k}: {String(v)}</span>
-                                                                    ))}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <p className="admin-detail-empty">Sin actividad registrada.</p>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {/* Operación tab */}
-                                    {drawerTab === 'operation' && (
-                                        <div className="admin-drawer__section">
-                                            <div className="admin-detail-grid">
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Modo de operación</span>
-                                                    <span className="admin-detail-value">{MODE_LABELS[drawerData.business.operation_mode] || drawerData.business.operation_mode}</span>
-                                                </div>
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Tipo de negocio</span>
-                                                    <span className="admin-detail-value">{TYPE_LABELS[drawerData.business.type] || drawerData.business.type}</span>
-                                                </div>
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Fecha de registro</span>
-                                                    <span className="admin-detail-value">{formatDateTime(drawerData.business.created_at)}</span>
-                                                </div>
-                                            </div>
-
-                                            <h4 className="admin-drawer__subtitle">Owner</h4>
-                                            <div className="admin-detail-grid">
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Email</span>
-                                                    <span className="admin-detail-value">{drawerData.owner?.email || 'Sin owner'}</span>
-                                                </div>
-                                                <div className="admin-detail-item">
-                                                    <span className="admin-detail-label">Miembros del equipo</span>
-                                                    <span className="admin-detail-value">{drawerData.members_count}</span>
-                                                </div>
-                                            </div>
-
-                                            {drawerData.owner?.user_id && (
-                                                <>
-                                                    <h4 className="admin-drawer__subtitle">IDs</h4>
-                                                    <div className="admin-detail-grid">
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Business ID</span>
-                                                            <span className="admin-detail-value admin-detail-value--mono">{drawerData.business.id}</span>
-                                                        </div>
-                                                        <div className="admin-detail-item">
-                                                            <span className="admin-detail-label">Owner User ID</span>
-                                                            <span className="admin-detail-value admin-detail-value--mono">{drawerData.owner.user_id}</span>
-                                                        </div>
-                                                    </div>
-                                                </>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {/* Acciones tab */}
-                                    {drawerTab === 'actions' && selectedBiz && (
-                                        <div className="admin-drawer__section">
-                                            {/* --- Extender Trial --- */}
-                                            {(selectedBiz.sub_status === 'trialing' || selectedBiz.sub_status === 'expired' || selectedBiz.sub_status === 'canceled') && (
-                                                <>
-                                                    <h4 className="admin-drawer__subtitle">Extender trial</h4>
-                                                    <div className="admin-drawer__action-row">
-                                                        {[3, 7, 14].map((days) => (
-                                                            <button
-                                                                key={days}
-                                                                onClick={() => requestExtendTrial(selectedBiz.id, selectedBiz.name, days)}
-                                                                disabled={actionLoading === selectedBiz.id}
-                                                                className="admin-plan-btn"
-                                                            >
-                                                                +{days} días
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                </>
-                                            )}
-
-                                            {/* --- Asignar plan (inmediato) --- */}
-                                            <h4 className="admin-drawer__subtitle">Asignar plan (inmediato)</h4>
-                                            <div className="admin-drawer__action-grid">
-                                                {plans.map((plan) => {
-                                                    const isCurrent = selectedBiz.plan_code === plan.slug
+                                {(() => {
+                                    const subLogs = drawerData.audit_logs.filter(l => SUB_ACTIONS.has(l.action))
+                                    if (subLogs.length === 0) return null
+                                    return (
+                                        <>
+                                            <SubHead>Historial de cambios</SubHead>
+                                            <ol className="adm-timeline">
+                                                {subLogs.map((log, idx) => {
+                                                    const meta = (log.metadata || {}) as Record<string, unknown>
+                                                    const notes = meta.notes as string | undefined
+                                                    const details: string[] = []
+                                                    if (meta.days_added) details.push(`+${meta.days_added} días`)
+                                                    if (meta.new_trial_end) details.push(`hasta ${formatDate(meta.new_trial_end as string)}`)
+                                                    if (meta.previous_status) details.push(`de: ${STATUS_LABELS[meta.previous_status as string] || meta.previous_status}`)
+                                                    if (meta.restored_status) details.push(`a: ${STATUS_LABELS[meta.restored_status as string] || meta.restored_status}`)
+                                                    if (meta.scheduled_plan) details.push(`→ ${meta.scheduled_plan}`)
+                                                    if (meta.canceled_plan) details.push(`cancelado: ${meta.canceled_plan}`)
                                                     return (
-                                                        <button
-                                                            key={plan.slug}
-                                                            onClick={() => requestAssignPlan(selectedBiz.id, plan)}
-                                                            disabled={actionLoading === selectedBiz.id || isCurrent}
-                                                            className={`admin-plan-btn ${isCurrent ? 'admin-plan-btn--current' : ''}`}
-                                                        >
-                                                            {isCurrent && <IconCheck />}
-                                                            {plan.name}
-                                                            <span className="admin-plan-btn__price">
-                                                                ${plan.price}/{plan.billing_interval === 'annual' ? 'año' : 'mes'}
+                                                        <li key={idx} className="adm-timeline__item">
+                                                            <span className="adm-timeline__icon" aria-hidden="true">
+                                                                <Icon name={TIMELINE_ICONS[log.action] || 'note'} size={16} />
                                                             </span>
-                                                        </button>
+                                                            <div className="adm-timeline__body">
+                                                                <div className="adm-timeline__head">
+                                                                    <strong>{ACTION_LABELS[log.action] || log.action}</strong>
+                                                                    <span className="adm-muted" title={formatDateTime(log.created_at)}>{timeAgo(log.created_at, 'Hace un momento')}</span>
+                                                                </div>
+                                                                <div className="adm-muted">{log.actor_email || 'Sistema'}</div>
+                                                                {details.length > 0 && <div className="adm-timeline__details">{details.join(' · ')}</div>}
+                                                                {notes && <div className="adm-timeline__note"><Icon name="message" size={16} /> {notes}</div>}
+                                                            </div>
+                                                        </li>
                                                     )
                                                 })}
-                                            </div>
+                                            </ol>
+                                        </>
+                                    )
+                                })()}
+                            </>
+                        ) : (
+                            <EmptyState icon="card" title="Sin suscripción activa" compact />
+                        ))}
 
-                                            {/* --- Programar cambio de plan (al siguiente periodo) --- */}
-                                            {selectedBiz.sub_status && !['canceled', 'suspended'].includes(selectedBiz.sub_status) && (
-                                                <>
-                                                    <h4 className="admin-drawer__subtitle" style={{ marginTop: '1.5rem' }}>Cambiar plan al siguiente periodo</h4>
-                                                    {drawerData?.subscription?.scheduled_plan_slug ? (
-                                                        <div className="admin-action-scheduled">
-                                                            <span>Cambio programado a <strong>{drawerData.subscription.scheduled_plan_slug}</strong></span>
-                                                            <button
-                                                                onClick={() => cancelScheduledChange(selectedBiz.id)}
-                                                                disabled={actionLoading === selectedBiz.id}
-                                                                className="admin-plan-btn admin-plan-btn--danger"
-                                                                style={{ marginTop: '0.5rem' }}
-                                                            >
-                                                                <IconXMark /> Cancelar cambio programado
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <div className="admin-drawer__action-grid">
-                                                            {plans.filter((p) => p.slug !== selectedBiz.plan_code).map((plan) => (
-                                                                <button
-                                                                    key={`schedule-${plan.slug}`}
-                                                                    onClick={() => requestScheduleChange(selectedBiz.id, selectedBiz.name, plan)}
-                                                                    disabled={actionLoading === selectedBiz.id}
-                                                                    className="admin-plan-btn admin-plan-btn--outline"
-                                                                >
-                                                                    {plan.name}
-                                                                    <span className="admin-plan-btn__price">
-                                                                        ${plan.price}/{plan.billing_interval === 'annual' ? 'año' : 'mes'}
-                                                                    </span>
-                                                                </button>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </>
-                                            )}
+                        {/* Límites */}
+                        {drawerTab === 'limits' && (
+                            <>
+                                <KeyValue items={[
+                                    { label: 'Productos', value: drawerData.business.limits_products },
+                                    { label: 'Órdenes por día', value: drawerData.business.limits_orders_day },
+                                    { label: 'Usuarios', value: drawerData.business.limits_users },
+                                    { label: 'Almacenamiento', value: `${drawerData.business.limits_storage_mb} MB` },
+                                ]} />
+                                <SubHead>Configuración de caja</SubHead>
+                                <KeyValue items={[
+                                    { label: 'Fondo fijo', value: `$${drawerData.business.default_keep_float_amount}` },
+                                    { label: 'Umbral de diferencia', value: `$${drawerData.business.cash_difference_threshold}` },
+                                ]} />
+                            </>
+                        )}
 
-                                            {/* --- Acciones peligrosas --- */}
-                                            {selectedBiz.sub_status && (
-                                                <>
-                                                    <h4 className="admin-drawer__subtitle" style={{ marginTop: '1.5rem' }}>Acciones peligrosas</h4>
-                                                    <div className="admin-drawer__action-grid">
-                                                        {/* Suspend / Unsuspend */}
-                                                        {selectedBiz.sub_status === 'suspended' ? (
-                                                            <button
-                                                                onClick={() => requestUnsuspend(selectedBiz.id, selectedBiz.name)}
-                                                                disabled={actionLoading === selectedBiz.id}
-                                                                className="admin-plan-btn"
-                                                            >
-                                                                Reactivar negocio
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                onClick={() => requestSuspend(selectedBiz.id, selectedBiz.name)}
-                                                                disabled={actionLoading === selectedBiz.id}
-                                                                className="admin-plan-btn admin-plan-btn--danger"
-                                                            >
-                                                                Suspender acceso
-                                                            </button>
-                                                        )}
-                                                        {/* Unassign */}
-                                                        <button
-                                                            onClick={() => requestUnassignPlan(selectedBiz.id, selectedBiz.name)}
-                                                            disabled={actionLoading === selectedBiz.id}
-                                                            className="admin-plan-btn admin-plan-btn--danger"
-                                                        >
-                                                            <IconXMark />
-                                                            Desasignar plan actual
-                                                        </button>
-                                                    </div>
-                                                </>
-                                            )}
+                        {/* Actividad */}
+                        {drawerTab === 'activity' && (drawerData.audit_logs.length > 0 ? (
+                            <ListGroup>
+                                {drawerData.audit_logs.map((log, idx) => (
+                                    <ListRow
+                                        key={idx}
+                                        title={<>{ACTION_LABELS[log.action] || log.action} <span className="adm-muted">· {log.entity}</span></>}
+                                        subtitle={
+                                            <>
+                                                {log.actor_email || 'Sistema'} · {formatDateTime(log.created_at)}
+                                                {log.metadata && Object.keys(log.metadata).length > 0 && (
+                                                    <span className="adm-meta">
+                                                        {Object.entries(log.metadata).slice(0, 4).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}
+                                                    </span>
+                                                )}
+                                            </>
+                                        }
+                                    />
+                                ))}
+                            </ListGroup>
+                        ) : (
+                            <EmptyState icon="list" title="Sin actividad registrada" compact />
+                        ))}
 
-                                            {/* --- ELIMINAR NEGOCIO (DANGER ZONE) --- */}
-                                            <h4 className="admin-drawer__subtitle" style={{ marginTop: '2rem', color: 'var(--danger)' }}>
-                                                Zona de peligro
-                                            </h4>
-                                            {selectedBiz.deleted_at ? (
-                                                <button
-                                                    onClick={() => requestRestoreBusiness(selectedBiz.id, selectedBiz.name)}
-                                                    disabled={actionLoading === selectedBiz.id}
-                                                    className="admin-plan-btn"
-                                                    style={{ background: 'var(--success-fill)', color: 'var(--on-accent)', border: 'none' }}
-                                                >
-                                                    Restaurar negocio
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    onClick={() => requestDeleteBusiness(selectedBiz.id, selectedBiz.name)}
-                                                    disabled={actionLoading === selectedBiz.id}
-                                                    className="admin-plan-btn admin-plan-btn--danger"
-                                                    style={{ background: 'var(--danger)', color: 'var(--on-accent)', border: 'none' }}
-                                                >
-                                                    Eliminar negocio
-                                                </button>
-                                            )}
+                        {/* Operación */}
+                        {drawerTab === 'operation' && (
+                            <>
+                                <KeyValue items={[
+                                    { label: 'Modo de operación', value: MODE_LABELS[drawerData.business.operation_mode] || drawerData.business.operation_mode },
+                                    { label: 'Tipo de negocio', value: TYPE_LABELS[drawerData.business.type] || drawerData.business.type },
+                                    { label: 'Fecha de registro', value: formatDateTime(drawerData.business.created_at) },
+                                ]} />
+                                <SubHead>Dueño</SubHead>
+                                <KeyValue items={[
+                                    { label: 'Correo', value: drawerData.owner?.email || 'Sin dueño' },
+                                    { label: 'Miembros del equipo', value: drawerData.members_count },
+                                ]} />
+                                {drawerData.owner?.user_id && (
+                                    <>
+                                        <SubHead>Identificadores</SubHead>
+                                        <KeyValue items={[
+                                            { label: 'ID del negocio', value: <code className="ui-code">{drawerData.business.id}</code> },
+                                            { label: 'ID del dueño', value: <code className="ui-code">{drawerData.owner.user_id}</code> },
+                                        ]} />
+                                    </>
+                                )}
+                            </>
+                        )}
+
+                        {/* Acciones */}
+                        {drawerTab === 'actions' && selectedBiz && (
+                            <>
+                                {(selectedBiz.sub_status === 'trialing' || selectedBiz.sub_status === 'expired' || selectedBiz.sub_status === 'canceled') && (
+                                    <>
+                                        <SubHead>Extender trial</SubHead>
+                                        <div className="adm-actions">
+                                            {[3, 7, 14].map((days) => (
+                                                <Button key={days} variant="secondary" disabled={busy} onClick={() => requestExtendTrial(selectedBiz.id, selectedBiz.name, days)}>
+                                                    +{days} días
+                                                </Button>
+                                            ))}
                                         </div>
+                                    </>
+                                )}
+
+                                <SubHead>Asignar plan (inmediato)</SubHead>
+                                <div className="adm-plans">
+                                    {plans.map((plan) => planButton(plan, () => requestAssignPlan(selectedBiz.id, plan), selectedBiz.plan_code === plan.slug))}
+                                </div>
+
+                                {selectedBiz.sub_status && !['canceled', 'suspended'].includes(selectedBiz.sub_status) && (
+                                    <>
+                                        <SubHead>Cambiar plan al siguiente periodo</SubHead>
+                                        {drawerData.subscription?.scheduled_plan_slug ? (
+                                            <InlineAlert
+                                                tone="info"
+                                                title={<>Cambio programado a <strong>{drawerData.subscription.scheduled_plan_slug}</strong></>}
+                                                action={
+                                                    <Button variant="danger-tinted" size="sm" leadingIcon="x" disabled={busy} onClick={() => cancelScheduledChange(selectedBiz.id)}>
+                                                        Cancelar cambio
+                                                    </Button>
+                                                }
+                                            />
+                                        ) : (
+                                            <div className="adm-plans">
+                                                {plans.filter((p) => p.slug !== selectedBiz.plan_code).map((plan) =>
+                                                    planButton(plan, () => requestScheduleChange(selectedBiz.id, selectedBiz.name, plan)))}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+
+                                {selectedBiz.sub_status && (
+                                    <>
+                                        <SubHead>Acceso y plan</SubHead>
+                                        <div className="adm-actions">
+                                            {selectedBiz.sub_status === 'suspended' ? (
+                                                <Button variant="secondary" leadingIcon="play" disabled={busy} onClick={() => requestUnsuspend(selectedBiz.id, selectedBiz.name)}>
+                                                    Reactivar negocio
+                                                </Button>
+                                            ) : (
+                                                <Button variant="danger-tinted" leadingIcon="pause" disabled={busy} onClick={() => requestSuspend(selectedBiz.id, selectedBiz.name)}>
+                                                    Suspender acceso
+                                                </Button>
+                                            )}
+                                            <Button variant="danger-tinted" leadingIcon="ban" disabled={busy} onClick={() => requestUnassignPlan(selectedBiz.id, selectedBiz.name)}>
+                                                Desasignar plan actual
+                                            </Button>
+                                        </div>
+                                    </>
+                                )}
+
+                                <SubHead danger>Zona de peligro</SubHead>
+                                <div className="adm-actions">
+                                    {selectedBiz.deleted_at ? (
+                                        <Button variant="success" leadingIcon="refresh" disabled={busy} onClick={() => requestRestoreBusiness(selectedBiz.id, selectedBiz.name)}>
+                                            Restaurar negocio
+                                        </Button>
+                                    ) : (
+                                        <Button variant="danger" leadingIcon="trash" disabled={busy} onClick={() => requestDeleteBusiness(selectedBiz.id, selectedBiz.name)}>
+                                            Eliminar negocio
+                                        </Button>
                                     )}
-                                </>
-                            ) : (
-                                <p className="admin-detail-empty">Error cargando datos.</p>
-                            )}
-                        </div>
+                                </div>
+                            </>
+                        )}
                     </div>
-                </>
-            )}
+                )}
+            </Drawer>
 
-            {/* Smart Confirmation Modal */}
-            {actionModal && actionModal.type !== 'delete' && actionModal.type !== 'restore' && (
-                <div className="admin-modal-backdrop" onClick={() => setActionModal(null)}>
-                    <div className="admin-modal admin-modal--wide" onClick={(e) => e.stopPropagation()}>
-                        <div className={`admin-modal__icon ${['unassign', 'suspend'].includes(actionModal.type) ? 'admin-modal__icon--danger' : 'admin-modal__icon--warning'}`}>
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                                <path fillRule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clipRule="evenodd" />
-                            </svg>
-                        </div>
-                        <h3 className="admin-modal__title">
-                            {actionModal.confirmLabel || (actionModal.type === 'assign'
-                                ? `Asignar ${actionModal.planName}`
-                                : 'Desasignar plan')}
-                        </h3>
-
-                        {/* Smart warning */}
-                        <div className="admin-modal__warning">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
-                                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clipRule="evenodd" />
-                            </svg>
-                            <span>{actionModal.warning}</span>
-                        </div>
-
-                        {/* Mandatory note */}
-                        <div className="admin-modal__note-section">
-                            <label className="admin-modal__note-label">
-                                {actionModal.requiresNote ? 'Nota (obligatoria)' : 'Nota (opcional)'}
-                            </label>
-                            <textarea
-                                className="admin-modal__note-input"
-                                placeholder="Razón del cambio..."
+            {/* Confirmación de acciones (plan, trial, suspensión, restauración) */}
+            <Modal
+                open={!!actionModal && actionModal.type !== 'delete'}
+                onClose={closeActionModal}
+                size="md"
+                title={actionModal ? (
+                    actionModal.type === 'restore' ? 'Restaurar negocio'
+                        : actionModal.confirmLabel || (actionModal.type === 'assign' ? `Asignar ${actionModal.planName}` : 'Desasignar plan')
+                ) : undefined}
+                description={actionModal?.businessName}
+                footer={actionModal && (
+                    <>
+                        <Button variant="secondary" size="lg" onClick={closeActionModal}>Cancelar</Button>
+                        <Button
+                            variant={dangerType ? 'danger' : actionModal.type === 'restore' ? 'success' : 'primary'}
+                            size="lg"
+                            onClick={executeAction}
+                            disabled={actionModal.requiresNote && !actionNote.trim()}
+                        >
+                            {actionModal.type === 'restore' ? 'Restaurar'
+                                : actionModal.confirmLabel || (actionModal.type === 'assign' ? `Sí, asignar ${actionModal.planName}` : 'Sí, desasignar')}
+                        </Button>
+                    </>
+                )}
+            >
+                {actionModal && (
+                    <div className="stack">
+                        <InlineAlert tone={dangerType ? 'danger' : actionModal.type === 'restore' ? 'success' : 'warning'}>
+                            {actionModal.warning}
+                        </InlineAlert>
+                        <FormField
+                            label="Nota"
+                            optional={!actionModal.requiresNote}
+                            htmlFor="adm-note"
+                            hint={actionModal.requiresNote ? 'Obligatoria: queda en el historial del negocio.' : undefined}
+                        >
+                            <Textarea
+                                id="adm-note"
+                                placeholder={actionModal.type === 'restore' ? 'Razón de la restauración' : 'Razón del cambio'}
                                 value={actionNote}
                                 onChange={(e) => setActionNote(e.target.value)}
                                 rows={2}
                             />
-                        </div>
-
-                        <div className="admin-modal__actions">
-                            <button className="admin-modal__btn admin-modal__btn--cancel" onClick={() => { setActionModal(null); setActionNote('') }}>
-                                Cancelar
-                            </button>
-                            <button
-                                className={`admin-modal__btn ${['unassign', 'suspend'].includes(actionModal.type) ? 'admin-modal__btn--confirm' : 'admin-modal__btn--primary'}`}
-                                onClick={executeAction}
-                                disabled={actionModal.requiresNote && !actionNote.trim()}
-                            >
-                                {actionModal.confirmLabel || (actionModal.type === 'assign'
-                                    ? `Sí, asignar ${actionModal.planName}`
-                                    : 'Sí, desasignar')}
-                            </button>
-                        </div>
+                        </FormField>
                     </div>
-                </div>
-            )}
+                )}
+            </Modal>
 
-            {/* Delete Business Modal — Double Confirmation */}
-            {actionModal && actionModal.type === 'delete' && (
-                <div className="admin-modal-backdrop" onClick={() => setActionModal(null)}>
-                    <div className="admin-modal admin-modal--wide" onClick={(e) => e.stopPropagation()}>
-                        <div className="admin-modal__icon admin-modal__icon--danger">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                                <path fillRule="evenodd" d="M16.5 4.478v.227a48.816 48.816 0 013.878.512.75.75 0 11-.256 1.478l-.209-.035-1.005 13.07a3 3 0 01-2.991 2.77H8.084a3 3 0 01-2.991-2.77L4.087 6.66l-.209.035a.75.75 0 01-.256-1.478A48.567 48.567 0 017.5 4.705v-.227c0-1.564 1.213-2.9 2.816-2.951a52.662 52.662 0 013.369 0c1.603.051 2.815 1.387 2.815 2.951zm-6.136-1.452a51.196 51.196 0 013.273 0C14.39 3.05 15 3.684 15 4.478v.113a49.488 49.488 0 00-6 0v-.113c0-.794.609-1.428 1.364-1.452zm-.355 5.945a.75.75 0 10-1.5.058l.347 9a.75.75 0 101.499-.058l-.346-9zm5.48.058a.75.75 0 10-1.498-.058l-.347 9a.75.75 0 001.5.058l.345-9z" clipRule="evenodd" />
-                            </svg>
-                        </div>
-                        <h3 className="admin-modal__title" style={{ color: 'var(--danger)' }}>
-                            Eliminar negocio
-                        </h3>
-
-                        {/* Impact preview */}
-                        <div style={{ background: 'var(--danger-soft)', borderRadius: '10px', padding: '0.8rem 1rem', marginBottom: '1rem', fontSize: '0.85rem', color: 'var(--danger)', lineHeight: 1.6 }}>
-                            <strong>Impacto:</strong>
-                            <ul style={{ margin: '0.3rem 0 0 1rem', padding: 0 }}>
-                                <li>Se desactivarán <strong>{actionModal.membersCount || 0} usuarios</strong></li>
+            {/* Eliminar negocio — doble confirmación */}
+            <Modal
+                open={!!actionModal && actionModal.type === 'delete'}
+                onClose={closeActionModal}
+                size="md"
+                title="Eliminar negocio"
+                description={actionModal?.businessName}
+                footer={actionModal && (
+                    <>
+                        <Button variant="secondary" size="lg" onClick={closeActionModal}>Cancelar</Button>
+                        <Button
+                            variant="danger"
+                            size="lg"
+                            onClick={executeAction}
+                            disabled={!actionNote.trim() || deleteConfirmName !== actionModal.businessName}
+                        >
+                            Eliminar definitivamente
+                        </Button>
+                    </>
+                )}
+            >
+                {actionModal && actionModal.type === 'delete' && (
+                    <div className="stack">
+                        <InlineAlert tone="danger" title="Impacto">
+                            <ul className="adm-impact">
+                                <li>Se desactivará{(actionModal.membersCount || 0) === 1 ? '' : 'n'} <strong>{actionModal.membersCount || 0} usuario{(actionModal.membersCount || 0) === 1 ? '' : 's'}</strong></li>
                                 <li>Se cancelará la suscripción</li>
                                 <li>Se bloqueará el acceso al sistema</li>
                             </ul>
-                        </div>
-
-                        {/* Warning */}
-                        <div className="admin-modal__warning" style={{ background: 'var(--danger-soft)', borderColor: 'var(--danger-soft)', color: 'var(--danger)' }}>
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
-                                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clipRule="evenodd" />
-                            </svg>
-                            <span>{actionModal.warning}</span>
-                        </div>
-
-                        {/* Mandatory note */}
-                        <div className="admin-modal__note-section">
-                            <label className="admin-modal__note-label">Motivo de eliminación (obligatorio)</label>
-                            <textarea
-                                className="admin-modal__note-input"
+                        </InlineAlert>
+                        <p className="adm-warning-text">{actionModal.warning}</p>
+                        <FormField label="Motivo de eliminación" htmlFor="adm-delete-note" hint="Obligatorio.">
+                            <Textarea
+                                id="adm-delete-note"
                                 placeholder="¿Por qué se elimina este negocio?"
                                 value={actionNote}
                                 onChange={(e) => setActionNote(e.target.value)}
                                 rows={2}
                             />
-                        </div>
-
-                        {/* Double confirmation — type business name */}
-                        <div className="admin-modal__note-section">
-                            <label className="admin-modal__note-label">
-                                Escribe <strong>“{actionModal.businessName}”</strong> para confirmar:
-                            </label>
-                            <input
-                                type="text"
-                                className="admin-modal__note-input"
+                        </FormField>
+                        <FormField label={<>Escribe <strong>{actionModal.businessName}</strong> para confirmar</>} htmlFor="adm-delete-name">
+                            <Input
+                                id="adm-delete-name"
                                 placeholder={actionModal.businessName}
                                 value={deleteConfirmName}
                                 onChange={(e) => setDeleteConfirmName(e.target.value)}
-                                style={{ fontFamily: 'monospace' }}
+                                autoComplete="off"
+                                spellCheck={false}
                             />
-                        </div>
-
-                        <div className="admin-modal__actions">
-                            <button className="admin-modal__btn admin-modal__btn--cancel" onClick={() => { setActionModal(null); setActionNote(''); setDeleteConfirmName('') }}>
-                                Cancelar
-                            </button>
-                            <button
-                                className="admin-modal__btn admin-modal__btn--confirm"
-                                onClick={executeAction}
-                                disabled={!actionNote.trim() || deleteConfirmName !== actionModal.businessName}
-                                style={{ background: 'var(--danger)' }}
-                            >
-                                Eliminar definitivamente
-                            </button>
-                        </div>
+                        </FormField>
                     </div>
-                </div>
-            )}
-
-            {/* Restore Business Modal */}
-            {actionModal && actionModal.type === 'restore' && (
-                <div className="admin-modal-backdrop" onClick={() => setActionModal(null)}>
-                    <div className="admin-modal admin-modal--wide" onClick={(e) => e.stopPropagation()}>
-                        <div className="admin-modal__icon admin-modal__icon--warning" style={{ background: 'var(--success-soft)', color: 'var(--success-fill)' }}>
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                                <path fillRule="evenodd" d="M4.755 10.059a7.5 7.5 0 0112.548-3.364l1.903 1.903h-3.183a.75.75 0 000 1.5h4.992a.75.75 0 00.75-.75V4.356a.75.75 0 00-1.5 0v3.18l-1.9-1.9A9 9 0 003.306 9.67a.75.75 0 101.45.388zm15.408 3.352a.75.75 0 00-.919.53 7.5 7.5 0 01-12.548 3.364l-1.902-1.903h3.183a.75.75 0 000-1.5H3.984a.75.75 0 00-.75.75v4.992a.75.75 0 001.5 0v-3.18l1.9 1.9a9 9 0 0015.059-4.035.75.75 0 00-.53-.918z" clipRule="evenodd" />
-                            </svg>
-                        </div>
-                        <h3 className="admin-modal__title" style={{ color: 'var(--success-fill)' }}>
-                            Restaurar negocio
-                        </h3>
-
-                        <div className="admin-modal__warning" style={{ background: 'var(--success-soft)', borderColor: 'var(--success-soft)', color: 'var(--success)' }}>
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
-                                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clipRule="evenodd" />
-                            </svg>
-                            <span>{actionModal.warning}</span>
-                        </div>
-
-                        <div className="admin-modal__note-section">
-                            <label className="admin-modal__note-label">Nota (opcional)</label>
-                            <textarea
-                                className="admin-modal__note-input"
-                                placeholder="Razón de la restauración..."
-                                value={actionNote}
-                                onChange={(e) => setActionNote(e.target.value)}
-                                rows={2}
-                            />
-                        </div>
-
-                        <div className="admin-modal__actions">
-                            <button className="admin-modal__btn admin-modal__btn--cancel" onClick={() => { setActionModal(null); setActionNote('') }}>
-                                Cancelar
-                            </button>
-                            <button
-                                className="admin-modal__btn admin-modal__btn--primary"
-                                onClick={executeAction}
-                                style={{ background: 'var(--success-fill)' }}
-                            >
-                                <Icon name="check" size={16} /> Restaurar
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Undo Toast */}
-            {undoToast && (
-                <div className="admin-undo-toast">
-                    <div className="admin-undo-toast__content">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="18" height="18">
-                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />
-                        </svg>
-                        <span>{undoToast.message}</span>
-                        <button className="admin-undo-toast__btn" onClick={handleUndo}>
-                            Deshacer ({undoToast.secondsLeft}s)
-                        </button>
-                        <button className="admin-undo-toast__dismiss" onClick={clearUndoTimer}>
-                            <IconXMark />
-                        </button>
-                    </div>
-                    <div className="admin-undo-toast__bar">
-                        <div
-                            className="admin-undo-toast__bar-fill"
-                            style={{ width: `${(undoToast.secondsLeft / 10) * 100}%` }}
-                        />
-                    </div>
-                </div>
-            )}
-        </div>
+                )}
+            </Modal>
+        </Page>
     )
 }

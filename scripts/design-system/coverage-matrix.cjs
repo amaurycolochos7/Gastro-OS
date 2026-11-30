@@ -45,7 +45,7 @@ const ROWS = [
     ['R25', '/dashboard/settings/whatsapp', 'WhatsApp', 'dashboard/settings/whatsapp/page.tsx', 'Switch y tabla propios', 'Secciones, componentes del sistema', 'Switch, DataTable, FormField, Badge', ['/dashboard/settings/whatsapp'], []],
     ['R26', '/dashboard/settings/printing', 'Impresión', 'dashboard/settings/printing/page.tsx', 'Botones y tabla propios', 'Secciones, componentes del sistema', 'KeyValue, Switch, SegmentedControl, DataTable', ['/dashboard/settings/printing'], []],
     ['R27', '/dashboard/settings/plan', 'Mi plan', 'dashboard/settings/plan/page.tsx', 'Huérfana; .single() frágil', 'Contexto, uso del plan', 'Card, KeyValue, ProgressBar, Badge', ['/dashboard/settings/plan'], []],
-    ['R28', '/admin/businesses', 'Admin', 'admin/businesses/page.tsx + layout.tsx', 'Cabecera oscura, título invisible, emojis, confirm()', 'Barra del sistema, AlertDialog, iconos, tokens', 'Icon, AlertDialog, ToastProvider', ['/admin/businesses'], ['F13']],
+    ['R28', '/admin/businesses', 'Admin', 'admin/businesses/page.tsx + layout.tsx', 'Cabecera oscura, título invisible, emojis, confirm()', 'Barra del sistema; tabla/lista, panel con pestañas y modales del sistema; avisos con Deshacer', 'Page, DataTable, Drawer, Tabs, Modal, InlineAlert, useToast', ['/admin/businesses'], ['F13']],
     ['R29', '/admin', 'Admin', 'admin/page.tsx', 'Redirección', '—', '—', [], []],
     ['R30', '/', 'Raíz', 'page.tsx', 'Redirección', '—', '—', [], []],
     ['R31', '404 / error', 'Errores', 'not-found.tsx, error.tsx, global-error.tsx, dashboard/error.tsx', 'No existían', 'Nuevas, sin detalles técnicos', 'AccountStatus, ErrorState', ['/no-existe'], []],

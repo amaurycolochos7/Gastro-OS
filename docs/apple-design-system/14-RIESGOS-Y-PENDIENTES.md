@@ -5,6 +5,7 @@
 |---|---|---|---|
 | S1 | `GET /api/test-inventory` sigue publicado: cualquier usuario autenticado puede invocarlo. Crea un artículo "Test Item …" en su negocio, le aplica movimientos con la RPC `apply_inventory_movement` y al final lo borra. | Endpoint de depuración expuesto en producción; si falla a mitad deja datos de prueba. | Eliminarlo o restringirlo a desarrollo / rol de plataforma. |
 | S2 | La pantalla de Inventario no usa la RPC transaccional existente (`apply_inventory_movement`): actualiza `stock_current` con el valor leído y después inserta el movimiento (dos escrituras desde el cliente). | Con dos usuarios a la vez puede perderse una actualización; si falla la segunda escritura queda stock sin movimiento. | Usar `apply_inventory_movement` desde la pantalla. **Deuda técnica**; no se cambió (lógica de inventario fuera de alcance). |
+| S4 | `apply_inventory_movement` (SECURITY DEFINER, ejecutable por `authenticated`) valida el rol de `p_actor_user_id`, **un parámetro que manda el cliente**, en lugar de `auth.uid()`. | Quien conozca los UUID de un artículo, su negocio y un usuario con rol ahí podría mover inventario ajeno. | Migración de una línea: rechazar si `p_actor_user_id IS DISTINCT FROM auth.uid()`. Requiere autorización (base de datos de producción). Debe aplicarse antes de usar la RPC desde la pantalla (S2). |
 | S3 | Corte de caja impreso con `businessName="GastroOS Business"` y `closedBy="Cajero Actual"` fijos (TODO en `cash/page.tsx` → `CashClosingPreview`). | El ticket de corte no muestra el negocio ni la persona reales. | Pasar `businessName` del contexto y el nombre del usuario. Afecta contenido impreso: requiere autorización (contrato de impresión). |
 
 ## Funcionalidad incompleta detectada
@@ -26,17 +27,17 @@
 | V6 | Asistente de cierre de caja completo con arqueo real | Se verificó la carga de Caja; el cierre completo modifica datos de turno y no se ejecutó de punta a punta. |
 
 ## Deuda técnica de interfaz
-- 15 errores y 17 avisos de ESLint, todos preexistentes (base: 34 errores y 22 avisos). Principalmente `react-hooks/set-state-in-effect` y
+- 14 errores y 14 avisos de ESLint, todos preexistentes (base: 34 errores y 22 avisos). Principalmente `react-hooks/set-state-in-effect` y
   "variable antes de declarar" en cargas iniciales heredadas (Caja, POS, Inicio, estados de cuenta).
-- `admin/businesses/page.tsx` (1 757 líneas) se normalizó en estilos e iconos pero conserva su
-  marcado propio y 28 estilos en línea; migrarlo a `DataTable`/`Modal` es el siguiente paso.
+- ~~`admin/businesses` con marcado propio~~ **Resuelto**: migrado a `Page`/`DataTable`/`Drawer`/`Tabs`/
+  `Modal`/`useToast` (0 estilos en línea, `admin.css` 1 690 → 420 líneas). Prueba `admin-flow`: 29/29.
 - `globals.css` (83 KB) aún contiene el CSS del POS, Caja y Órdenes heredado, ya tokenizado.
 - 4 matices `rgba()` de borde fuera de tokens (admin, impresión, 2 en globals).
 - Rebase futuro sobre `main`: posibles conflictos en `pos/page.tsx` y `globals.css` (otra sesión
   trabaja en `main`). Los scripts de normalización son reejecutables.
 
 ## Riesgos del despliegue
-- La rama **no** se ha subido ni fusionado con `main` (sin autorización). Antes de publicar:
-  rebase, build, `check-compat`, prueba en iPad y prueba de impresión.
+- Publicado en `main` el 30-nov-2026 con autorización del usuario (autodeploy de Dokploy).
+  Pendiente la prueba manual en el iPad y la de impresión.
 - `/terms` pasa a ser pública (cambio en middleware, coincidencia exacta).
 - Nuevo `cacheGroup` de webpack (`gastro-ui`): verificado en build y compatibilidad.

@@ -1,7 +1,7 @@
 # 15 · Informe final
 
-Rama local `redesign/apple-design-system` (worktree aislado). **Sin push, sin merge a `main`, sin
-despliegue.** Producción no se tocó.
+Rama `redesign/apple-design-system`, **publicada en `main` y desplegada el 30-nov-2026** con
+autorización del usuario. Sin migraciones de base de datos.
 
 ## Implementado
 - Sistema de diseño completo: tokens, fundamentos, 8 archivos de componentes (~50 componentes),
@@ -31,6 +31,8 @@ despliegue.** Producción no se tocó.
 | Aviso de novedades prometía impresión automática | Panel |
 | Cabecera de admin con título invisible y "Salir" cortado en 390 px | Admin |
 | `AlertDialog`: Esc confirmaba en lugar de cancelar (encontrado por pruebas) | Sistema |
+| Doble carga al abrir (dos efectos llamaban a la misma consulta) | Admin · Negocios |
+| Tras una acción, el detalle volvía a la primera pestaña | Admin · Negocios |
 | "1 productos" | POS |
 
 ## Verificado (con evidencia)
@@ -49,20 +51,20 @@ despliegue.** Producción no se tocó.
 ## Pendiente
 - Prueba en iPad mini 2 físico (iOS 12), impresión física, WhatsApp real, cierre de caja completo,
   lector de pantalla (V1–V6).
-- Migrar el marcado de `admin/businesses` a `DataTable`/`Modal`; reducir el CSS heredado del POS/Caja en `globals.css`.
-- 15 errores de ESLint preexistentes.
+- Reducir el CSS heredado del POS/Caja en `globals.css`.
+- 14 errores de ESLint preexistentes (orden de declaración en cargas iniciales de Caja, POS, Inicio y estados de cuenta).
 
 ## Bloqueado / requiere autorización
-- Hallazgos S1 (endpoint `/api/test-inventory`), S2 (inventario no atómico desde la pantalla) y S3
-  (corte de caja impreso con nombre fijo): fuera del alcance permitido (backend, inventario, impresión).
-- Push/merge/despliegue: requieren autorización explícita.
+- Hallazgos S1 (endpoint `/api/test-inventory`), S2 (inventario no atómico desde la pantalla), S3
+  (corte de caja impreso con nombre fijo) y S4 (la RPC de inventario confía en el usuario que manda el
+  cliente): fuera del alcance permitido (backend, inventario, impresión, base de datos).
 
 ## Criterios de aceptación (§42)
 | # | Criterio | Estado | Evidencia |
 |---|---|---|---|
 | 1 | Todas las rutas consideradas | ✔ | Matriz: 31 filas (30 páginas + errores) |
 | 2 | Páginas con interfaz usan el sistema | ✔ | Matriz; `admin/businesses` con estilos normalizados (marcado propio pendiente) |
-| 3 | Sin módulos aislados | ◐ | styled-jsx y CSS en cadena eliminados; `admin/businesses` conserva marcado propio |
+| 3 | Sin módulos aislados | ✔ | styled-jsx y CSS en cadena eliminados; admin migrado |
 | 4 | Admin comparte identidad | ✔ | Barra del sistema, tokens, iconos |
 | 5 | Componentes equivalentes centralizados | ✔ | `04-COMPONENTES.md` (límite, interruptores, soporte, modales) |
 | 6 | POS más rápido de usar | ✔ | Búsqueda global, alta rápida, atajos (F01–F03) |
@@ -82,8 +84,8 @@ despliegue.** Producción no se tocó.
 | 20 | Skill permanente | ✔ | `.claude/skills/gastroos-apple-design` |
 
 ## Valoración
-Consistencia visual y de interacción: **8/10**. Lo que falta para 9: migrar el marcado de
-`admin/businesses`, terminar de retirar el CSS heredado del POS/Caja y validar en el iPad físico.
+Consistencia visual y de interacción: **8.5/10** (admin ya migrado al sistema). Lo que falta para 9:
+terminar de retirar el CSS heredado del POS/Caja y validar en el iPad físico.
 No se asigna una calificación mayor sin esas evidencias.
 
 ## Para publicar (cuando se autorice)
