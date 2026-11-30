@@ -87,7 +87,9 @@ async function menu() {
         const pick = await readLine('\nEscribe el número y presiona Enter: ');
         if (pick === '1') await agentMain(['--test-print']);
         else if (pick === '2') { await install([]); }
-        else if (pick === '3') { stopAgent(); startHidden(); console.log('✓ Agente iniciado.'); }
+        // También (re)activa el inicio con Windows apuntando a ESTE .exe (sirve para actualizar:
+        // detener con 4, reemplazar el .exe y elegir 3 en el nuevo).
+        else if (pick === '3') { stopAgent(); enableAutostart(); startHidden(); console.log('✓ Agente iniciado (y se inicia solo con Windows).'); }
         else if (pick === '4') { disableAutostart(); stopAgent(); console.log('✓ Listo: ya no se inicia solo y quedó detenido.'); }
         else if (pick === '5' || pick === '') return 0;
         else console.log('Escribe un número del 1 al 5.');

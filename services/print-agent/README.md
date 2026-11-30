@@ -1,12 +1,13 @@
 # Agente de impresión de GastroOS (Windows)
 
 Es un programa pequeño que se queda en la computadora del negocio, **conectado a la impresora de tickets**.
-Cada 3 segundos le pregunta a GastroOS si hay un ticket por imprimir; si hay, lo imprime solo.
+Se queda **escuchando** a GastroOS todo el tiempo: en cuanto alguien manda un ticket, el servidor se lo
+pasa al momento y lo imprime solo (menos de un segundo; desde la versión 1.1).
 Nadie tiene que apretar nada en la laptop.
 
 ```
 Celular o tablet  →  GastroOS (internet)  →  Laptop del negocio (este programa)  →  Impresora
- (marcan "Imprimir")                              pregunta cada 3 segundos            sale el ticket
+ (marcan "Imprimir")                              siempre escuchando                  sale el ticket
 ```
 
 **Qué necesitas**
@@ -42,6 +43,13 @@ npm run build        → build/dist/GastroOS-Impresion.zip
 > El `.exe` no tiene firma digital: la primera vez Windows puede mostrar "Windows protegió su PC".
 > Presiona **Más información → Ejecutar de todas formas**. Sin firma (certificado de pago) algunos antivirus
 > pueden desconfiar de cualquier programa nuevo.
+
+**Actualizar a una versión nueva:** abre el `.exe` que ya tienes y elige **4** (lo detiene), reemplázalo
+por el nuevo en la misma carpeta, ábrelo y elige **3**. La clave y la impresora se conservan.
+
+**Impresión rápida (1.1):** por USB, PowerShell queda abierto desde que arranca el agente y el código de
+impresión se compila una sola vez (`raw-print.ps1 -Serve`), así cada ticket tarda milisegundos en vez de 1–4 s.
+Si ese modo falla, imprime como antes (un PowerShell por ticket).
 
 Comandos del `.exe`: `setup`, `start`, `run`, `test-print`, `check`, `autostart`, `autostart-off`, `version`.
 El inicio automático usa la clave "Run" del usuario en el registro de Windows (sin administrador ni scripts).

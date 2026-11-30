@@ -12,6 +12,10 @@ import { friendlyPrintError } from './printers.js';
 const MAX_COPIES = 10;
 const MEMORY_LIMIT = 300; // ids recordados
 const REPORT_MAX_AGE_MS = 30 * 60 * 1000;
+/** Una consulta que tardó al menos esto fue retenida por el servidor (espera larga). */
+const LONG_POLL_MS = 4000;
+/** Pausa mínima antes de volver a escuchar tras una espera larga sin tickets. */
+const RELISTEN_MS = 150;
 
 function prune(map, limit) {
     while (map.size > limit) map.delete(map.keys().next().value);
@@ -93,12 +97,17 @@ export class Runner {
                 await this.flushReports();
 
                 this.stats.polls++;
+                const started = Date.now();
                 const { job } = await this.api.poll(this.printer.label);
                 this.#markOnline();
 
                 if (job) {
                     await this.handleJob(job);
                     delay = Math.min(300, this.config.pollMs); // hay más en cola: no esperes 3 s
+                } else if (Date.now() - started >= LONG_POLL_MS) {
+                    // El servidor retuvo la consulta (espera larga) y contestó "nada": volver a
+                    // escuchar de inmediato, así nunca hay un hueco en el que un ticket tenga que esperar.
+                    delay = RELISTEN_MS;
                 }
             } catch (e) {
                 delay = this.#onPollError(e);

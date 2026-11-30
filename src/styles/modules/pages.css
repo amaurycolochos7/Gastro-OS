@@ -655,3 +655,13 @@
 .cash-page .cash-movement-item.clickable {
   padding-right: calc(var(--space-4) + 28px);
 }
+
+/* Impresión: pasos para actualizar el programa de la computadora */
+.print-update-steps {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+}
+
+.print-update-steps li + li {
+  margin-top: 2px;
+}

@@ -123,17 +123,162 @@ function runPowerShell(args, timeoutMs) {
     });
 }
 
+/**
+ * PowerShell abierto en modo "-Serve": el código de impresión se compila UNA vez al iniciar el agente
+ * y cada ticket es solo una línea por la entrada estándar (milisegundos en vez de 1–4 s por ticket).
+ * Si el proceso se cae, el siguiente ticket lo vuelve a abrir; si no se puede usar, se imprime
+ * como antes (un PowerShell por ticket).
+ */
+class WorkerUnavailable extends Error {}
+
+export class PowerShellPrintWorker {
+    constructor({ timeoutMs = 30000, readyTimeoutMs = 30000, spawnFn = spawn } = {}) {
+        this.timeoutMs = timeoutMs;
+        this.readyTimeoutMs = readyTimeoutMs;
+        this.spawnFn = spawnFn;
+        this.child = null;
+        this.ready = null;
+        this.pending = null; // { resolve, reject, timer }
+        this.chain = Promise.resolve();
+        this.buf = '';
+    }
+
+    #start() {
+        let child;
+        try {
+            child = this.spawnFn(
+                'powershell.exe',
+                ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', RAW_PRINT_PS1, '-Serve'],
+                { windowsHide: true }
+            );
+        } catch (e) {
+            return Promise.reject(new WorkerUnavailable(String(e?.message || e)));
+        }
+        this.child = child;
+        this.buf = '';
+        this.ready = new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                reject(new WorkerUnavailable('PowerShell no respondió al iniciar'));
+                this.close();
+            }, this.readyTimeoutMs);
+            this._readyResolve = () => { clearTimeout(timer); resolve(); };
+            this._readyReject = (e) => { clearTimeout(timer); reject(e); };
+        });
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data', (d) => this.#onData(d));
+        child.stderr.on('data', () => {});
+        child.stdin.on('error', () => {});
+        child.once('error', (e) => this.#onExit(new WorkerUnavailable(String(e?.message || e))));
+        child.once('close', () => this.#onExit(new WorkerUnavailable('PowerShell se cerró')));
+        // Evita que queden procesos de PowerShell sueltos al cerrar el agente.
+        process.once('exit', () => { try { child.kill(); } catch { /* nada */ } });
+        // Que PowerShell esperando NO mantenga vivo el proceso (pruebas, --test-print): mientras hay
+        // un ticket en curso, su temporizador sí lo mantiene.
+        try { child.unref(); } catch { /* nada */ }
+        for (const st of [child.stdin, child.stdout, child.stderr]) {
+            try { st && typeof st.unref === 'function' && st.unref(); } catch { /* nada */ }
+        }
+        return this.ready;
+    }
+
+    #onData(d) {
+        this.buf += d;
+        let i;
+        while ((i = this.buf.indexOf('\n')) >= 0) {
+            const line = this.buf.slice(0, i).replace(/\r$/, '');
+            this.buf = this.buf.slice(i + 1);
+            if (line === 'READY') { this._readyResolve?.(); continue; }
+            if (line.startsWith('RESULT\t') && this.pending) {
+                const [, code, msg] = line.split('\t');
+                const p = this.pending;
+                this.pending = null;
+                clearTimeout(p.timer);
+                if (code === '0') p.resolve();
+                else p.reject(new PrintError(msg || `No se pudo imprimir (código ${code})`, { exitCode: Number(code) }));
+            }
+        }
+    }
+
+    #onExit(err) {
+        if (!this.child) return;
+        this.child = null;
+        this._readyReject?.(err);
+        if (this.pending) {
+            const p = this.pending;
+            this.pending = null;
+            clearTimeout(p.timer);
+            p.reject(err);
+        }
+    }
+
+    /** Abre PowerShell y compila por adelantado (al iniciar el agente). No lanza. */
+    async warm() {
+        try {
+            if (!this.child) await this.#start();
+            else await this.ready;
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    /** Imprime `file` en `printer`. Un ticket a la vez. */
+    print(printer, file) {
+        const run = async () => {
+            if (!this.child) await this.#start();
+            else await this.ready;
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    this.pending = null;
+                    reject(new PrintError('La impresora no respondió a tiempo (¿está encendida y conectada?)', { code: 'ETIMEDOUT' }));
+                    this.close(); // el siguiente ticket abre uno nuevo
+                }, this.timeoutMs);
+                this.pending = { resolve, reject, timer };
+                try {
+                    this.child.stdin.write(`${String(printer).replace(/[\t\r\n]/g, ' ')}\t${file}\n`);
+                } catch (e) {
+                    clearTimeout(timer);
+                    this.pending = null;
+                    reject(new WorkerUnavailable(String(e?.message || e)));
+                }
+            });
+        };
+        const result = this.chain.then(run, run);
+        this.chain = result.catch(() => {});
+        return result;
+    }
+
+    close() {
+        const child = this.child;
+        this.child = null;
+        if (child) {
+            try { child.stdin.end(); } catch { /* nada */ }
+            try { child.kill(); } catch { /* nada */ }
+        }
+    }
+}
+
 function createUsbPrinter(cfg) {
     const name = cfg.printerName;
     const timeoutMs = cfg.printTimeoutMs || 30000;
+    const worker = new PowerShellPrintWorker({ timeoutMs });
     return {
         mode: 'usb',
         label: name,
+        /** Deja PowerShell listo antes del primer ticket. */
+        warm: () => worker.warm(),
+        close: () => worker.close(),
         async print(buf) {
             const tmp = path.join(os.tmpdir(), `mp-ticket-${process.pid}-${Date.now()}-${++seq}.bin`);
             fs.writeFileSync(tmp, buf);
             try {
-                await runPowerShell(['-Printer', name, '-File', tmp], timeoutMs);
+                try {
+                    await worker.print(name, tmp);
+                } catch (e) {
+                    if (!(e instanceof WorkerUnavailable)) throw e;
+                    // Modo rápido no disponible: como antes, un PowerShell para este ticket.
+                    await runPowerShell(['-Printer', name, '-File', tmp], timeoutMs);
+                }
                 return {};
             } finally {
                 fs.rm(tmp, { force: true }, () => {});

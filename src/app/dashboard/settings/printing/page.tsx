@@ -45,6 +45,14 @@ const STATUS_LABEL: Record<Job['status'], string> = {
 }
 
 const DOWNLOAD_URL = '/descargas/GastroOS-Impresion.zip'
+/** Versión del agente que imprime al instante (PowerShell abierto + escucha continua). */
+const FAST_AGENT_VERSION = '1.1.0'
+const olderThan = (v: string | null, min: string) => {
+    if (!v) return false
+    const a = v.split('.').map(Number), b = min.split('.').map(Number)
+    for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0) }
+    return false
+}
 
 function timeAgo(iso: string | null): string {
     if (!iso) return 'nunca'
@@ -235,12 +243,26 @@ export default function PrintingSettingsPage() {
                         <div style={{ marginTop: 'var(--space-4)' }}>
                             <KeyValue items={[
                                 { label: 'Impresora', value: agent.printer_name || '—' },
-                                { label: 'Último contacto', value: timeAgo(agent.last_seen_at) },
+                                { label: 'Conexión', value: agent.connected ? 'En línea · esperando tickets' : `Último contacto ${timeAgo(agent.last_seen_at)}` },
                                 { label: 'Clave', value: <code className="ui-code">{agent.key_prefix}…</code> },
                                 ...(agent.agent_version ? [{ label: 'Versión', value: agent.agent_version }] : []),
                                 ...(queued > 0 ? [{ label: 'En cola', value: String(queued) }] : []),
                                 ...(data.queue.failed > 0 ? [{ label: 'Fallidos (48 h)', value: <span style={{ color: 'var(--danger)' }}>{data.queue.failed}</span> }] : []),
                             ]} />
+                        </div>
+                    )}
+                    {agent && olderThan(agent.agent_version, FAST_AGENT_VERSION) && (
+                        <div style={{ marginTop: 'var(--space-4)' }}>
+                            <InlineAlert tone="info" title="Hay una versión más rápida del programa de impresión">
+                                Con la {FAST_AGENT_VERSION} el ticket sale casi al instante. Para actualizar, en la computadora de la impresora:
+                                <ol className="print-update-steps">
+                                    <li>Descarga el programa nuevo (botón abajo) y descomprímelo.</li>
+                                    <li>Abre el <b>GastroOS-Impresion.exe</b> que ya tienes y elige <b>4</b> (lo detiene).</li>
+                                    <li>Reemplaza ese archivo por el nuevo, en la misma carpeta.</li>
+                                    <li>Ábrelo y elige <b>3</b>. Listo: la clave y la impresora se conservan.</li>
+                                </ol>
+                                <a href={DOWNLOAD_URL} download className="ui-link">Descargar versión {FAST_AGENT_VERSION}</a>
+                            </InlineAlert>
                         </div>
                     )}
                     {canManage && agent && (

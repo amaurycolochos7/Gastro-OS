@@ -91,6 +91,14 @@ export async function main(argv = process.argv.slice(2)) {
     });
     const runner = new Runner({ config, api, printer, log, onTick: () => lock.touch() });
 
+    // USB: abrir y compilar el módulo de impresión ahora, no al llegar el primer ticket.
+    if (typeof printer.warm === 'function') {
+        printer.warm().then((okWarm) => {
+            if (okWarm) log.info('Impresión rápida lista.');
+            else log.warn('No se pudo preparar la impresión rápida; se imprimirá en modo normal.');
+        });
+    }
+
     const shutdown = (signal) => {
         log.info(`Recibí ${signal}; cerrando…`);
         runner.stop();
@@ -106,6 +114,7 @@ export async function main(argv = process.argv.slice(2)) {
     try {
         await runner.start();
     } finally {
+        if (typeof printer.close === 'function') printer.close();
         lock.release();
     }
     return 0;
