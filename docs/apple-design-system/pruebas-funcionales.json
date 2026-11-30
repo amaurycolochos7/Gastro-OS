@@ -1,0 +1,107 @@
+[
+ {
+  "id": "F01",
+  "name": "POS: búsqueda sin acentos y alta rápida",
+  "ok": true,
+  "ms": 2325,
+  "note": "1 resultado(s)"
+ },
+ {
+  "id": "F02",
+  "name": "POS: personalizar producto (Modal del sistema) con nota",
+  "ok": true,
+  "ms": 417,
+  "note": ""
+ },
+ {
+  "id": "F03",
+  "name": "POS: F2 abre el cobro y se cobra con tarjeta",
+  "ok": true,
+  "ms": 1161,
+  "note": "folio GOS-000003"
+ },
+ {
+  "id": "F04",
+  "name": "Órdenes: \"Ver orden\" del POS abre el detalle por ?open= y la venta aparece en el listado",
+  "ok": true,
+  "ms": 1722,
+  "note": "/dashboard/orders?open=<id> → GOS-000003"
+ },
+ {
+  "id": "F05",
+  "name": "Inventario: entrada de stock con tipo conmutable",
+  "ok": true,
+  "ms": 2696,
+  "note": "4 → 6"
+ },
+ {
+  "id": "F06",
+  "name": "Menú: crear y eliminar producto (con confirmación del sistema)",
+  "ok": true,
+  "ms": 2582,
+  "note": ""
+ },
+ {
+  "id": "F07",
+  "name": "Negocio: permiso del cajero se activa y se revierte",
+  "ok": true,
+  "ms": 3368,
+  "note": ""
+ },
+ {
+  "id": "F08",
+  "name": "Auditoría: el detalle abre en panel lateral",
+  "ok": true,
+  "ms": 1618,
+  "note": "abre y cierra con Esc"
+ },
+ {
+  "id": "F09",
+  "name": "Equipo: modal de alta abre y cierra con Esc (foco atrapado)",
+  "ok": true,
+  "ms": 1819,
+  "note": "foco inicial en #tm-name"
+ },
+ {
+  "id": "F10",
+  "name": "Caja: la pantalla carga sin diálogos nativos",
+  "ok": true,
+  "ms": 2040,
+  "note": ""
+ },
+ {
+  "id": "F11",
+  "name": "Rol cajero: el menú oculta Reportes y la ruta directa muestra \"sin acceso\"",
+  "ok": true,
+  "ms": 1178,
+  "note": "menú: 4 enlaces"
+ },
+ {
+  "id": "F12",
+  "name": "Cocina: carga sin errores y avance de un pedido",
+  "ok": true,
+  "ms": 3398,
+  "note": "acción \"Marcar entregada\" ejecutada; 8 pedidos"
+ },
+ {
+  "id": "F13",
+  "name": "Admin: salir pide confirmación con diálogo del sistema (y se cancela)",
+  "ok": true,
+  "ms": 2151,
+  "note": "Cancelar y Esc conservan la sesión"
+ },
+ {
+  "id": "F14",
+  "name": "Público: /terms accesible sin sesión y /terms/accept protegido",
+  "ok": true,
+  "ms": 1366,
+  "note": ""
+ },
+ {
+  "id": "F15",
+  "name": "Registro: el formulario completo cabe con desplazamiento a 1024×600",
+  "ok": true,
+  "ms": 699,
+  "note": ""
+ }
+]

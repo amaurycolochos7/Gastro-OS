@@ -593,3 +593,14 @@
   font-size: var(--text-sm);
   color: var(--ink-2);
 }
+
+/* Caja: el importe vive dentro de su grupo (un solo borde) y el chevron no tapa la cifra */
+.cash-page .cash-input-group .cash-movement-input {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cash-page .cash-movement-item.clickable {
+  padding-right: calc(var(--space-4) + 28px);
+}

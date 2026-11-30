@@ -175,7 +175,9 @@ export function AlertDialog({
 }) {
     const ready = usePortalReady()
     const titleId = useId()
-    const dismiss = cancelText ? onCancel : onConfirm
+    // Con onCancel hay botón "Cancelar" y Esc cancela; sin él (aviso informativo) Esc equivale a Aceptar.
+    const cancelLabel = onCancel ? (cancelText || 'Cancelar') : undefined
+    const dismiss = onCancel || onConfirm
     const panelRef = useOverlay(open, loading ? undefined : dismiss, !loading)
     if (!open || !ready) return null
     const variant = confirmVariant || (tone === 'danger' ? 'danger' : 'primary')
@@ -191,8 +193,8 @@ export function AlertDialog({
                 </div>
                 {children && <div className="ui-dialog__body">{children}</div>}
                 <div className="ui-dialog__footer">
-                    {cancelText && (
-                        <Button variant="secondary" size="lg" onClick={onCancel} disabled={loading}>{cancelText}</Button>
+                    {cancelLabel && (
+                        <Button variant="secondary" size="lg" onClick={onCancel} disabled={loading}>{cancelLabel}</Button>
                     )}
                     <Button variant={variant} size="lg" onClick={onConfirm} loading={loading} data-autofocus={tone !== 'danger' ? true : undefined}>
                         {confirmText}
