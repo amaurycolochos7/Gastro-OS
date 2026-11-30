@@ -96,3 +96,15 @@ No se asigna una calificación mayor sin esas evidencias.
 2. `npm run build` · `check-compat` · `qa-check --strict` · pruebas funcionales en local.
 3. Prueba manual en el iPad A1489 (login, POS, cobro, Cocina con sonido, impresión).
 4. Merge a `main` → autodeploy de Dokploy.
+
+## Actualización 30-nov-2026 — POS: voz, WhatsApp, direcciones y ticket
+| Cambio | Detalle | Prueba |
+|---|---|---|
+| Dictar pedido | Botón «Dictar» en Nueva orden (y «Dictar pedido» en Productos en teléfono). Voz del navegador (Chrome/Edge/Android, iOS 14.5+); sin ella, micrófono del teclado o texto. Intérprete propio contra el menú (`src/lib/pos/voice-order.ts`): productos, cantidades, notas por unidad («una sin cebolla, la otra sin piña»), servicio, nombre, mesa, teléfono, dirección y referencia, «paga con». Vista previa editable; nada se guarda hasta «Pasar a la orden». Sin servidor ni costo. | `unit/voice.test.ts` 11/11 · `e2e/pos-features.cjs` · `e2e/voice-mobile.cjs` |
+| WhatsApp de la cuenta | El botón abre un menú: «Enviar resumen» o «Preguntar con cuánto paga» (solo a domicilio). El resumen automático al crear la orden ya existía (trigger `enqueue_wa_for_order`). | `pos-features` (sin bot local → aviso claro) |
+| Direcciones guardadas | 2 más recientes + «Ver todas (N)» en ventana. | `pos-features` |
+| «Paga con» | Solo a domicilio (para llevar se paga al recoger). | `pos-features` |
+| Tarjeta en iPad | Los íconos bajan de fila: «Retomar» completo. | `pos-features` (22 tarjetas) |
+| Ticket | Categoría abreviada si el nombre no la dice («Hamb. Grande», «Frappe Gansito»); ESC/POS y navegador más compactos con el mismo tamaño de letra (80 mm: ~26 líneas en un domicilio de 4 productos). | `unit/il.test.ts` 12/12 · `unit/ticket.test.ts` |
+
+Pruebas unitarias: `node --import ./scripts/design-system/unit/register.mjs scripts/design-system/unit/voice.test.ts`.

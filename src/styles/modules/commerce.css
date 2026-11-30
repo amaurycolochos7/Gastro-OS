@@ -578,6 +578,220 @@
   color: var(--ink-2);
 }
 
+/* Cuentas abiertas: "Retomar" + grupo de íconos. En iPad (columna angosta) los íconos bajan
+   a su propia fila para que "Retomar" se lea completo. */
+.pos-layout-v2 .pos-card-actionbar-sub {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-auto-flow: row;
+}
+
+.pos-layout-v2 .pos-card-actionbar-icons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 40px;
+  grid-gap: 6px;
+  gap: 6px;
+}
+
+@media (min-width: 769px) and (max-width: 1180px) {
+  .pos-layout-v2 .pos-card-actionbar-sub {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pos-layout-v2 .pos-card-actionbar-icons {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+
+/* Direcciones guardadas: "Ver todas" y lista completa */
+.pos-addr-more .pos-addr-main {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+.pos-addr-list {
+  display: grid;
+  grid-gap: var(--space-2);
+  gap: var(--space-2);
+}
+
+/* Menú de WhatsApp de una cuenta */
+.pos-wa-options {
+  display: grid;
+  grid-gap: var(--space-2);
+  gap: var(--space-2);
+}
+
+.pos-wa-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pos-wa-option:hover {
+  background: var(--surface-3);
+}
+
+.pos-wa-option svg {
+  flex-shrink: 0;
+  color: var(--success);
+}
+
+.pos-wa-option__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pos-wa-option__text strong {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.pos-wa-option__text span {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* ── Pedido por voz ─────────────────────────────────────────────────── */
+.pos-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.pos-voice-btn:hover {
+  background: var(--accent-soft-hover);
+}
+
+/* En Productos solo en teléfono (en pantallas grandes la orden ya está a la vista) */
+.pos-voice-catalog {
+  display: none;
+}
+
+.voice-dictate,
+.voice-review {
+  display: grid;
+  grid-gap: var(--space-4);
+  gap: var(--space-4);
+}
+
+.voice-mic {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  box-shadow: var(--shadow-raised);
+}
+
+.voice-mic.is-on {
+  background: var(--danger);
+  animation: voice-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--danger-soft); }
+  50% { box-shadow: 0 0 0 14px var(--danger-soft); }
+}
+
+.voice-status {
+  margin: calc(var(--space-2) * -1) 0 0;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.voice-items {
+  display: grid;
+  grid-gap: var(--space-3);
+  gap: var(--space-3);
+}
+
+.voice-item {
+  display: grid;
+  grid-gap: var(--space-2);
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.voice-item.needs-choice {
+  box-shadow: inset 0 0 0 2px var(--warning-fill);
+}
+
+.voice-item__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-gap: var(--space-2);
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.voice-item__heard {
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+
+.voice-empty {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.voice-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-gap: var(--space-3);
+  gap: var(--space-3);
+}
+
+.voice-fields .voice-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 560px) {
+  .voice-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Teléfono: la acción principal arriba y a todo lo ancho */
+  .voice-modal .ui-dialog__footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .voice-modal .ui-dialog__footer > * {
+    width: 100%;
+  }
+}
+
 /* Barra "Ver orden" y regreso a Productos: solo existen en teléfono. */
 .pos-cart-bar,
 .pos-back-to-catalog {
@@ -604,6 +818,22 @@
   .pos-layout-v2 > .pos-tab-active {
     display: flex;
     flex-direction: column;
+  }
+
+  /* Productos: dictar el pedido desde el inicio del flujo */
+  .pos-voice-catalog {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font: inherit;
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
   }
 
   /* Productos: resumen fijo encima de las pestañas */

@@ -2,16 +2,18 @@ import { NextResponse } from 'next/server'
 import { requireActiveMember } from '@/lib/whatsapp/auth'
 import { BotUnreachableError, botSendMessage, sessionKeyFor } from '@/lib/whatsapp/bot'
 import { buildOrderMessage } from '@/lib/whatsapp/order-message'
+import { renderAskChange } from '@/lib/whatsapp/templates'
 import { toWhatsApp } from '@/lib/whatsapp/phone'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * "Reenviar resumen" del POS: manda AHORA el resumen con los productos ACTUALES del pedido
- * (p. ej. después de agregar cosas a la cuenta) y responde al momento si salió o por qué no.
- * Queda en el historial de WhatsApp (fila "summary" de wa_outbox actualizada).
- * Body: { orderId }
+ * Botón de WhatsApp de una cuenta abierta del POS. Manda AHORA y responde si salió o por qué no.
+ *  - kind "summary" (por defecto): el resumen con los productos ACTUALES (queda en el historial,
+ *    fila "summary" de wa_outbox).
+ *  - kind "ask_change": pregunta con cuánto va a pagar (pedido a domicilio) para llevar cambio.
+ * Body: { orderId, kind? }
  */
 export async function POST(request: Request) {
     const member = await requireActiveMember()
@@ -20,7 +22,38 @@ export async function POST(request: Request) {
     const orderId = typeof body?.orderId === 'string' ? body.orderId : ''
     if (!orderId) return NextResponse.json({ ok: false, error: 'Falta el pedido' }, { status: 400 })
 
+    const kind = body?.kind === 'ask_change' ? 'ask_change' : 'summary'
     const db = createAdminClient()
+
+    if (kind === 'ask_change') {
+        const [{ data: order }, { data: settings }] = await Promise.all([
+            db.from('orders').select('folio, status, customer_name, customer_phone, total_snapshot, businesses(name)')
+                .eq('id', orderId).eq('business_id', member.businessId).maybeSingle(),
+            db.from('wa_settings').select('enabled').eq('business_id', member.businessId).maybeSingle(),
+        ])
+        if (!order) return NextResponse.json({ ok: false, error: 'La orden ya no existe.' })
+        if (order.status === 'CANCELLED') return NextResponse.json({ ok: false, error: 'La orden se canceló.' })
+        if (!settings?.enabled) return NextResponse.json({ ok: false, error: 'WhatsApp apagado en Ajustes.' })
+        if (!order.customer_phone) return NextResponse.json({ ok: false, error: 'El pedido no tiene teléfono del cliente.' })
+        const text = renderAskChange({
+            customerName: order.customer_name,
+            businessName: (order.businesses as unknown as { name: string } | null)?.name || '',
+            folio: order.folio,
+            total: Number(order.total_snapshot) || 0,
+        })
+        try {
+            await botSendMessage(sessionKeyFor(member.businessId), toWhatsApp(order.customer_phone), text)
+            return NextResponse.json({ ok: true })
+        } catch (e) {
+            const raw = (e as Error).message || ''
+            const error = e instanceof BotUnreachableError
+                ? 'WhatsApp está desconectado. Reconéctalo en el menú WhatsApp.'
+                : /not registered/i.test(raw) ? 'Ese número no tiene WhatsApp. Revisa el teléfono del pedido.'
+                    : 'No se pudo enviar. Intenta de nuevo.'
+            return NextResponse.json({ ok: false, error })
+        }
+    }
+
     const msg = await buildOrderMessage(db, member.businessId, orderId, 'summary', { manual: true })
     if (!msg.ok) return NextResponse.json({ ok: false, error: msg.message })
     if (!msg.phone) return NextResponse.json({ ok: false, error: 'El pedido no tiene teléfono del cliente.' })

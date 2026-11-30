@@ -179,7 +179,7 @@ export async function loadTicketData(member: Member, orderId: string): Promise<O
             .eq('business_id', member.businessId)
             .is('deleted_at', null)
             .maybeSingle(),
-        db.from('order_items').select('name_snapshot, quantity, price_snapshot, notes').eq('order_id', orderId).eq('business_id', member.businessId),
+        db.from('order_items').select('name_snapshot, quantity, price_snapshot, notes, products(categories(name))').eq('order_id', orderId).eq('business_id', member.businessId),
         db.from('payments').select('amount, method, paid_at').eq('order_id', orderId).eq('business_id', member.businessId)
             .eq('status', 'paid').is('deleted_at', null).order('paid_at'),
     ])
@@ -187,7 +187,11 @@ export async function loadTicketData(member: Member, orderId: string): Promise<O
     return {
         businessName: member.businessName,
         order,
-        items: (items ?? []).map(i => ({ name: i.name_snapshot, quantity: Number(i.quantity), price: Number(i.price_snapshot), notes: i.notes })),
+        items: (items ?? []).map(i => ({
+            name: i.name_snapshot, quantity: Number(i.quantity), price: Number(i.price_snapshot), notes: i.notes,
+            // Categoría actual del producto (para "Hamb. Grande"); null si el producto ya no existe.
+            category: (i.products as unknown as { categories: { name: string } | null } | null)?.categories?.name ?? null,
+        })),
         payments: (payments ?? []).map(p => ({ amount: Number(p.amount), method: p.method, paid_at: p.paid_at })),
     }
 }

@@ -13,6 +13,7 @@ import { Product, Category, CashRegister, PaymentMethod } from '@/lib/types'
 import { checkLimit, LimitResult } from '@/lib/limits'
 import { LimitReachedModal } from '@/components/LimitReachedModal'
 import TicketPreview from './TicketPreview'
+import { VoiceOrderModal, type VoiceOrderResult } from './VoiceOrder'
 import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
 import { printOrderTicket, fetchAutoPrint } from '@/lib/print/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
@@ -41,12 +42,12 @@ interface CustomerHit {
     customer_addresses: { address: string; reference: string | null; last_used_at: string | null }[] | null
 }
 
-/** Direcciones del cliente, la más reciente primero (máx. 3 para elegir rápido). */
+/** Direcciones del cliente, la más reciente primero. En la orden se muestran 2; el resto en "Ver más". */
 const recentAddresses = (c: CustomerHit | null) =>
     (c?.customer_addresses ?? [])
         .slice()
         .sort((a, b) => String(b.last_used_at ?? '').localeCompare(String(a.last_used_at ?? '')))
-        .slice(0, 3)
+const VISIBLE_ADDRESSES = 2
 
 interface OpenOrder {
     id: string
@@ -158,6 +159,11 @@ export default function POSPage() {
     const [deliveryAddress, setDeliveryAddress] = useState('')
     const [deliveryReference, setDeliveryReference] = useState('')
     const [payWith, setPayWith] = useState('')
+    const [showAllAddresses, setShowAllAddresses] = useState(false)
+    // Pedido por voz (vista previa editable antes de llenar la orden)
+    const [showVoice, setShowVoice] = useState(false)
+    // Menú del botón de WhatsApp de una cuenta abierta (resumen / preguntar con cuánto paga)
+    const [waMenuOrder, setWaMenuOrder] = useState<OpenOrder | null>(null)
 
     // Payment
     const [showPaymentModal, setShowPaymentModal] = useState(false)
@@ -193,7 +199,7 @@ export default function POSPage() {
     // Reprint from sidebar
     const [reprintOrder, setReprintOrder] = useState<{
         folio: string; date: string; serviceType: 'dine_in' | 'takeaway' | 'delivery';
-        items: { name: string; quantity: number; price: number; notes?: string }[];
+        items: { name: string; quantity: number; price: number; notes?: string; category?: string | null }[];
         subtotal: number; discountAmount: number; discountReason?: string; total: number;
         paymentMethod: 'cash' | 'card' | 'transfer';
         paidAmount: number;
@@ -252,6 +258,14 @@ export default function POSPage() {
         for (const c of categories) m.set(c.id, normalizeSearch(c.name))
         return m
     }, [categories])
+    // Categoría (nombre real) de cada producto: el ticket la antepone si el nombre no la dice.
+    const ticketCategory = useMemo(() => {
+        const byCat = new Map<string, string>()
+        for (const c of categories) byCat.set(c.id, c.name)
+        const byProduct = new Map<string, string>()
+        for (const p of products) if (p.category_id && byCat.has(p.category_id)) byProduct.set(p.id, byCat.get(p.category_id) as string)
+        return (productId?: string | null) => (productId ? byProduct.get(productId) ?? null : null)
+    }, [categories, products])
     const filteredProducts = searchTerm
         ? products.filter(p => normalizeSearch(p.name).includes(searchTerm) || (p.category_id ? (categoryName.get(p.category_id) || '').includes(searchTerm) : false))
         : selectedCategory
@@ -532,15 +546,15 @@ export default function POSPage() {
             showToast('El teléfono debe tener 10 dígitos (o déjalo vacío)', 'error')
             return null
         }
-        // Pedidos para llevar / a domicilio: con cuánto paga (para llevar cambio). Opcional.
-        const payTyped = payWith.trim()
+        // A domicilio: con cuánto paga (el repartidor lleva el cambio). Opcional.
+        // Para llevar no aplica: el cliente paga al recoger.
+        const isDelivery = serviceType === 'delivery'
+        const payTyped = isDelivery ? payWith.trim() : ''
         const pay = payTyped ? Number(payTyped.replace(/[$,\s]/g, '')) : null
         if (payTyped && (pay === null || !Number.isFinite(pay) || pay < 0)) {
             showToast('"Paga con" debe ser una cantidad (o déjalo vacío)', 'error')
             return null
         }
-        const isDelivery = serviceType === 'delivery'
-        const isToGo = serviceType === 'delivery' || serviceType === 'takeaway'
         // "Mesa / nombre" sirve para las dos cosas: "Mesa 4" o "12" no es un nombre para saludar.
         const label = tableNumber.trim()
         const isTable = /^(mesa\s*)?#?\d+$/i.test(label)
@@ -549,7 +563,7 @@ export default function POSPage() {
             customer_phone: phone,
             delivery_address: isDelivery ? deliveryAddress.trim() || null : null,
             delivery_reference: isDelivery ? deliveryReference.trim() || null : null,
-            pay_with: isToGo && pay ? Math.round(pay * 100) / 100 : null,
+            pay_with: isDelivery && pay ? Math.round(pay * 100) / 100 : null,
         }
     }
 
@@ -596,14 +610,18 @@ export default function POSPage() {
     // Marca la hora de salida; si el pedido tiene teléfono, el servidor le manda "va en camino" por WhatsApp.
     // ── Reenviar resumen por WhatsApp (p. ej. después de agregar productos a la cuenta) ──
     const [resendingId, setResendingId] = useState<string | null>(null)
-    const handleResendSummary = async (order: OpenOrder) => {
+    const handleResendSummary = async (order: OpenOrder, kind: 'summary' | 'ask_change' = 'summary') => {
+        setWaMenuOrder(null)
         setResendingId(order.id)
         try {
             const r = await fetch('/api/whatsapp/resend', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: order.id }),
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: order.id, kind }),
             })
             const d = await r.json().catch(() => ({}))
-            showToast(d.ok ? `Resumen reenviado a ${formatPhone(order.customer_phone)}` : (d.error || 'No se pudo reenviar'), d.ok ? 'success' : 'error')
+            const sent = kind === 'ask_change'
+                ? `Se preguntó a ${formatPhone(order.customer_phone)} con cuánto paga`
+                : `Resumen enviado a ${formatPhone(order.customer_phone)}`
+            showToast(d.ok ? sent : (d.error || 'No se pudo enviar'), d.ok ? 'success' : 'error')
         } catch {
             showToast('Sin conexión: no se pudo reenviar', 'error')
         }
@@ -623,6 +641,19 @@ export default function POSPage() {
             ? `${order.table_number || order.folio} en camino · se avisa por WhatsApp`
             : `${order.table_number || order.folio} en camino`)
         loadOpenOrders()
+    }
+
+    // ── Pedido dictado: llena la orden nueva (se revisa y se envía con el flujo normal) ──
+    const applyVoiceOrder = (r: VoiceOrderResult) => {
+        setOrderItems(prev => [...prev, ...r.items.map(i => ({ product: i.product, quantity: i.quantity, notes: i.notes }))])
+        setServiceType(r.serviceType)
+        if (r.label) setTableNumber(r.label)
+        if (r.phone) setCustomerPhone(r.phone)
+        setSelectedCustomer(null); setCustHits([]); setCustSearchFor(null); setAddrChoice('new')
+        setDeliveryAddress(r.address); setDeliveryReference(r.reference); setPayWith(r.payWith)
+        setShowVoice(false)
+        setMobileTab('builder')
+        showToast('Pedido dictado: revisa la orden y envíala')
     }
 
     // ── Retomar (select open order) ──
@@ -820,7 +851,7 @@ export default function POSPage() {
             folio: order.folio,
             date: order.created_at,
             serviceType: (order.service_type as 'dine_in' | 'takeaway' | 'delivery') || 'dine_in',
-            items: order.items.map(i => ({ name: i.name_snapshot, quantity: i.quantity, price: i.price_snapshot, notes: i.notes })),
+            items: order.items.map(i => ({ name: i.name_snapshot, quantity: i.quantity, price: i.price_snapshot, notes: i.notes, category: ticketCategory(i.product_id) })),
             subtotal,
             discountAmount: discount,
             discountReason: fullOrder?.discount_reason || undefined,
@@ -1029,6 +1060,12 @@ export default function POSPage() {
                             }
                         }}
                     />
+                    {!editingOrderId && (
+                        <button type="button" className="pos-voice-catalog" onClick={() => setShowVoice(true)}>
+                            <Icon name="mic" size={20} />
+                            <span>Dictar pedido</span>
+                        </button>
+                    )}
                     {!searchTerm && categories.length > 0 && (
                         <div className="pos-cat-chips" role="group" aria-label="Categorías">
                             <button type="button" className="ui-chip" aria-pressed={!selectedCategory} onClick={() => setSelectedCategory(null)}>
@@ -1129,6 +1166,12 @@ export default function POSPage() {
                             <span className="pos-builder-status status-new">Nueva orden</span>
                         )}
                         <div className="pos-order-header-actions">
+                            {!editingOrderId && (
+                                <button type="button" className="pos-voice-btn" onClick={() => setShowVoice(true)} title="Dictar el pedido por voz">
+                                    <Icon name="mic" size={18} />
+                                    <span>Dictar</span>
+                                </button>
+                            )}
                             {editingOrderId && (
                                 <button className="pos-builder-exit-btn"
                                     onClick={cancelEditingOrder}>
@@ -1266,8 +1309,8 @@ export default function POSPage() {
                             </div>
                     )}
 
-                    {/* Fila 4: pedido por teléfono (llevar / domicilio): entrega y con cuánto paga */}
-                    {!editingOrderId && (serviceType === 'delivery' || serviceType === 'takeaway') && (() => {
+                    {/* Fila 4: pedido a domicilio: dirección y con cuánto paga (para llevar cambio) */}
+                    {!editingOrderId && serviceType === 'delivery' && (() => {
                         const pay = Number(payWith.replace(/[$,\s]/g, ''))
                         const hasPay = payWith.trim() !== '' && Number.isFinite(pay) && pay > 0
                         const change = hasPay ? pay - total : 0
@@ -1276,14 +1319,22 @@ export default function POSPage() {
                                 {/* Cliente frecuente: elegir una de sus direcciones guardadas o escribir otra */}
                                 {serviceType === 'delivery' && recentAddresses(selectedCustomer).length > 0 && (
                                     <div className="pos-addr-choices" role="radiogroup" aria-label="Dirección de entrega">
-                                        {recentAddresses(selectedCustomer).map((a, i) => (
-                                            <button key={a.address} type="button" role="radio" aria-checked={addrChoice === i}
-                                                className={`pos-addr-choice ${addrChoice === i ? 'active' : ''}`}
-                                                onClick={() => chooseAddress(i)}>
-                                                <span className="pos-addr-main"><Icon name="pin" size={16} className="pos-inline-icon" /> {a.address}{i === 0 ? ' (última)' : ''}</span>
-                                                {a.reference && <span className="pos-addr-ref">{a.reference}</span>}
+                                        {/* Las 2 más recientes (y la elegida en "Ver más", si es otra) */}
+                                        {recentAddresses(selectedCustomer).map((a, i) => ({ a, i }))
+                                            .filter(({ i }) => i < VISIBLE_ADDRESSES || i === addrChoice)
+                                            .map(({ a, i }) => (
+                                                <button key={`${i}-${a.address}`} type="button" role="radio" aria-checked={addrChoice === i}
+                                                    className={`pos-addr-choice ${addrChoice === i ? 'active' : ''}`}
+                                                    onClick={() => chooseAddress(i)}>
+                                                    <span className="pos-addr-main"><Icon name="pin" size={16} className="pos-inline-icon" /> {a.address}{i === 0 ? ' (última)' : ''}</span>
+                                                    {a.reference && <span className="pos-addr-ref">{a.reference}</span>}
+                                                </button>
+                                            ))}
+                                        {recentAddresses(selectedCustomer).length > VISIBLE_ADDRESSES && (
+                                            <button type="button" className="pos-addr-choice pos-addr-more" onClick={() => setShowAllAddresses(true)}>
+                                                <span className="pos-addr-main">Ver todas sus direcciones ({recentAddresses(selectedCustomer).length})</span>
                                             </button>
-                                        ))}
+                                        )}
                                         <button type="button" role="radio" aria-checked={addrChoice === 'new'}
                                             className={`pos-addr-choice pos-addr-new ${addrChoice === 'new' ? 'active' : ''}`}
                                             onClick={() => chooseAddress('new')}>
@@ -1566,12 +1617,13 @@ export default function POSPage() {
                                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" ry="1" /></svg>
                                                         <span>Retomar</span>
                                                     </button>
-                                                    {/* Reenviar el resumen por WhatsApp con los productos actuales */}
+                                                    <div className="pos-card-actionbar-icons">
+                                                    {/* WhatsApp: enviar resumen o preguntar con cuánto paga */}
                                                     {order.customer_phone && waState?.enabled && (
                                                         <button className="pos-card-action-btn pos-card-action-icon pos-card-action-wa"
-                                                            onClick={(e) => { e.stopPropagation(); void handleResendSummary(order) }}
+                                                            onClick={(e) => { e.stopPropagation(); setWaMenuOrder(order) }}
                                                             disabled={resendingId === order.id}
-                                                            title="Reenviar resumen por WhatsApp" aria-label="Reenviar resumen por WhatsApp">
+                                                            title="Enviar por WhatsApp" aria-label="Enviar por WhatsApp" aria-haspopup="dialog">
                                                             {resendingId === order.id
                                                                 ? <span className="pos-card-action-spin" aria-hidden />
                                                                 : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>}
@@ -1591,6 +1643,7 @@ export default function POSPage() {
                                                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
                                                         </button>
                                                     )}
+                                                    </div>
                                                 </div>
                                             </div>
                                         )
@@ -1911,7 +1964,7 @@ export default function POSPage() {
                 completedOrder && (
                     <TicketPreview businessName={businessName} folio={completedOrder.folio} date={completedOrder.date}
                         serviceType={completedOrder.serviceType}
-                        items={completedOrder.items.map(item => ({ name: item.product.name, quantity: item.quantity, price: item.product.price, notes: item.notes }))}
+                        items={completedOrder.items.map(item => ({ name: item.product.name, quantity: item.quantity, price: item.product.price, notes: item.notes, category: ticketCategory(item.product.id) }))}
                         subtotal={completedOrder.subtotal} discountAmount={completedOrder.discountAmount}
                         discountReason={completedOrder.discountReason} total={completedOrder.total}
                         paymentMethod={completedOrder.paymentMethod}
@@ -1943,6 +1996,69 @@ export default function POSPage() {
                 message="Has alcanzado el máximo de ventas diarias de tu plan."
                 showPlanLink={ctxRole === 'OWNER'}
             />
+
+            {/* Pedido por voz */}
+            <VoiceOrderModal
+                open={showVoice}
+                onClose={() => setShowVoice(false)}
+                products={products}
+                categories={categories}
+                defaultService={serviceType}
+                onApply={applyVoiceOrder}
+            />
+
+            {/* Todas las direcciones del cliente */}
+            <Modal
+                open={showAllAddresses}
+                onClose={() => setShowAllAddresses(false)}
+                title="Direcciones del cliente"
+                description={selectedCustomer ? (selectedCustomer.name || formatPhone(selectedCustomer.phone)) : undefined}
+                size="sm"
+            >
+                <div className="pos-addr-list" role="radiogroup" aria-label="Elegir dirección de entrega">
+                    {recentAddresses(selectedCustomer).map((a, i) => (
+                        <button key={`${i}-${a.address}`} type="button" role="radio" aria-checked={addrChoice === i}
+                            className={`pos-addr-choice ${addrChoice === i ? 'active' : ''}`}
+                            onClick={() => { chooseAddress(i); setShowAllAddresses(false) }}>
+                            <span className="pos-addr-main"><Icon name="pin" size={16} className="pos-inline-icon" /> {a.address}{i === 0 ? ' (última)' : ''}</span>
+                            {a.reference && <span className="pos-addr-ref">{a.reference}</span>}
+                            {a.last_used_at && (
+                                <span className="pos-addr-ref">Usada el {new Date(a.last_used_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                            )}
+                        </button>
+                    ))}
+                </div>
+            </Modal>
+
+            {/* WhatsApp de una cuenta abierta */}
+            <Modal
+                open={!!waMenuOrder}
+                onClose={() => setWaMenuOrder(null)}
+                title="Enviar por WhatsApp"
+                description={waMenuOrder ? `${waMenuOrder.customer_name || waMenuOrder.table_number || `#${waMenuOrder.folio}`} · ${formatPhone(waMenuOrder.customer_phone)}` : undefined}
+                size="sm"
+            >
+                {waMenuOrder && (
+                    <div className="pos-wa-options">
+                        <button type="button" className="pos-wa-option" onClick={() => void handleResendSummary(waMenuOrder, 'summary')}>
+                            <Icon name="receipt" size={24} />
+                            <span className="pos-wa-option__text">
+                                <strong>Enviar resumen del pedido</strong>
+                                <span>Productos y total actuales de la cuenta</span>
+                            </span>
+                        </button>
+                        {waMenuOrder.service_type === 'delivery' && (
+                            <button type="button" className="pos-wa-option" onClick={() => void handleResendSummary(waMenuOrder, 'ask_change')}>
+                                <Icon name="banknote" size={24} />
+                                <span className="pos-wa-option__text">
+                                    <strong>Preguntar con cuánto paga</strong>
+                                    <span>Para que el repartidor le lleve cambio</span>
+                                </span>
+                            </button>
+                        )}
+                    </div>
+                )}
+            </Modal>
 
             {/* Cancel order confirmation */}
             <Modal

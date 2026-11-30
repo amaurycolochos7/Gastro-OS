@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { formatPhone } from '@/lib/whatsapp/phone'
+import { ticketItemName } from '@/lib/print/item-label'
 
 interface TicketProps {
     businessName: string
@@ -15,6 +16,8 @@ interface TicketProps {
         quantity: number
         price: number
         notes?: string
+        /** Categoría del producto: si el nombre no la dice, se antepone abreviada ("Hamb. Grande"). */
+        category?: string | null
     }[]
     subtotal: number
     discountAmount: number
@@ -84,47 +87,51 @@ export default function TicketPreview({
                 width: '302px',
                 padding: '10px',
                 fontSize: '12px',
-                lineHeight: '1.4',
+                lineHeight: '1.25',
                 backgroundColor: 'white',
                 color: 'black',
             }}>
                 {/* Header */}
-                <div style={{ textAlign: 'center', borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
-                    <div style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <div style={{ textAlign: 'center', borderBottom: '1px dashed #000', paddingBottom: '4px', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '16px', fontWeight: 'bold' }}>
                         {businessName}
                     </div>
                 </div>
 
                 {/* Info */}
-                <div style={{ borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div style={{ borderBottom: '1px dashed #000', paddingBottom: '4px', marginBottom: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
                         <span>Folio: {folio}</span>
                         <span>{formatDate(date)}</span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>{serviceTypeLabel}</span>
                         {cashierName && <span>Atendió: {cashierName}</span>}
-                        <span>Tipo: {serviceTypeLabel}</span>
                     </div>
                 </div>
 
                 {/* Cliente y entrega (pedidos por teléfono) */}
                 {(customerName || customerPhone || deliveryAddress || deliveryReference) && (
-                    <div style={{ borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
-                        {customerName && <div><b>Cliente:</b> {customerName}</div>}
-                        {customerPhone && <div><b>Tel:</b> {formatPhone(customerPhone)}</div>}
-                        {deliveryAddress && <div style={{ marginTop: '4px' }}><b>Entregar en:</b> {deliveryAddress}</div>}
+                    <div style={{ borderBottom: '1px dashed #000', paddingBottom: '4px', marginBottom: '4px' }}>
+                        {(customerName || customerPhone) && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                <span><b>{customerName || 'Cliente'}</b></span>
+                                {customerPhone && <span>Tel: {formatPhone(customerPhone)}</span>}
+                            </div>
+                        )}
+                        {deliveryAddress && <div><b>Entregar en:</b> {deliveryAddress}</div>}
                         {deliveryReference && <div><b>Referencia:</b> {deliveryReference}</div>}
                     </div>
                 )}
 
                 {/* Items */}
-                <div style={{ borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
+                <div style={{ borderBottom: '1px dashed #000', paddingBottom: '4px', marginBottom: '4px' }}>
                     {items.map((item, idx) => {
                         const lineTotal = item.price * item.quantity
                         return (
-                            <div key={`item-${idx}`} style={{ marginBottom: '6px' }}>
+                            <div key={`item-${idx}`} style={{ marginBottom: '2px' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span>{item.quantity}x  {item.name}</span>
+                                    <span>{item.quantity}x {ticketItemName(item.name, item.category)}</span>
                                     <span>${lineTotal.toFixed(2)}</span>
                                 </div>
                                 {item.notes && (
@@ -138,17 +145,17 @@ export default function TicketPreview({
                 </div>
 
                 {/* Totals */}
-                <div style={{ textAlign: 'right', borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
-                    <div style={{ marginBottom: '4px' }}>
-                        Subtotal: ${subtotal.toFixed(2)}
-                    </div>
+                <div style={{ textAlign: 'right', borderBottom: '1px dashed #000', paddingBottom: '4px', marginBottom: '4px' }}>
                     {discountAmount > 0 && (
                         <>
-                            <div style={{ marginBottom: '4px' }}>
+                            <div>
+                                Subtotal: ${subtotal.toFixed(2)}
+                            </div>
+                            <div>
                                 Descuento: -${discountAmount.toFixed(2)}
                             </div>
                             {discountReason && (
-                                <div style={{ fontSize: '10px', color: '#555', marginBottom: '4px' }}>
+                                <div style={{ fontSize: '10px', color: '#555' }}>
                                     ({discountReason})
                                 </div>
                             )}
@@ -161,19 +168,19 @@ export default function TicketPreview({
 
                 {/* Payment */}
                 {isPaid ? (
-                    <div style={{ marginBottom: '8px' }}>
-                        <div>Metodo: {paymentMethodLabel}</div>
+                    <div style={{ marginBottom: '4px' }}>
+                        <div>Método: {paymentMethodLabel}</div>
                         {paymentMethod === 'cash' && cashReceived !== undefined && (
                             <>
                                 <div>Recibido: ${cashReceived.toFixed(2)}</div>
                                 {changeAmount !== undefined && changeAmount > 0 && <div>Cambio: ${changeAmount.toFixed(2)}</div>}
                             </>
                         )}
-                        <div style={{ textAlign: 'center', fontWeight: 'bold', marginTop: '6px' }}>*** PAGADO ***</div>
+                        <div style={{ textAlign: 'center', fontWeight: 'bold', marginTop: '2px' }}>*** PAGADO ***</div>
                     </div>
                 ) : (
-                    <div style={{ marginBottom: '8px' }}>
-                        <div style={{ textAlign: 'center', fontSize: '18px', fontWeight: 'bold', border: '2px solid #000', padding: '4px 0', margin: '2px 0 8px' }}>
+                    <div style={{ marginBottom: '4px' }}>
+                        <div style={{ textAlign: 'center', fontSize: '18px', fontWeight: 'bold', border: '2px solid #000', padding: '2px 0', margin: '2px 0 4px' }}>
                             NO PAGADO
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: 'bold' }}>
@@ -193,9 +200,8 @@ export default function TicketPreview({
                 )}
 
                 {/* Footer */}
-                <div style={{ textAlign: 'center', borderTop: '1px dashed #000', paddingTop: '8px' }}>
-                    <div>Gracias por su compra!</div>
-                    <div style={{ fontSize: '10px', marginTop: '4px' }}>www.gastro-os.com</div>
+                <div style={{ textAlign: 'center', borderTop: '1px dashed #000', paddingTop: '4px' }}>
+                    <div>¡Gracias por su compra!</div>
                 </div>
             </div>
         </div>

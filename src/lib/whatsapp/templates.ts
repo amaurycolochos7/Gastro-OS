@@ -87,6 +87,17 @@ export function renderTemplate(template: string, d: RenderData): string {
     return out.replace(/\n{3,}/g, '\n\n').trim()
 }
 
+/** Mensaje "¿con cuánto vas a pagar?" (pedido a domicilio): el repartidor lleva el cambio. */
+export function renderAskChange(d: { customerName: string | null; businessName: string; folio: string; total: number }): string {
+    const name = (d.customerName ?? '').trim()
+    return [
+        name ? `Hola ${name} 👋` : 'Hola 👋',
+        `Tu pedido *${d.folio}* de *${d.businessName}* es de *${money(d.total)}*.`,
+        '',
+        '¿Con cuánto vas a pagar? Así el repartidor te lleva el cambio exacto 🛵',
+    ].join('\n')
+}
+
 export const SAMPLE_DATA: RenderData = {
     customerName: 'Juan',
     businessName: 'Mi negocio',

@@ -5,6 +5,8 @@
 // Portado de MotoPartes (apps/api/src/lib/ticket.js) y adaptado a restaurante.
 // Todo es puro (sin base de datos ni red) para poder probarlo y usarlo en la vista previa.
 
+import { ticketItemName } from './item-label'
+
 export type PrintSettings = {
     business_name: string
     tagline: string
@@ -167,7 +169,8 @@ export type TicketInput = {
         /** Con cuánto paga el cliente: el repartidor lleva el cambio. */
         pay_with?: number | null
     }
-    items: { name: string; quantity: number; price: number; notes?: string | null }[]
+    /** `category`: nombre de la categoría del producto; si el nombre no lo dice, se antepone abreviada. */
+    items: { name: string; quantity: number; price: number; notes?: string | null; category?: string | null }[]
     payments: { amount: number; method: string; paid_at: string | null }[]
     /** Solo para el ticket del cobro recién hecho (no se guarda en la base). */
     cash?: { received?: number | null; change?: number | null }
@@ -185,8 +188,7 @@ export function buildTicketDoc(input: TicketInput, opts: { accents?: boolean } =
     const rule = (ch = '-') => push(ch.repeat(cols))
     const pushCentered = (text: string, bold = false) => wrap(T(text), cols).forEach(l => push(center(l, cols), bold))
 
-    // Encabezado
-    rule('=')
+    // Encabezado (compacto: una sola línea separadora)
     pushCentered(T(settings.business_name || input.businessName || 'GASTROOS').toUpperCase(), true)
     if (settings.tagline) pushCentered(settings.tagline)
     if (settings.address) wrap(T(settings.address), cols).slice(0, 2).forEach(l => push(center(l, cols)))
@@ -204,26 +206,34 @@ export function buildTicketDoc(input: TicketInput, opts: { accents?: boolean } =
     const pushBig = (text: string) => items.push({ text: center(T(text).slice(0, half), half), bold: true, big: true })
 
     // Pedido
-    pushCentered(`FOLIO ${order.folio}`, true)
-    push(lr('Fecha:', fmtDateTime(order.created_at), cols))
-    push(lr('Servicio:', T(SERVICE[order.service_type || 'dine_in'] || 'En local'), cols))
+    const folioLine = `FOLIO ${order.folio}`
+    const when = fmtDateTime(order.created_at)
+    if (folioLine.length + when.length + 1 <= cols) push(lr(folioLine, when, cols), true)
+    else { push(folioLine, true); push(when) }
     const label = (order.table_number || '').trim()
-    if (label && order.service_type === 'dine_in') push(lr('Mesa / cuenta:', T(label).slice(0, cols - 15), cols))
+    const service = T(SERVICE[order.service_type || 'dine_in'] || 'En local')
+    push(label && order.service_type === 'dine_in'
+        ? lr(service, T(`Mesa: ${label}`).slice(0, cols - service.length - 1), cols)
+        : service)
     // Pedido por teléfono sin cobrar: lo primero que ve el repartidor.
     if (unpaid && isToGo) {
         rule()
         pushBig('NO PAGADO')
     }
     if (settings.show_customer || isToGo) {
-        if (order.customer_name) wrap(T(`Cliente: ${order.customer_name}`), cols).slice(0, 2).forEach(l => push(l))
         // Para llevar / domicilio el repartidor necesita poder llamar: teléfono completo.
         const d = String(order.customer_phone ?? '').replace(/\D/g, '').slice(-10)
         const phone = isToGo && d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : maskPhone(order.customer_phone)
-        if (phone) push(`Tel: ${phone}`, isToGo)
+        const name = order.customer_name ? T(order.customer_name) : ''
+        const tel = phone ? `Tel: ${phone}` : ''
+        if (name && tel && name.length + tel.length + 1 <= cols) push(lr(name, tel, cols), isToGo)
+        else {
+            if (name) wrap(T(`Cliente: ${name}`), cols).slice(0, 2).forEach(l => push(l))
+            if (tel) push(tel, isToGo)
+        }
     }
     if (order.delivery_address && String(order.delivery_address).trim()) {
-        push('ENTREGAR EN:', true)
-        wrap(T(order.delivery_address), cols).slice(0, 4).forEach(l => push(l))
+        wrap(T(`ENTREGAR EN: ${order.delivery_address}`), cols).slice(0, 4).forEach((l, i) => push(l, i === 0))
     }
     if (order.delivery_reference && String(order.delivery_reference).trim()) {
         wrap(T(`Ref: ${order.delivery_reference}`), cols).slice(0, 3).forEach(l => push(l))
@@ -235,13 +245,12 @@ export function buildTicketDoc(input: TicketInput, opts: { accents?: boolean } =
     const dw = cols - 16 // CANT(4) + espacio + desc + espacio + IMPORTE(10)
     if (wide) push(`CANT ${'DESCRIPCION'.padEnd(dw)} ${'IMPORTE'.padStart(10)}`.slice(0, cols), true)
     else push('DESCRIPCION', true)
-    rule()
     let computed = 0
     for (const it of input.items) {
         const q = Math.max(1, Math.round(Number(it.quantity) || 1))
         const amount = round2(Number(it.price) * q)
         computed += amount
-        const desc = wrap(T(it.name || 'Producto'), wide ? dw : cols - 2)
+        const desc = wrap(T(ticketItemName(it.name || 'Producto', it.category)), wide ? dw : cols - 2)
         if (wide) {
             const first = desc.shift() || ''
             push(`${String(q).padEnd(4)} ${first.padEnd(dw)} ${fmtNum(amount).padStart(10)}`)
@@ -265,9 +274,7 @@ export function buildTicketDoc(input: TicketInput, opts: { accents?: boolean } =
         push(lr('Descuento:', `-${fmtMoney(discount)}`, cols))
         if (order.discount_reason) wrap(T(`(${order.discount_reason})`), cols).slice(0, 1).forEach(l => push(l))
     }
-    rule('=')
     push(lr('TOTAL:', fmtMoney(total), cols), true)
-    rule('=')
 
     // Pagos
     const paid = round2(input.payments.reduce((s, p) => s + (Number(p.amount) || 0), 0))
@@ -277,7 +284,6 @@ export function buildTicketDoc(input: TicketInput, opts: { accents?: boolean } =
             push(lr('Recibido:', fmtMoney(input.cash.received), cols))
             push(lr('Cambio:', fmtMoney(input.cash.change ?? Math.max(0, input.cash.received - total)), cols), true)
         }
-        rule()
     }
     const balance = Math.max(0, round2(total - paid))
     if (order.status === 'CANCELLED') {
@@ -286,7 +292,8 @@ export function buildTicketDoc(input: TicketInput, opts: { accents?: boolean } =
         pushCentered('*** PAGADO ***', true)
     } else if (total > 0) {
         // No pagado: lo que el repartidor / cajero debe cobrar y el cambio que debe llevar.
-        pushBig('NO PAGADO')
+        // (Para llevar / domicilio el aviso grande ya salió arriba: no se repite.)
+        if (!(unpaid && isToGo)) pushBig('NO PAGADO')
         push(lr('COBRAR:', fmtMoney(balance), cols), true)
         const payWith = order.pay_with != null ? Number(order.pay_with) : null
         if (payWith != null && Number.isFinite(payWith) && payWith > 0) {
@@ -297,9 +304,8 @@ export function buildTicketDoc(input: TicketInput, opts: { accents?: boolean } =
     }
     rule()
 
-    pushCentered('Este ticket no es factura.')
     if (settings.footer) pushCentered(settings.footer)
-    rule('=')
+    pushCentered('Este ticket no es factura.')
     return { cols, items }
 }
 
@@ -337,9 +343,9 @@ export function sampleTicketInput(settings: PrintSettings, businessName: string)
             discount_reason: 'Cliente frecuente', total_snapshot: 325, status: 'PAID',
         },
         items: [
-            { name: 'Hamburguesa clásica doble con queso', quantity: 2, price: 110, notes: 'una sin cebolla' },
-            { name: 'Papas grandes', quantity: 1, price: 65 },
-            { name: 'Refresco 600 ml', quantity: 2, price: 30 },
+            { name: 'Doble con queso', quantity: 2, price: 110, notes: 'una sin cebolla', category: 'Hamburguesas' },
+            { name: 'Grandes', quantity: 1, price: 65, category: 'Papas' },
+            { name: 'Refresco 600 ml', quantity: 2, price: 30, category: 'Bebidas' },
         ],
         payments: [{ amount: 325, method: 'cash', paid_at: now.toISOString() }],
         cash: { received: 500, change: 175 },
