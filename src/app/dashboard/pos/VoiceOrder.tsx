@@ -6,8 +6,8 @@
 //
 // Voz: se GRABA el audio en el navegador (pide permiso de micrófono; funciona en Edge, Safari, Chrome,
 // Android y iPhone/iPad con iOS 14.3+) y se transcribe en el servidor (/api/pos/voice → Whisper) con
-// el menú del negocio como vocabulario. Si el navegador no puede grabar pero tiene reconocimiento
-// propio, se usa ese. Si no tiene ninguno (iPad con iOS 12) se escribe el pedido.
+// el menú del negocio como vocabulario. Sin MediaRecorder (Safari de iOS 12, iPad mini 2) se graba con
+// Web Audio y se arma un WAV en el navegador (`wav-recorder.ts`). Si no hay micrófono, se escribe.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal } from '@/components/ui/Overlay'
@@ -16,6 +16,7 @@ import { Icon } from '@/components/ui/Icon'
 import { InlineAlert } from '@/components/ui/Feedback'
 import { FormField, Input, Textarea, Select, SegmentedControl, QuantityControl } from '@/components/ui/Field'
 import { parseVoiceOrder, type CatalogProduct, type VoiceDraft, type VoiceItem, type VoiceServiceType } from '@/lib/pos/voice-order'
+import { canRecordPcm, createPcmRecorder, PCM_MAX_SECONDS, type PcmRecorder } from '@/lib/pos/wav-recorder'
 import { formatPhone, normalizePhone } from '@/lib/whatsapp/phone'
 import type { Product, Category } from '@/lib/types'
 
@@ -83,12 +84,15 @@ export function VoiceOrderModal({
     const mediaRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: ReturnType<typeof setTimeout> | null } | null>(null)
     const [transcribing, setTranscribing] = useState(false)
     const [seconds, setSeconds] = useState(0)
-    const engine: 'record' | 'speech' | 'none' = useMemo(() => {
+    const pcmRef = useRef<{ rec: PcmRecorder; timer: ReturnType<typeof setTimeout> | null } | null>(null)
+    const engine: 'record' | 'pcm' | 'speech' | 'none' = useMemo(() => {
         if (typeof window === 'undefined') return 'none'
         const canRecord = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') && typeof window.MediaRecorder !== 'undefined'
         if (canRecord) return 'record'
+        if (canRecordPcm()) return 'pcm' // iPad con iOS 12: micrófono sí, MediaRecorder no
         return getSpeech() ? 'speech' : 'none'
     }, [])
+    const recording = engine === 'record' || engine === 'pcm'
     const supported = engine !== 'none'
 
     const catalog: CatalogProduct[] = useMemo(() => {
@@ -125,14 +129,20 @@ export function VoiceOrderModal({
 
     // Cronómetro mientras se graba
     useEffect(() => {
-        if (!listening || engine !== 'record') return
+        if (!listening || !recording) return
         const started = Date.now()
         const t = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250)
         return () => clearInterval(t)
-    }, [listening, engine])
+    }, [listening, recording])
 
     /** Apaga el micrófono (el indicador rojo del navegador desaparece). */
     function releaseMic() {
+        const pc = pcmRef.current
+        if (pc) {
+            if (pc.timer) clearTimeout(pc.timer)
+            pc.rec.cancel()
+            pcmRef.current = null
+        }
         const m = mediaRef.current
         if (!m) return
         if (m.timer) clearTimeout(m.timer)
@@ -149,10 +159,43 @@ export function VoiceOrderModal({
             if (m && m.rec.state !== 'inactive') { try { m.rec.stop() } catch { releaseMic() } }
             return
         }
+        if (engine === 'pcm') { finishPcm(); return }
         try { recRef.current?.stop() } catch { /* nada */ }
     }
 
     const MAX_SECONDS = 85
+
+    function micErrorText(e: unknown): string {
+        const name = (e as { name?: string })?.name || ''
+        return name === 'NotAllowedError' || name === 'SecurityError'
+            ? 'El navegador no dio permiso al micrófono. Toca el candado (o «aA» en Safari; en iPad: Ajustes → Safari → Micrófono) → Permitir, y vuelve a tocar el botón.'
+            : name === 'NotFoundError' ? 'No se encontró un micrófono en este equipo.'
+                : 'No se pudo usar el micrófono. Cierra otras apps que lo estén usando e inténtalo de nuevo.'
+    }
+
+    /** iPad con iOS 12: Web Audio → WAV. Se llama DIRECTO desde el toque (iOS lo exige). */
+    function startPcm() {
+        setMicError(null)
+        let rec: PcmRecorder
+        try { rec = createPcmRecorder() } catch { setMicError('Este navegador no puede usar el micrófono. Escribe el pedido.'); return }
+        rec.start().then(() => {
+            const timer = setTimeout(() => finishPcm(), PCM_MAX_SECONDS * 1000)
+            pcmRef.current = { rec, timer }
+            setSeconds(0)
+            setListening(true)
+        }).catch((e) => setMicError(micErrorText(e)))
+    }
+
+    function finishPcm() {
+        const pc = pcmRef.current
+        if (!pc) return
+        if (pc.timer) clearTimeout(pc.timer)
+        pcmRef.current = null
+        setListening(false)
+        const blob = pc.rec.stop()
+        if (blob.size < 16000) { setMicError('No se escuchó nada. Toca el micrófono y habla cerca del equipo.'); return }
+        void transcribe(blob, 'audio/wav')
+    }
 
     async function startRecording() {
         setMicError(null)
@@ -160,11 +203,7 @@ export function VoiceOrderModal({
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
         } catch (e) {
-            const name = (e as { name?: string })?.name || ''
-            setMicError(name === 'NotAllowedError' || name === 'SecurityError'
-                ? 'El navegador no dio permiso al micrófono. Toca el candado (o «aA» en Safari) junto a la dirección de la página → Micrófono → Permitir, y vuelve a tocar el botón.'
-                : name === 'NotFoundError' ? 'No se encontró un micrófono en este equipo.'
-                    : 'No se pudo usar el micrófono. Cierra otras apps que lo estén usando e inténtalo de nuevo.')
+            setMicError(micErrorText(e))
             return
         }
         const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
@@ -195,7 +234,7 @@ export function VoiceOrderModal({
     async function transcribe(blob: Blob, type: string) {
         setTranscribing(true)
         try {
-            const ext = /mp4/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm'
+            const ext = /wav/.test(type) ? 'wav' : /mp4/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm'
             const fd = new FormData()
             fd.append('audio', blob, `dictado.${ext}`)
             const res = await fetch('/api/pos/voice', { method: 'POST', body: fd })
@@ -215,6 +254,7 @@ export function VoiceOrderModal({
 
     const startListening = () => {
         if (engine === 'record') { void startRecording(); return }
+        if (engine === 'pcm') { startPcm(); return }
         const Ctor = getSpeech()
         if (!Ctor) return
         setMicError(null)
@@ -338,7 +378,7 @@ export function VoiceOrderModal({
                     {supported && (
                         <p className="voice-status" aria-live="polite">
                             {transcribing ? 'Convirtiendo a texto…'
-                                : listening ? (engine === 'record' ? `Grabando ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · toca para terminar` : 'Escuchando… toca para terminar')
+                                : listening ? (recording ? `Grabando ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · toca para terminar` : 'Escuchando… toca para terminar')
                                     : finalText ? 'Toca el micrófono para seguir dictando' : 'Toca el micrófono, di el pedido y vuelve a tocarlo al terminar'}
                         </p>
                     )}
