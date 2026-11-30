@@ -8,6 +8,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
     matcher: [
         // /descargas: el programa de impresión se baja en la PC de la impresora, quizá sin sesión.
-        '/((?!_next/static|_next/image|favicon.ico|descargas/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+        // manifest.webmanifest: el navegador lo pide sin sesión para instalar la app.
+        '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|descargas/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
     ],
 }

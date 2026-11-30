@@ -8075,14 +8075,6 @@ select.form-input option {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
-/* Tablet (ej. iPad landscape ~1024px): columnas fijas más angostas para
-   dejarle espacio real al catálogo de productos */
-@media (min-width: 769px) and (max-width: 1100px) {
-  .pos-layout-v2 {
-    grid-template-columns: 1fr 320px 280px;
-  }
-}
-
 /* ═══ LEFT: Product Catalog ═══ */
 .pos-layout-v2>.pos-products {
   background: #F4F6FA;
@@ -8238,14 +8230,81 @@ select.form-input option {
   border-right: 1px solid #E5E7EB;
 }
 
+/* Header en 3 filas: [estado · acciones] / [cliente · WhatsApp] / [Aquí|Llevar|Domicilio]
+   Así nunca se desborda aunque la columna sea angosta (tablet). */
 .pos-order-header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 14px;
   border-bottom: 1px solid #E5E7EB;
   background: #fff;
   min-height: 56px;
+  flex-shrink: 0;
+}
+
+.pos-order-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.pos-order-header-top .pos-builder-status {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pos-builder-status-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-order-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pos-builder-clear-btn {
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  background: #fff;
+  color: #374151;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.pos-builder-clear-btn:active {
+  background: #F4F6FA;
+}
+
+.pos-order-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pos-order-fields:empty {
+  display: none;
+}
+
+.pos-order-fields .pos-builder-table-input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+.pos-order-fields-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .pos-order-items-scroll {
@@ -8503,27 +8562,39 @@ select.form-input option {
 }
 
 /* ═══ Service Type Toggle ═══ */
+/* Control segmentado a todo el ancho: 3 botones iguales */
 .pos-service-toggle {
   display: flex;
   background: #F4F6FA;
   border: 1px solid #E5E7EB;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
+  padding: 3px;
 }
 
 .pos-service-btn {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 500;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 6px;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
   border: none;
+  border-radius: 8px;
   background: transparent;
   color: #6B7280;
   cursor: pointer;
   transition: all 0.15s;
   white-space: nowrap;
+}
+
+.pos-service-btn svg {
+  flex-shrink: 0;
 }
 
 .pos-service-btn:hover {
@@ -9225,5 +9296,260 @@ select.form-input option {
 
   .analytics-summary {
     grid-template-columns: 1fr;
+  }
+}
+/* ========================================
+   TABLET / TOUCH (iPad, incl. iPad mini 2 con iOS 12)
+   ======================================== */
+
+/* Altura real visible: --app-h la calcula un script del layout raíz con
+   window.innerHeight (100vh en Safari de iPad incluye zonas tapadas por la
+   barra del navegador). */
+.sidebar {
+  height: 100vh;
+  height: var(--app-h, 100vh);
+}
+
+/* Si hay muchos módulos, la lista hace scroll y "Cerrar sesión" /
+   "Pantalla completa" siempre quedan visibles abajo. */
+.sidebar-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sidebar-footer {
+  flex-shrink: 0;
+}
+
+/* En pantallas táctiles el :hover se queda "pegado" tras un toque y en iOS
+   el primer toque sólo activaba el hover (había que tocar 2 veces cada
+   módulo). En táctil el sidebar se queda compacto. */
+@media (hover: none) {
+  .sidebar:hover {
+    width: 60px;
+    padding: var(--spacing-sm);
+    box-shadow: none;
+  }
+
+  .sidebar:hover .sidebar-account {
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 0 var(--spacing-sm);
+  }
+
+  .sidebar:hover .sidebar-account__expanded,
+  .sidebar:hover .sidebar-account__chevron {
+    display: none;
+  }
+
+  .sidebar:hover .sidebar-link {
+    justify-content: center;
+    padding: var(--spacing-sm);
+  }
+
+  .sidebar:hover .sidebar-label {
+    opacity: 0;
+    width: 0;
+  }
+
+  .pos-products .category-card:hover,
+  .pos-products .pos-product-card:hover {
+    transform: none;
+  }
+}
+
+/* Tablet horizontal (iPad 1024px, iPad Air 1180px) */
+@media (min-width: 769px) and (max-width: 1180px) {
+  .main-content {
+    padding: 10px;
+  }
+
+  .pos-layout-v2 {
+    /* catálogo flexible · orden 360 · cuentas abiertas 250 */
+    grid-template-columns: minmax(0, 1fr) 360px 250px;
+    height: calc(100vh - 20px);
+    height: calc(var(--app-h, 100vh) - 20px);
+    border-radius: 10px;
+  }
+
+  /* ── Catálogo compacto ── */
+  .pos-nav-header {
+    padding: 10px;
+  }
+
+  .pos-back-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .pos-products .category-title {
+    font-size: 17px;
+  }
+
+  .pos-products-scroll {
+    padding: 10px;
+  }
+
+  .pos-products .grid-categories,
+  .pos-products .grid-products {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 8px;
+  }
+
+  .pos-products .category-card {
+    padding: 12px 8px;
+    gap: 6px;
+    border-radius: 10px;
+  }
+
+  .pos-products .category-card .category-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+    border-radius: 10px;
+  }
+
+  .pos-products .category-card .category-name {
+    font-size: 15px;
+  }
+
+  .pos-products .category-card .category-count {
+    font-size: 12px;
+  }
+
+  .pos-products .pos-product-card {
+    padding: 12px;
+    gap: 6px;
+    min-height: 84px;
+    justify-content: space-between;
+    border-radius: 10px;
+  }
+
+  .pos-products .pos-product-card .product-name {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .pos-products .pos-product-card .product-price {
+    font-size: 17px;
+  }
+
+  /* ── Orden ── */
+  .pos-builder-status {
+    font-size: 14px;
+    padding: 6px 12px;
+  }
+
+  .pos-builder-table-input {
+    font-size: 15px;
+    height: 40px;
+    padding: 8px 10px;
+  }
+
+  .pos-service-btn {
+    font-size: 14px;
+    min-height: 40px;
+  }
+
+  .pos-order-items {
+    padding: 10px 14px;
+  }
+
+  .pos-order-items .order-item {
+    padding: 10px 0;
+    align-items: center;
+  }
+
+  .order-item-name {
+    font-size: 15px;
+  }
+
+  .order-item-price,
+  .order-item-notes,
+  .order-item-modifiers {
+    font-size: 13px;
+  }
+
+  .order-item-qty {
+    gap: 6px;
+  }
+
+  .order-item-qty .btn-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+  }
+
+  .order-item-qty span {
+    min-width: 22px;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .pos-order-footer {
+    padding: 10px 14px 12px;
+  }
+
+  .pos-total-section {
+    padding: 6px 0;
+  }
+
+  .pos-total-items {
+    font-size: 13px;
+    padding-bottom: 4px;
+  }
+
+  .pos-total-label {
+    font-size: 15px;
+  }
+
+  .pos-total-value {
+    font-size: 28px;
+  }
+
+  .pos-footer-buttons {
+    margin-top: 8px;
+  }
+
+  .pos-action-btn {
+    height: 52px;
+    font-size: 15px;
+    padding: 0 10px;
+  }
+
+  /* ── Cuentas abiertas ── */
+  .pos-sidebar-header {
+    padding: 12px;
+  }
+
+  .pos-sidebar-title {
+    font-size: 15px;
+  }
+
+  .pos-sidebar-body {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .pos-sidebar-card {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .pos-sidebar-empty {
+    padding: 32px 12px;
+  }
+
+  .pos-sidebar-empty-title {
+    font-size: 15px;
+  }
+
+  .pos-sidebar-empty-tip {
+    font-size: 13px;
+    color: #6B7280;
   }
 }

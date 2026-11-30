@@ -818,15 +818,33 @@ export default function POSPage() {
             {/* ═══ CENTER: Order Builder ═══ */}
             <div className={`pos-order-panel ${mobileTab === 'builder' ? 'pos-tab-active' : ''}`}>
                 <div className="pos-order-header">
-                    <div className="flex items-center gap-sm" style={{ flexWrap: 'wrap' }}>
+                    {/* Fila 1: estado + acciones */}
+                    <div className="pos-order-header-top">
                         {editingOrderId ? (
                             <span className="pos-builder-status status-editing">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
-                                Editando: {editingOrderLabel}
+                                <span className="pos-builder-status-text">Editando: {editingOrderLabel}</span>
                             </span>
                         ) : (
                             <span className="pos-builder-status status-new">Nueva orden</span>
                         )}
+                        <div className="pos-order-header-actions">
+                            {editingOrderId && (
+                                <button className="pos-builder-exit-btn"
+                                    onClick={cancelEditingOrder}>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+                                    <span>Salir</span>
+                                </button>
+                            )}
+                            {orderItems.length > 0 && !editingOrderId && (
+                                <button className="pos-builder-clear-btn"
+                                    onClick={() => setOrderItems([])}>Limpiar</button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Fila 2: cliente + WhatsApp */}
+                    <div className="pos-order-fields">
                         {!editingOrderId && (
                             <input
                                 type="text" className="pos-builder-table-input"
@@ -863,48 +881,37 @@ export default function POSPage() {
                                         ? { borderColor: 'var(--color-warning)' } : undefined}
                                 />
                                 {editingPhoneChanged && (
-                                    <button className="btn btn-primary btn-sm" onClick={handleSaveOrderPhone} disabled={processing}>
+                                    <button className="btn btn-primary btn-sm pos-order-fields-btn" onClick={handleSaveOrderPhone} disabled={processing}>
                                         Guardar teléfono
                                     </button>
                                 )}
                             </>
                         )}
                     </div>
-                    <div className="flex items-center gap-sm">
-                        {!editingOrderId && (
+
+                    {/* Fila 3: tipo de servicio */}
+                    {!editingOrderId && (
                             <div className="pos-service-toggle">
                                 <button
                                     className={`pos-service-btn ${serviceType === 'dine_in' ? 'active' : ''}`}
                                     onClick={() => setServiceType('dine_in')}>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11l19-9-9 19-2-8-8-2z" /></svg>
-                                    Aqui
+                                    <span>Aquí</span>
                                 </button>
                                 <button
                                     className={`pos-service-btn ${serviceType === 'takeaway' ? 'active' : ''}`}
                                     onClick={() => setServiceType('takeaway')}>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
-                                    Llevar
+                                    <span>Llevar</span>
                                 </button>
                                 <button
                                     className={`pos-service-btn ${serviceType === 'delivery' ? 'active' : ''}`}
                                     onClick={() => setServiceType('delivery')}>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg>
-                                    Domicilio
+                                    <span>Domicilio</span>
                                 </button>
                             </div>
-                        )}
-                        {editingOrderId && (
-                            <button className="pos-builder-exit-btn"
-                                onClick={cancelEditingOrder}>
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
-                                Salir
-                            </button>
-                        )}
-                        {orderItems.length > 0 && !editingOrderId && (
-                            <button className="btn btn-secondary btn-sm"
-                                onClick={() => setOrderItems([])}>Limpiar</button>
-                        )}
-                    </div>
+                    )}
                 </div>
 
                 {/* Existing items (when editing) */}
@@ -1002,7 +1009,7 @@ export default function POSPage() {
                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                             <polyline points="14 2 14 8 20 8" />
                         </svg>
-                        {kitchenEnabled ? 'Órdenes abiertas' : 'Cuentas abiertas'}
+                        <span>{kitchenEnabled ? 'Órdenes abiertas' : 'Cuentas abiertas'}</span>
                         {openOrders.length > 0 && <span className="pos-sidebar-count">{openOrders.length}</span>}
                         <div className="pos-rt-dot" style={{
                             backgroundColor: realtimeStatus === 'live' ? '#16a34a' : realtimeStatus === 'connecting' ? '#ca8a04' : '#dc2626',
@@ -1045,7 +1052,7 @@ export default function POSPage() {
 
                                     {/* Status strip header */}
                                     <div className={`pos-card-status-strip ${slaClass}`}>
-                                        <span className="pos-card-status-label">{statusIcon} {statusLabel}</span>
+                                        <span className="pos-card-status-label">{statusIcon}<span>{statusLabel}</span></span>
                                         <span className={`pos-time-badge ${slaClass}`}>
                                             {getTimeSince(order.created_at)}
                                         </span>

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Role } from '@/lib/types'
 import { hasPermission } from '@/lib/permissions'
 import { useDialog } from '@/lib/context/DialogContext'
+import { FullscreenButton } from './FullscreenButton'
 
 interface SidebarProps {
     businessName: string
@@ -260,6 +261,7 @@ export function Sidebar({ businessName, role, kitchenEnabled }: SidebarProps) {
                 </nav>
 
                 <div className="mobile-drawer-footer">
+                    <FullscreenButton variant="drawer" />
                     <button
                         onClick={handleLogout}
                         className="mobile-drawer-link logout"
@@ -303,6 +305,7 @@ export function Sidebar({ businessName, role, kitchenEnabled }: SidebarProps) {
                 </nav>
 
                 <div className="sidebar-footer">
+                    <FullscreenButton variant="sidebar" />
                     <button
                         onClick={handleLogout}
                         className="sidebar-link w-full"
