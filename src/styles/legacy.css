@@ -54,15 +54,6 @@
   background: var(--surface-2);
 }
 
-.btn-ghost {
-  background: transparent;
-  color: var(--accent);
-}
-
-.btn-ghost:hover:not(:disabled) {
-  background: var(--accent-soft);
-}
-
 .btn-danger {
   background: var(--danger);
   color: #ffffff;
@@ -70,11 +61,6 @@
 
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-hover);
-}
-
-.btn-success {
-  background: var(--success);
-  color: #ffffff;
 }
 
 .btn-sm {
@@ -97,10 +83,6 @@
   min-height: var(--control-md);
   padding: 0;
   font-size: var(--text-md);
-}
-
-.w-full {
-  width: 100%;
 }
 
 /* Cierres de modal heredados: un solo aspecto */
@@ -165,50 +147,6 @@
   animation: ui-pop-in var(--duration-panel) var(--ease-standard);
 }
 
-.modal-content.modal-sm { max-width: var(--modal-sm); }
-.modal-content.modal-md { max-width: var(--modal-md); }
-
-.modal-header,
-.menu-modal-header {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-5) var(--space-5) var(--space-3);
-  border-bottom: 0;
-}
-
-.modal-title,
-.modal-header h2,
-.modal-header h3,
-.menu-modal-header h2 {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-tight);
-}
-
-.modal-body,
-.menu-modal-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: var(--space-2) var(--space-5) var(--space-5);
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.modal-footer,
-.menu-modal-footer,
-.modal-actions {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-
 @media (max-width: 768px) {
   .modal-overlay,
   .menu-modal-overlay {
@@ -227,93 +165,6 @@
 }
 
 /* ── Formularios heredados ───────────────────────────────────────────── */
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: var(--space-4);
-}
-
-.form-label {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--ink);
-}
-
-.form-input {
-  width: 100%;
-  min-height: var(--control-md);
-  padding: 0 var(--space-3);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  color: var(--ink);
-  font-size: var(--text-base);
-}
-
-textarea.form-input {
-  min-height: 88px;
-  padding: var(--space-3);
-  line-height: var(--leading-normal);
-}
-
-.form-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: var(--focus-ring);
-}
-
-.form-input::placeholder {
-  color: var(--ink-3);
-}
-
-.form-hint,
-.form-helper {
-  font-size: var(--text-xs);
-  color: var(--ink-2);
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-gap: var(--space-3);
-  gap: var(--space-3);
-}
-
-@media (max-width: 480px) {
-  .form-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-.form-error-box,
-.alert.alert-danger {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-}
-
-.toggle-label {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  cursor: pointer;
-}
-
-.toggle-label input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  accent-color: var(--accent);
-}
 
 /* ── Tarjetas y página ───────────────────────────────────────────────── */
 .card {
@@ -324,47 +175,8 @@ textarea.form-input {
   padding: var(--space-5);
 }
 
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
-  flex-wrap: wrap;
-}
-
-.page-header h1,
-.page-title {
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-display);
-  line-height: 1.15;
-}
-
-.back-link,
-.breadcrumb-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-bottom: var(--space-2);
-  color: var(--accent);
-  font-size: var(--text-base);
-  font-weight: var(--weight-medium);
-  text-decoration: none;
-}
-
 .text-muted {
   color: var(--ink-2);
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-10) var(--space-6);
-  text-align: center;
 }
 
 .page-loading {
@@ -407,22 +219,6 @@ textarea.form-input {
 }
 
 /* ── Badges heredados: sin colores arbitrarios por rol ───────────────── */
-.role-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  color: var(--ink);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-}
-
-.role-badge.owner {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
 
 /* ── Spinner heredado ────────────────────────────────────────────────── */
 .spinner {
@@ -438,8 +234,4 @@ textarea.form-input {
 }
 
 /* ── Diálogo heredado (DialogContext) ────────────────────────────────── */
-.dialog-box {
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-modal);
-  background: var(--surface-elevated);
-}
+

@@ -2,7 +2,10 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Icon } from '@/components/ui/Icon'
-import { SearchInput, normalizeSearch } from '@/components/ui/Field'
+import { SearchInput, normalizeSearch, FormField, Input, QuantityControl } from '@/components/ui/Field'
+import { Modal } from '@/components/ui/Overlay'
+import { Button } from '@/components/ui/Button'
+import { InlineAlert } from '@/components/ui/Feedback'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Product, Category, CashRegister, PaymentMethod } from '@/lib/types'
@@ -1188,7 +1191,7 @@ export default function POSPage() {
                                         <span className="pos-cust-meta">
                                             {c.phone ? formatPhone(c.phone) : 'sin teléfono'} · {c.orders_count} {c.orders_count === 1 ? 'pedido' : 'pedidos'}
                                         </span>
-                                        {last && <span className="pos-cust-addr">📍 {last.address}</span>}
+                                        {last && <span className="pos-cust-addr"><Icon name="pin" size={16} className="pos-inline-icon" /> {last.address}</span>}
                                     </button>
                                 )
                             })}
@@ -1196,14 +1199,14 @@ export default function POSPage() {
                     )}
                     {!editingOrderId && selectedCustomer && (
                         <div className="pos-wa-hint ok">
-                            <span>👤 Cliente frecuente · {selectedCustomer.orders_count} {selectedCustomer.orders_count === 1 ? 'pedido anterior' : 'pedidos anteriores'}</span>
+                            <span><Icon name="user" size={16} className="pos-inline-icon" /> Cliente frecuente · {selectedCustomer.orders_count} {selectedCustomer.orders_count === 1 ? 'pedido anterior' : 'pedidos anteriores'}</span>
                         </div>
                     )}
 
                     {/* WhatsApp: número sin WhatsApp (probable error de dedo) o sesión desconectada */}
                     {waState?.enabled && !waState.connected && (
                         <div className="pos-wa-hint warn">
-                            <span>⚠ WhatsApp desconectado: los avisos a clientes esperan hasta reconectarlo.</span>
+                            <span><Icon name="alert" size={16} className="pos-inline-icon" /> WhatsApp desconectado: los avisos a clientes esperan hasta reconectarlo.</span>
                             {ctxRole === 'OWNER' && <a href="/dashboard/settings/whatsapp">Reconectar</a>}
                         </div>
                     )}
@@ -1211,8 +1214,8 @@ export default function POSPage() {
                         <div className={`pos-wa-hint ${waNumber.status === 'yes' ? 'ok' : waNumber.status === 'no' ? 'bad' : ''}`}>
                             <span>
                                 {waNumber.status === 'checking' && 'Revisando si el número tiene WhatsApp…'}
-                                {waNumber.status === 'yes' && '✓ Tiene WhatsApp: le llegarán los avisos del pedido'}
-                                {waNumber.status === 'no' && `⚠ ${formatPhone(typedPhone)} no tiene WhatsApp. Revisa el número (no le llegarán avisos)`}
+                                {waNumber.status === 'yes' && <><Icon name="check" size={16} className="pos-inline-icon" /> Tiene WhatsApp: le llegarán los avisos del pedido</>}
+                                {waNumber.status === 'no' && <><Icon name="alert" size={16} className="pos-inline-icon" /> {formatPhone(typedPhone)} no tiene WhatsApp. Revisa el número (no le llegarán avisos)</>}
                             </span>
                         </div>
                     )}
@@ -1255,7 +1258,7 @@ export default function POSPage() {
                                             <button key={a.address} type="button" role="radio" aria-checked={addrChoice === i}
                                                 className={`pos-addr-choice ${addrChoice === i ? 'active' : ''}`}
                                                 onClick={() => chooseAddress(i)}>
-                                                <span className="pos-addr-main">📍 {a.address}{i === 0 ? ' (última)' : ''}</span>
+                                                <span className="pos-addr-main"><Icon name="pin" size={16} className="pos-inline-icon" /> {a.address}{i === 0 ? ' (última)' : ''}</span>
                                                 {a.reference && <span className="pos-addr-ref">{a.reference}</span>}
                                             </button>
                                         ))}
@@ -1444,7 +1447,7 @@ export default function POSPage() {
                                         <span className="pos-card-folio">
                                             {order.table_number || `#${order.folio}`}
                                         </span>
-                                        <span className="pos-card-item-count">{order.items.length} productos</span>
+                                        <span className="pos-card-item-count">{order.items.length} {order.items.length === 1 ? 'producto' : 'productos'}</span>
                                     </div>
                                     {(order.customer_phone || order.service_type === 'delivery' || order.delivery_address || order.pay_with) && (
                                         <div className="pos-card-delivery">
@@ -1452,22 +1455,22 @@ export default function POSPage() {
                                                 <div className="pos-card-delivery-line">
                                                     {order.service_type === 'delivery' && (
                                                         <span style={{ fontWeight: 600, color: order.dispatched_at ? 'var(--color-success)' : 'var(--color-primary)' }}>
-                                                            {order.dispatched_at ? '🛵 En camino' : '🏠 A domicilio'}
+                                                            {order.dispatched_at ? <><Icon name="bike" size={16} className="pos-inline-icon" /> En camino</> : <><Icon name="home" size={16} className="pos-inline-icon" /> A domicilio</>}
                                                         </span>
                                                     )}
                                                     {order.customer_phone && (
-                                                        <span title="Recibe avisos por WhatsApp">💬 {formatPhone(order.customer_phone)}</span>
+                                                        <span title="Recibe avisos por WhatsApp"><Icon name="message" size={16} className="pos-inline-icon" /> {formatPhone(order.customer_phone)}</span>
                                                     )}
                                                 </div>
                                             )}
                                             {order.delivery_address && (
                                                 <div className="pos-card-delivery-addr">
-                                                    📍 {order.delivery_address}{order.delivery_reference ? ` · ${order.delivery_reference}` : ''}
+                                                    <Icon name="pin" size={16} className="pos-inline-icon" /> {order.delivery_address}{order.delivery_reference ? ` · ${order.delivery_reference}` : ''}
                                                 </div>
                                             )}
                                             {order.pay_with != null && Number(order.pay_with) > 0 && (
                                                 <div className="pos-card-delivery-pay">
-                                                    💵 Paga con ${Number(order.pay_with).toFixed(2)}
+                                                    <Icon name="banknote" size={16} className="pos-inline-icon" /> Paga con ${Number(order.pay_with).toFixed(2)}
                                                     {Number(order.pay_with) >= orderTotal
                                                         ? ` · cambio $${(Number(order.pay_with) - orderTotal).toFixed(2)}`
                                                         : ` · faltan $${(orderTotal - Number(order.pay_with)).toFixed(2)}`}
@@ -1598,41 +1601,37 @@ export default function POSPage() {
             {/* ═══ Modals ═══ */}
 
             {/* Customize product */}
-            {
-                showCustomizeModal && customizingProduct && (
-                    <div className="modal-overlay" onClick={() => setShowCustomizeModal(false)}>
-                        <div className="modal-content" onClick={e => e.stopPropagation()}>
-                            <div className="modal-header">
-                                <h2 className="modal-title">{customizingProduct.name}</h2>
-                                <button className="btn-close" onClick={() => setShowCustomizeModal(false)}>×</button>
-                            </div>
-                            <div className="modal-body">
-                                <div className="flex justify-between items-center">
-                                    <span className="text-xl font-bold" style={{ color: 'var(--color-primary)' }}>
-                                        ${customizingProduct.price.toFixed(2)}
-                                    </span>
-                                    <div className="flex items-center gap-md">
-                                        <button className="btn btn-icon btn-secondary" onClick={() => setCustomQuantity(Math.max(1, customQuantity - 1))}>−</button>
-                                        <span className="text-xl font-bold">{customQuantity}</span>
-                                        <button className="btn btn-icon btn-secondary" onClick={() => setCustomQuantity(customQuantity + 1)}>+</button>
-                                    </div>
-                                </div>
-                                <div className="form-group">
-                                    <label className="form-label">Notas especiales</label>
-                                    <input type="text" className="form-input"
-                                        placeholder="Ej: sin cebolla, extra queso..."
-                                        value={customNotes} onChange={e => setCustomNotes(e.target.value)} />
-                                </div>
-                                <div className="flex justify-between items-center" style={{ padding: 'var(--spacing-md)', background: 'var(--bg-tertiary)', borderRadius: 'var(--border-radius)' }}>
-                                    <span>Subtotal</span>
-                                    <span className="text-xl font-bold">${(customizingProduct.price * customQuantity).toFixed(2)}</span>
-                                </div>
-                                <button className="btn btn-primary btn-lg w-full" onClick={confirmAddProduct}>Agregar a la orden</button>
-                            </div>
+            <Modal
+                open={showCustomizeModal && !!customizingProduct}
+                onClose={() => setShowCustomizeModal(false)}
+                title={customizingProduct?.name}
+                description={customizingProduct ? `$${customizingProduct.price.toFixed(2)} c/u` : undefined}
+                size="sm"
+                footer={customizingProduct && (
+                    <Button variant="primary" size="lg" block onClick={confirmAddProduct}>
+                        Agregar · ${(customizingProduct.price * customQuantity).toFixed(2)}
+                    </Button>
+                )}
+            >
+                {customizingProduct && (
+                    <form className="ui-form" onSubmit={(e) => { e.preventDefault(); confirmAddProduct() }}>
+                        <div className="pos-customize-qty">
+                            <span>Cantidad</span>
+                            <QuantityControl
+                                size="lg"
+                                value={customQuantity}
+                                min={1}
+                                onDecrement={() => setCustomQuantity(Math.max(1, customQuantity - 1))}
+                                onIncrement={() => setCustomQuantity(customQuantity + 1)}
+                            />
                         </div>
-                    </div>
-                )
-            }
+                        <FormField label="Notas para cocina" htmlFor="pos-custom-notes" optional>
+                            <Input id="pos-custom-notes" placeholder="Ej. sin cebolla, extra queso" value={customNotes} onChange={e => setCustomNotes(e.target.value)} autoComplete="off" data-autofocus />
+                        </FormField>
+                        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+                    </form>
+                )}
+            </Modal>
 
             {/* Payment modal */}
             {
@@ -1863,7 +1862,7 @@ export default function POSPage() {
             {printPrompt && (
                 <div className="modal-overlay" onClick={() => setPrintPrompt(null)}>
                     <div className="pos-print-prompt" onClick={e => e.stopPropagation()} role="dialog" aria-label="¿Imprimir ticket?">
-                        <div className="pos-print-prompt-title">✓ Cuenta cobrada</div>
+                        <div className="pos-print-prompt-title"><Icon name="checkCircle" size={24} /> Cuenta cobrada</div>
                         <div className="pos-print-prompt-sub">
                             {printPrompt.order.table_number || printPrompt.order.customer_name || `#${printPrompt.order.folio}`}
                             {(printPrompt.cash?.change ?? 0) > 0.005 ? ` · cambio $${(printPrompt.cash?.change ?? 0).toFixed(2)}` : ''}
@@ -1877,7 +1876,7 @@ export default function POSPage() {
                                 if (printAgentConfigured) void sendTicketToPrinter(order.id, cash, () => { void reprintInBrowser(order) })
                                 else void reprintInBrowser(order)
                             }}>
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+                                <Icon name="printer" size={20} />
                                 <span>Imprimir</span>
                             </button>
                         </div>
@@ -1931,48 +1930,28 @@ export default function POSPage() {
             />
 
             {/* Cancel order confirmation */}
-            {
-                cancellingOrder && (
-                    <div className="modal-overlay" onClick={() => setCancellingOrder(null)}>
-                        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '420px' }}>
-                            <div className="modal-header">
-                                <h2 className="modal-title">Cancelar orden</h2>
-                                <button className="btn-close" onClick={() => setCancellingOrder(null)}>×</button>
-                            </div>
-                            <div className="modal-body">
-                                <div style={{ textAlign: 'center', marginBottom: 'var(--spacing-md)' }}>
-                                    <div style={{ fontSize: '2.5rem', marginBottom: '8px' }}>⚠️</div>
-                                    <p style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--text-primary)' }}>
-                                        {cancellingOrder.table_number || `#${cancellingOrder.folio}`}
-                                    </p>
-                                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                        {cancellingOrder.items.length} items · ${cancellingOrder.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0).toFixed(2)}
-                                    </p>
-                                </div>
-                                <div className="form-group">
-                                    <label className="form-label">Motivo de cancelación (obligatorio)</label>
-                                    <input type="text" className="form-input"
-                                        placeholder="Ej: cliente canceló, error de captura..."
-                                        value={cancelReason}
-                                        onChange={e => setCancelReason(e.target.value)}
-                                        autoFocus />
-                                </div>
-                                <div style={{ display: 'flex', gap: 'var(--spacing-sm)' }}>
-                                    <button className="btn btn-secondary w-full" onClick={() => setCancellingOrder(null)}>
-                                        No, volver
-                                    </button>
-                                    <button className="btn w-full"
-                                        style={{ background: '#dc2626', color: '#fff', border: 'none' }}
-                                        disabled={!cancelReason.trim() || processing}
-                                        onClick={handleCancelOrder}>
-                                        {processing ? 'Cancelando...' : 'Sí, cancelar orden'}
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )
-            }
+            <Modal
+                open={!!cancellingOrder}
+                onClose={() => setCancellingOrder(null)}
+                title="Cancelar orden"
+                description={cancellingOrder ? `${cancellingOrder.table_number || `#${cancellingOrder.folio}`} · ${cancellingOrder.items.length} ${cancellingOrder.items.length === 1 ? 'producto' : 'productos'} · $${cancellingOrder.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0).toFixed(2)}` : undefined}
+                size="sm"
+                critical
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={() => setCancellingOrder(null)}>No, volver</Button>
+                        <Button variant="danger" onClick={handleCancelOrder} loading={processing} disabled={!cancelReason.trim()}>Sí, cancelar orden</Button>
+                    </>
+                }
+            >
+                <form className="ui-form" onSubmit={(e) => { e.preventDefault(); if (cancelReason.trim() && !processing) handleCancelOrder() }}>
+                    <InlineAlert tone="warning">La orden se cancela y queda registrada en auditoría. No se puede deshacer.</InlineAlert>
+                    <FormField label="Motivo de la cancelación" htmlFor="pos-cancel-reason">
+                        <Input id="pos-cancel-reason" placeholder="Ej. el cliente canceló, error de captura" value={cancelReason} onChange={e => setCancelReason(e.target.value)} autoComplete="off" data-autofocus />
+                    </FormField>
+                    <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+                </form>
+            </Modal>
         </div >
     )
 }

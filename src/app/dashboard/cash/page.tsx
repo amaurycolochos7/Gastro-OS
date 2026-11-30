@@ -7,6 +7,10 @@ import { useBusiness } from '@/lib/context/BusinessContext'
 import CashClosingPreview from './CashClosingPreview'
 import { useToast } from '@/components/ui/Toast'
 import { useDialog } from '@/lib/context/DialogContext'
+import { Modal } from '@/components/ui/Overlay'
+import { Button } from '@/components/ui/Button'
+import { KeyValue } from '@/components/ui/Data'
+import { Icon } from '@/components/ui/Icon'
 
 export default function CashPage() {
     const { businessId, userId, loading: businessLoading } = useBusiness()
@@ -537,18 +541,18 @@ export default function CashPage() {
                                     {closeStep === 1 ? 'Resumen financiero' : closeStep === 2 ? 'Arqueo de efectivo' : 'Retiro y cierre'}
                                 </p>
                             </div>
-                            <button className="cw-close" onClick={() => setShowCloseModal(false)}>×</button>
+                            <button type="button" className="cw-close" aria-label="Cerrar" onClick={() => setShowCloseModal(false)}><Icon name="x" size={20} /></button>
                         </div>
 
                         {/* Step Indicator */}
                         <div className="cw-steps">
                             <div className={`cw-step ${closeStep === 1 ? 'active' : closeStep > 1 ? 'completed' : ''}`}>
-                                <span className="cw-step-circle">{closeStep > 1 ? '✓' : '1'}</span>
+                                <span className="cw-step-circle">{closeStep > 1 ? <Icon name="check" size={16} /> : '1'}</span>
                                 <span className="cw-step-label">Resumen</span>
                             </div>
                             <div className={`cw-step-line ${closeStep > 1 ? 'filled' : ''}`} />
                             <div className={`cw-step ${closeStep === 2 ? 'active' : closeStep > 2 ? 'completed' : ''}`}>
-                                <span className="cw-step-circle">{closeStep > 2 ? '✓' : '2'}</span>
+                                <span className="cw-step-circle">{closeStep > 2 ? <Icon name="check" size={16} /> : '2'}</span>
                                 <span className="cw-step-label">Arqueo</span>
                             </div>
                             <div className={`cw-step-line ${closeStep > 2 ? 'filled' : ''}`} />
@@ -766,43 +770,33 @@ export default function CashPage() {
             )}
 
             {/* Success & Print Modal */}
-            {closureSuccess && register && closingSummary && (
-                <div className="modal-overlay">
-                    <div className="modal-content" style={{ maxWidth: '400px' }}>
-                        <div className="cw-success">
-                            <div className="cw-success-icon">
-                                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                                    <polyline className="check-path" points="22 4 12 14.01 9 11.01" />
-                                </svg>
-                            </div>
-                            <h2>¡Corte Correcto!</h2>
-                            <p>El turno ha sido cerrado exitosamente.</p>
-
-                            <div className="cw-success-actions">
-                                <button className="btn btn-primary" onClick={() => window.print()}>
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <polyline points="6 9 6 2 18 2 18 9" />
-                                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-                                        <rect x="6" y="14" width="12" height="8" />
-                                    </svg>
-                                    Imprimir Ticket
-                                </button>
-                                <button
-                                    className="btn btn-secondary"
-                                    onClick={() => {
-                                        setClosureSuccess(false)
-                                        setRegister(null)
-                                        setMovements([])
-                                    }}
-                                >
-                                    Cerrar
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+            <Modal
+                open={!!(closureSuccess && register && closingSummary)}
+                dismissable={false}
+                hideClose
+                size="sm"
+                footer={
+                    <>
+                        <Button
+                            variant="secondary"
+                            onClick={() => {
+                                setClosureSuccess(false)
+                                setRegister(null)
+                                setMovements([])
+                            }}
+                        >
+                            Cerrar
+                        </Button>
+                        <Button variant="primary" leadingIcon="printer" onClick={() => window.print()}>Imprimir corte</Button>
+                    </>
+                }
+            >
+                <div className="cw-success">
+                    <div className="cw-success-icon" aria-hidden="true"><Icon name="checkCircle" size={40} /></div>
+                    <h2>Corte realizado</h2>
+                    <p>El turno se cerró correctamente.</p>
                 </div>
-            )}
+            </Modal>
 
             {/* Hidden Print Preview Component */}
             {closureSuccess && register && closingSummary && (
@@ -820,62 +814,29 @@ export default function CashPage() {
             )}
 
             {/* Modal detalles de movimiento */}
-            {selectedMovement && (
-                <div className="modal-overlay" onClick={() => setSelectedMovement(null)}>
-                    <div className="movement-detail-modal" onClick={(e) => e.stopPropagation()}>
-                        <button
-                            className="movement-detail-close"
-                            onClick={() => setSelectedMovement(null)}
-                        >
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <line x1="18" y1="6" x2="6" y2="18" />
-                                <line x1="6" y1="6" x2="18" y2="18" />
-                            </svg>
-                        </button>
-
-                        <div className={`movement-detail-icon ${selectedMovement.type}`}>
-                            {selectedMovement.type === 'in' ? (
-                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <line x1="12" y1="19" x2="12" y2="5" />
-                                    <polyline points="5 12 12 5 19 12" />
-                                </svg>
-                            ) : (
-                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <line x1="12" y1="5" x2="12" y2="19" />
-                                    <polyline points="19 12 12 19 5 12" />
-                                </svg>
-                            )}
-                        </div>
-
-                        <span className="movement-detail-type">
-                            {selectedMovement.type === 'in' ? 'Entrada' : 'Salida'}
-                        </span>
-
-                        <span className={`movement-detail-amount ${selectedMovement.type}`}>
-                            {selectedMovement.type === 'in' ? '+' : '-'}${selectedMovement.amount.toFixed(2)}
-                        </span>
-
-                        <div className="movement-detail-reason">
-                            <span className="movement-detail-label">Razón</span>
-                            <p className="movement-detail-text">{selectedMovement.reason}</p>
-                        </div>
-
-                        <div className="movement-detail-date">
-                            <span className="movement-detail-label">Fecha y hora</span>
-                            <p className="movement-detail-text">
-                                {new Date(selectedMovement.created_at).toLocaleString('es-MX', {
-                                    weekday: 'long',
-                                    year: 'numeric',
-                                    month: 'long',
-                                    day: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit'
-                                })}
-                            </p>
-                        </div>
+            <Modal
+                open={!!selectedMovement}
+                onClose={() => setSelectedMovement(null)}
+                size="sm"
+                title={selectedMovement ? (selectedMovement.type === 'in' ? 'Entrada de efectivo' : 'Salida de efectivo') : undefined}
+            >
+                {selectedMovement && (
+                    <div className="stack">
+                        <p className={`movement-detail-amount ${selectedMovement.type}`}>
+                            {selectedMovement.type === 'in' ? '+' : '−'}${selectedMovement.amount.toFixed(2)}
+                        </p>
+                        <KeyValue items={[
+                            { label: 'Motivo', value: selectedMovement.reason },
+                            {
+                                label: 'Fecha y hora',
+                                value: new Date(selectedMovement.created_at).toLocaleString('es-MX', {
+                                    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
+                                }),
+                            },
+                        ]} />
                     </div>
-                </div>
-            )}
+                )}
+            </Modal>
         </div>
     )
 }

@@ -953,3 +953,24 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Íconos en línea dentro de textos del POS (sustituyen emojis) */
+.pos-inline-icon {
+  display: inline-block;
+  vertical-align: -3px;
+  margin-right: 2px;
+  color: var(--ink-2);
+}
+
+.pos-customize-qty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-weight: var(--weight-semibold);
+}
+
+.pos-print-prompt-title svg {
+  vertical-align: -5px;
+  color: var(--success);
+}
