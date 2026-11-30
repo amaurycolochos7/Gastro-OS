@@ -9553,3 +9553,31 @@ select.form-input option {
     color: #6B7280;
   }
 }
+
+/* ========================================
+   RENDIMIENTO
+   ======================================== */
+
+/* Indicador de carga al navegar entre módulos (dashboard/loading.tsx) */
+.dashboard-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+}
+
+.dashboard-loading-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--border-color);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+/* Safari viejo (iPad mini 2, iOS 12): el desenfoque detrás de los modales es
+   muy costoso para su GPU y hace que abrir/cerrar modales se trabe. */
+.no-flexgap * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

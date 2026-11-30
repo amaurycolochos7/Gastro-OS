@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/auth-user'
 import { redirect } from 'next/navigation'
 import { Sidebar } from './components/Sidebar'
 import { Role } from '@/lib/types'
@@ -12,6 +13,7 @@ const TERMS_VERSION = 'v2026-02-12'
 export const dynamic = 'force-dynamic'
 
 interface MembershipWithBusiness {
+    business_id: string
     role: Role
     businesses: {
         name: string
@@ -27,32 +29,35 @@ export default async function DashboardLayout({
 }) {
     const supabase = await createClient()
 
-    const { data: { user } } = await supabase.auth.getUser()
+    // JWT verificado localmente (sin viaje a GoTrue); ver lib/supabase/auth-user.ts
+    const user = await getAuthUser(supabase)
 
     if (!user) {
         redirect('/login')
     }
 
-    // Verificar aceptación de términos (maybeSingle evita PGRST116 si no existe)
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('accepted_terms_at, accepted_terms_version')
-        .eq('user_id', user.id)
-        .maybeSingle()
+    // Términos y membresía en paralelo (antes iban una tras otra).
+    const [{ data: profile }, { data: membership }] = await Promise.all([
+        // maybeSingle evita PGRST116 si no existe
+        supabase
+            .from('profiles')
+            .select('accepted_terms_at, accepted_terms_version')
+            .eq('user_id', user.id)
+            .maybeSingle(),
+        // limit(1) por si tiene múltiples membresías
+        supabase
+            .from('business_memberships')
+            .select('role, business_id, businesses(name, deleted_at, kitchen_enabled)')
+            .eq('user_id', user.id)
+            .eq('status', 'active')
+            .order('created_at', { ascending: true })
+            .limit(1)
+            .single(),
+    ])
 
     if (!profile?.accepted_terms_at || profile.accepted_terms_version !== TERMS_VERSION) {
         redirect('/terms/accept')
     }
-
-    // Obtener membresía y negocio (usar limit(1) por si tiene múltiples membresías)
-    const { data: membership } = await supabase
-        .from('business_memberships')
-        .select('role, business_id, businesses(name, deleted_at, kitchen_enabled)')
-        .eq('user_id', user.id)
-        .eq('status', 'active')
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .single()
 
     if (!membership) {
         // Si es admin de plataforma, redirigir al panel admin en vez de onboarding
@@ -71,7 +76,7 @@ export default async function DashboardLayout({
 
     // Verificar subscription activa (trial válido o plan activo)
     const { data: subStatus } = await supabase.rpc('get_subscription_status', {
-        p_business_id: (membership as any).business_id,
+        p_business_id: typedMembership.business_id,
     })
 
     if (!subStatus?.is_active) {
@@ -82,9 +87,16 @@ export default async function DashboardLayout({
     }
 
     return (
-        <BusinessProvider>
+        <BusinessProvider
+            initial={{
+                businessId: typedMembership.business_id,
+                businessName: typedMembership.businesses?.name ?? null,
+                role: typedMembership.role,
+                userId: user.id,
+            }}
+        >
             <DialogProvider>
-                <SubscriptionGuard businessId={(membership as any).business_id} />
+                <SubscriptionGuard businessId={typedMembership.business_id} />
                 <div>
                     <Sidebar
                         businessName={typedMembership.businesses.name}

@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { getAuthUser } from './auth-user'
 
 export async function updateSession(request: NextRequest) {
     let supabaseResponse = NextResponse.next({
@@ -27,9 +28,9 @@ export async function updateSession(request: NextRequest) {
         }
     )
 
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    // Verificación local del JWT (JWKS cacheado) en vez de un viaje a GoTrue
+    // en cada petición; también refresca la sesión si expiró.
+    const user = await getAuthUser(supabase)
 
     // Rutas públicas
     const publicPaths = ['/login', '/register', '/forgot-password', '/auth/callback', '/api']

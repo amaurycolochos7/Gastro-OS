@@ -24,16 +24,26 @@ export function useBusiness() {
     return useContext(BusinessContext)
 }
 
-export function BusinessProvider({ children }: { children: ReactNode }) {
-    const [state, setState] = useState<BusinessContextType>({
-        businessId: null,
-        businessName: null,
-        role: null,
-        userId: null,
-        loading: true,
-    })
+export interface BusinessInitial {
+    businessId: string
+    businessName: string | null
+    role: Role
+    userId: string
+}
+
+/**
+ * `initial` viene del layout del dashboard (servidor), que ya consultó la
+ * membresía: así las páginas arrancan a cargar sus datos de inmediato, sin
+ * esperar 2 viajes extra (getUser + membership) desde el navegador.
+ * Sin `initial` se mantiene el comportamiento anterior (consulta en cliente).
+ */
+export function BusinessProvider({ children, initial }: { children: ReactNode; initial?: BusinessInitial }) {
+    const [state, setState] = useState<BusinessContextType>(() => initial
+        ? { ...initial, loading: false }
+        : { businessId: null, businessName: null, role: null, userId: null, loading: true })
 
     useEffect(() => {
+        if (initial) return
         const loadBusinessData = async () => {
             const supabase = createClient()
 
@@ -64,6 +74,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
         }
 
         loadBusinessData()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (
