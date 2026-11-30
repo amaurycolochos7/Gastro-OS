@@ -26,8 +26,14 @@ const botKey = () => process.env.WHATSAPP_BOT_API_KEY || ''
 
 export const botConfigured = () => Boolean(botKey())
 
-/** Una sesión de WhatsApp por negocio. */
-export const sessionKeyFor = (businessId: string) => `gastro_${businessId}`
+/**
+ * Una sesión de WhatsApp por negocio. SOLO letras, números y "_": el bot guarda cada sesión en una
+ * carpeta con el nombre "limpio" (sanitizeSessionKey: todo lo demás → "_") y al reiniciarse la
+ * restaura con ESE nombre. Con los guiones del UUID, tras cualquier reinicio del bot la app buscaba
+ * "gastro_8dfe…-a904-…" y el bot tenía "gastro_8dfe…_a904_…": WhatsApp aparecía desconectado
+ * y los avisos se quedaban esperando aunque la sesión estuviera viva.
+ */
+export const sessionKeyFor = (businessId: string) => `gastro_${businessId}`.replace(/[^a-zA-Z0-9]/g, '_')
 
 async function botFetch<T>(path: string, init?: RequestInit, timeoutMs = 30_000): Promise<T> {
     if (!botConfigured()) throw new BotUnreachableError('Falta WHATSAPP_BOT_API_KEY en el servidor')
