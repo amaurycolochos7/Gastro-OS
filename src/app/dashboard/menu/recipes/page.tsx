@@ -2,13 +2,50 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Product, InventoryItem, ProductRecipe } from '@/lib/types'
 import { useBusiness } from '@/lib/context/BusinessContext'
+import { Page, PageHeader } from '@/components/ui/Page'
+import { Button, ButtonLink, IconButton } from '@/components/ui/Button'
+import { Card, CardHeader, ListGroup, ListRow } from '@/components/ui/Data'
+import { FormField, Input, Select } from '@/components/ui/Field'
+import { EmptyState, InlineAlert, LoadingState } from '@/components/ui/Feedback'
+import { Modal } from '@/components/ui/Overlay'
+import { useToast } from '@/components/ui/Toast'
 
 interface RecipeIngredient extends ProductRecipe {
     inventory_item: InventoryItem
+}
+
+/** Cantidad editable: se guarda al salir del campo o con Enter (antes se guardaba en cada tecla). */
+function QuantityField({ value, unit, onCommit, label }: { value: number; unit: string; onCommit: (n: number) => void; label: string }) {
+    const [draft, setDraft] = useState(String(value))
+    const [prev, setPrev] = useState(value)
+    if (prev !== value) {
+        setPrev(value)
+        setDraft(String(value))
+    }
+    const commit = () => {
+        const n = parseFloat(draft)
+        if (!isNaN(n) && n > 0 && n !== value) onCommit(n)
+        else setDraft(String(value))
+    }
+    return (
+        <span className="recipe-qty">
+            <Input
+                type="number"
+                inputMode="decimal"
+                min="0.001"
+                step="0.001"
+                aria-label={label}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={commit}
+                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+            />
+            <span className="recipe-qty__unit">{unit}</span>
+        </span>
+    )
 }
 
 export default function RecipesPage() {
@@ -16,6 +53,7 @@ export default function RecipesPage() {
     const productId = searchParams.get('product')
 
     const { businessId, loading: businessLoading } = useBusiness()
+    const toast = useToast()
     const [products, setProducts] = useState<Product[]>([])
     const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([])
     const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
@@ -32,26 +70,25 @@ export default function RecipesPage() {
     const loadData = useCallback(async () => {
         if (!businessId) return
 
-        // Cargar productos con receta habilitada
-        const { data: productsData } = await supabase
-            .from('products')
-            .select('*')
-            .eq('business_id', businessId)
-            .eq('has_recipe', true)
-            .is('deleted_at', null)
-            .order('name')
+        // Productos con receta habilitada + artículos de inventario (en paralelo)
+        const [{ data: productsData }, { data: itemsData }] = await Promise.all([
+            supabase
+                .from('products')
+                .select('*')
+                .eq('business_id', businessId)
+                .eq('has_recipe', true)
+                .is('deleted_at', null)
+                .order('name'),
+            supabase
+                .from('inventory_items')
+                .select('*')
+                .eq('business_id', businessId)
+                .eq('active', true)
+                .is('deleted_at', null)
+                .order('name'),
+        ])
 
         setProducts(productsData || [])
-
-        // Cargar items de inventario
-        const { data: itemsData } = await supabase
-            .from('inventory_items')
-            .select('*')
-            .eq('business_id', businessId)
-            .eq('active', true)
-            .is('deleted_at', null)
-            .order('name')
-
         setInventoryItems(itemsData || [])
 
         // Si hay producto en URL, seleccionarlo
@@ -79,21 +116,19 @@ export default function RecipesPage() {
 
     useEffect(() => {
         if (!businessLoading && businessId) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (patrón original)
             loadData()
         }
     }, [businessLoading, businessId, loadData])
 
     useEffect(() => {
         if (selectedProduct) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- carga de la receta seleccionada
             loadRecipe(selectedProduct)
         } else {
             setRecipe([])
         }
     }, [selectedProduct, loadRecipe])
-
-    const handleSelectProduct = (product: Product) => {
-        setSelectedProduct(product)
-    }
 
     const handleAddIngredient = async () => {
         if (!selectedProduct || !businessId || !newIngredient.itemId || !newIngredient.quantity) return
@@ -113,6 +148,8 @@ export default function RecipesPage() {
             await loadRecipe(selectedProduct)
             setShowAddModal(false)
             setNewIngredient({ itemId: '', quantity: '' })
+        } else {
+            toast.error('No se pudo agregar el ingrediente.')
         }
 
         setSaving(false)
@@ -121,22 +158,24 @@ export default function RecipesPage() {
     const handleRemoveIngredient = async (recipeId: string) => {
         if (!selectedProduct) return
 
-        await supabase
+        const { error } = await supabase
             .from('product_recipes')
             .delete()
             .eq('id', recipeId)
 
+        if (error) toast.error('No se pudo quitar el ingrediente.')
         await loadRecipe(selectedProduct)
     }
 
     const handleUpdateQuantity = async (recipeId: string, newQuantity: number) => {
         if (!selectedProduct || newQuantity <= 0) return
 
-        await supabase
+        const { error } = await supabase
             .from('product_recipes')
             .update({ quantity: newQuantity })
             .eq('id', recipeId)
 
+        if (error) toast.error('No se pudo actualizar la cantidad.')
         await loadRecipe(selectedProduct)
     }
 
@@ -145,196 +184,139 @@ export default function RecipesPage() {
         item => !recipe.some(r => r.inventory_item_id === item.id)
     )
 
+    const header = (
+        <PageHeader
+            title="Recetas"
+            subtitle="Ingredientes por producto"
+            back={{ href: '/dashboard/menu', label: 'Menú' }}
+        />
+    )
+
     if (businessLoading || loading) {
-        return (
-            <div className="recipes-page">
-                <div className="page-header">
-                    <h1>Recetas</h1>
-                </div>
-                <div className="card">
-                    <p className="text-muted">Cargando...</p>
-                </div>
-            </div>
-        )
+        return <Page>{header}<LoadingState label="Cargando recetas…" /></Page>
     }
 
     return (
-        <div className="recipes-page">
-            <div className="page-header">
-                <div>
-                    <Link href="/dashboard/menu" className="breadcrumb-link">
-                        ← Volver al Menú
-                    </Link>
-                    <h1>Recetas</h1>
-                    <p className="text-muted">Define los ingredientes por producto</p>
-                </div>
+        <Page>
+            {header}
+
+            <div style={{ marginBottom: 'var(--space-6)' }}>
+                <InlineAlert tone="info">
+                    Las recetas son de referencia. El descuento de inventario al cobrar se configura en el Menú, con el artículo vinculado a cada producto.
+                </InlineAlert>
             </div>
 
             {products.length === 0 ? (
-                <div className="card empty-state">
-                    <div className="empty-icon"></div>
-                    <h3>No hay productos con receta</h3>
-                    <p className="text-muted">
-                        Para agregar recetas, primero activa &quot;Tiene receta&quot; en los productos
-                        desde la sección de Menú.
-                    </p>
-                    <Link href="/dashboard/menu" className="btn btn-primary">
-                        Ir al Menú
-                    </Link>
-                </div>
+                <EmptyState
+                    icon="flask"
+                    title="No hay productos con receta"
+                    description="Ningún producto de tu menú tiene recetas habilitadas todavía."
+                    actions={<ButtonLink href="/dashboard/menu" variant="secondary">Ir al Menú</ButtonLink>}
+                />
             ) : (
-                <div className="recipes-layout">
-                    {/* Lista de productos */}
-                    <div className="products-list card">
-                        <h3 className="card-title">Productos</h3>
-                        <div className="product-items">
-                            {products.map(product => (
-                                <button
-                                    key={product.id}
-                                    className={`product-item ${selectedProduct?.id === product.id ? 'active' : ''}`}
-                                    onClick={() => handleSelectProduct(product)}
-                                >
-                                    <span className="product-name">{product.name}</span>
-                                    <span className="product-price">${product.price.toFixed(2)}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                <div className="recipes-split">
+                    <ListGroup>
+                        {products.map(product => (
+                            <ListRow
+                                key={product.id}
+                                onClick={() => setSelectedProduct(product)}
+                                className={selectedProduct?.id === product.id ? 'is-selected' : undefined}
+                                title={product.name}
+                                value={`$${product.price.toFixed(2)}`}
+                                chevron
+                            />
+                        ))}
+                    </ListGroup>
 
-                    {/* Receta del producto */}
-                    <div className="recipe-detail card">
+                    <Card>
                         {selectedProduct ? (
                             <>
-                                <div className="recipe-header">
-                                    <h3>{selectedProduct.name}</h3>
-                                    <button
-                                        className="btn btn-primary"
-                                        onClick={() => setShowAddModal(true)}
-                                        disabled={availableItems.length === 0}
-                                    >
-                                        + Ingrediente
-                                    </button>
-                                </div>
-
+                                <CardHeader
+                                    title={selectedProduct.name}
+                                    actions={
+                                        <Button variant="tinted" size="sm" leadingIcon="plus" onClick={() => setShowAddModal(true)} disabled={availableItems.length === 0}>
+                                            Ingrediente
+                                        </Button>
+                                    }
+                                />
                                 {recipe.length === 0 ? (
-                                    <div className="empty-recipe">
-                                        <p className="text-muted">
-                                            Este producto no tiene ingredientes configurados.
-                                        </p>
-                                        <button
-                                            className="btn btn-secondary"
-                                            onClick={() => setShowAddModal(true)}
-                                            disabled={availableItems.length === 0}
-                                        >
-                                            Agregar primer ingrediente
-                                        </button>
-                                    </div>
+                                    <EmptyState
+                                        compact
+                                        icon="flask"
+                                        title="Sin ingredientes"
+                                        description={availableItems.length === 0 ? 'Primero da de alta artículos en Inventario.' : 'Agrega el primer ingrediente de este producto.'}
+                                    />
                                 ) : (
-                                    <div className="ingredients-list">
+                                    <div className="recipe-ingredients">
                                         {recipe.map(item => (
-                                            <div key={item.id} className="ingredient-row">
-                                                <span className="ingredient-name">
-                                                    {item.inventory_item?.name || 'Item eliminado'}
-                                                </span>
-                                                <div className="ingredient-controls">
-                                                    <input
-                                                        type="number"
-                                                        className="form-input quantity-input"
-                                                        value={item.quantity}
-                                                        min="0.001"
-                                                        step="0.001"
-                                                        onChange={(e) => handleUpdateQuantity(item.id, parseFloat(e.target.value))}
-                                                    />
-                                                    <span className="ingredient-unit">
-                                                        {item.inventory_item?.unit || 'pz'}
-                                                    </span>
-                                                    <button
-                                                        className="btn btn-icon btn-danger"
-                                                        onClick={() => handleRemoveIngredient(item.id)}
-                                                        title="Eliminar"
-                                                    >
-                                                        ✕
-                                                    </button>
-                                                </div>
+                                            <div key={item.id} className="recipe-ingredient">
+                                                <span className="recipe-ingredient__name">{item.inventory_item?.name || 'Artículo eliminado'}</span>
+                                                <QuantityField
+                                                    value={item.quantity}
+                                                    unit={item.inventory_item?.unit || 'pz'}
+                                                    label={`Cantidad de ${item.inventory_item?.name || 'ingrediente'}`}
+                                                    onCommit={(n) => handleUpdateQuantity(item.id, n)}
+                                                />
+                                                <IconButton icon="trash" variant="plain" className="is-danger" label={`Quitar ${item.inventory_item?.name || 'ingrediente'}`} onClick={() => handleRemoveIngredient(item.id)} />
                                             </div>
                                         ))}
                                     </div>
                                 )}
                             </>
                         ) : (
-                            <div className="empty-recipe">
-                                <p className="text-muted">
-                                    Selecciona un producto para ver o editar su receta
-                                </p>
-                            </div>
+                            <EmptyState compact icon="list" title="Selecciona un producto" description="Elige un producto de la lista para ver o editar su receta." />
                         )}
-                    </div>
+                    </Card>
                 </div>
             )}
 
-            {/* Modal agregar ingrediente */}
-            {showAddModal && (
-                <div className="modal-overlay" onClick={() => setShowAddModal(false)}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h3 className="modal-title">Agregar Ingrediente</h3>
-                            <button className="btn btn-icon" onClick={() => setShowAddModal(false)}>✕</button>
-                        </div>
-
-                        <div className="form-group">
-                            <label className="form-label">Ingrediente</label>
-                            <select
-                                className="form-input"
-                                value={newIngredient.itemId}
-                                onChange={(e) => setNewIngredient(prev => ({ ...prev, itemId: e.target.value }))}
-                            >
-                                <option value="">Selecciona un ingrediente</option>
-                                {availableItems.map(item => (
-                                    <option key={item.id} value={item.id}>
-                                        {item.name} ({item.unit})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="form-group">
-                            <label className="form-label">Cantidad por unidad de producto</label>
-                            <input
-                                type="number"
-                                className="form-input"
-                                placeholder="Ej: 0.250"
-                                value={newIngredient.quantity}
-                                min="0.001"
-                                step="0.001"
-                                onChange={(e) => setNewIngredient(prev => ({ ...prev, quantity: e.target.value }))}
-                            />
-                            <span className="form-hint">
-                                {newIngredient.itemId && (
-                                    <>
-                                        Unidad: {inventoryItems.find(i => i.id === newIngredient.itemId)?.unit || 'pz'}
-                                    </>
-                                )}
-                            </span>
-                        </div>
-
-                        <div className="modal-actions">
-                            <button
-                                className="btn btn-secondary"
-                                onClick={() => setShowAddModal(false)}
-                            >
-                                Cancelar
-                            </button>
-                            <button
-                                className="btn btn-primary"
-                                onClick={handleAddIngredient}
-                                disabled={saving || !newIngredient.itemId || !newIngredient.quantity}
-                            >
-                                {saving ? 'Guardando...' : 'Agregar'}
-                            </button>
-                        </div>
-                    </div>
+            <Modal
+                open={showAddModal}
+                onClose={() => setShowAddModal(false)}
+                title="Agregar ingrediente"
+                description={selectedProduct?.name}
+                size="sm"
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={() => setShowAddModal(false)}>Cancelar</Button>
+                        <Button variant="primary" onClick={handleAddIngredient} loading={saving} disabled={!newIngredient.itemId || !newIngredient.quantity}>
+                            Agregar
+                        </Button>
+                    </>
+                }
+            >
+                <div className="ui-form">
+                    <FormField label="Ingrediente" htmlFor="recipe-item">
+                        <Select
+                            id="recipe-item"
+                            value={newIngredient.itemId}
+                            onChange={(e) => setNewIngredient(prev => ({ ...prev, itemId: e.target.value }))}
+                            data-autofocus
+                        >
+                            <option value="">Selecciona un ingrediente</option>
+                            {availableItems.map(item => (
+                                <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
+                            ))}
+                        </Select>
+                    </FormField>
+                    <FormField
+                        label="Cantidad por unidad de producto"
+                        htmlFor="recipe-qty"
+                        hint={newIngredient.itemId ? `Unidad: ${inventoryItems.find(i => i.id === newIngredient.itemId)?.unit || 'pz'}` : undefined}
+                    >
+                        <Input
+                            id="recipe-qty"
+                            type="number"
+                            inputMode="decimal"
+                            placeholder="Ej. 0.250"
+                            value={newIngredient.quantity}
+                            min="0.001"
+                            step="0.001"
+                            onChange={(e) => setNewIngredient(prev => ({ ...prev, quantity: e.target.value }))}
+                        />
+                    </FormField>
                 </div>
-            )}
-        </div>
+            </Modal>
+        </Page>
     )
 }

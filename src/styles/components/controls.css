@@ -581,3 +581,92 @@
   width: 44px;
   height: 44px;
 }
+
+/* ── Utilidades de formulario ────────────────────────────────────────── */
+.ui-form > * + * {
+  margin-top: var(--space-4);
+}
+
+.ui-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.ui-link:hover {
+  text-decoration: underline;
+}
+
+.ui-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* Botón de icono destructivo (eliminar en filas) */
+.ui-btn.is-danger {
+  color: var(--danger);
+}
+
+.ui-btn.is-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+/* Dos campos en una fila (una columna en teléfono) */
+.ui-form-row {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.ui-form-row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ui-form > .ui-form-row > * + * {
+  margin-top: 0;
+}
+
+@media (max-width: 480px) {
+  .ui-form-row {
+    flex-direction: column;
+  }
+
+  .ui-form > .ui-form-row > * + * {
+    margin-top: var(--space-4);
+  }
+}
+
+/* Fila de ajuste (texto + Switch), estilo Ajustes */
+.ui-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.ui-setting__text {
+  min-width: 0;
+}
+
+.ui-setting__title {
+  display: block;
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.ui-setting__desc {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  line-height: var(--leading-snug);
+}

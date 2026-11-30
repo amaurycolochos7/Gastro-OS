@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Role } from '@/lib/types'
-import { checkLimit, getLimitLabel, LimitResult } from '@/lib/limits'
+import { checkLimit, LimitResult } from '@/lib/limits'
+import { LimitReachedModal } from '@/components/LimitReachedModal'
 
 interface TeamMember {
     id: string
@@ -536,23 +537,13 @@ export default function TeamPage() {
                     </div>
                 </div>
             )}
-            {showLimitModal && limitInfo && (
-                <div className="modal-overlay" onClick={() => setShowLimitModal(false)}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px' }}>
-                        <div className="modal-header">
-                            <h2 className="modal-title">Límite alcanzado</h2>
-                            <button className="btn-close" onClick={() => setShowLimitModal(false)}>×</button>
-                        </div>
-                        <div className="limit-modal-body">
-                            <div className="limit-modal-icon">🚫</div>
-                            <h3 className="limit-modal-title">Límite de {getLimitLabel('users')}</h3>
-                            <p className="limit-modal-text">Has alcanzado el máximo de tu plan actual.</p>
-                            <div className="limit-modal-counter">{limitInfo.current} / {limitInfo.limit}</div>
-                            <p className="limit-modal-help">Contacta soporte para ampliar tu plan.</p>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <LimitReachedModal
+                open={showLimitModal}
+                onClose={() => setShowLimitModal(false)}
+                type="users"
+                info={limitInfo}
+                showPlanLink={currentUserRole === 'OWNER'}
+            />
         </div>
     )
 }

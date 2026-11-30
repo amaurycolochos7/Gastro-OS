@@ -328,3 +328,48 @@
 body.ui-scroll-locked {
   overflow: hidden;
 }
+
+/* ── Límite del plan alcanzado ───────────────────────────────────────── */
+.limit-reached {
+  text-align: center;
+}
+
+.limit-reached__icon {
+  display: -webkit-inline-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-soft);
+  color: var(--danger);
+  margin-bottom: var(--space-3);
+}
+
+.limit-reached__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.limit-reached__text,
+.limit-reached__help {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.limit-reached__meter {
+  margin: var(--space-4) 0 var(--space-2);
+  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.limit-reached__meter > span {
+  display: block;
+  margin-bottom: var(--space-2);
+}

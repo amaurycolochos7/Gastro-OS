@@ -6,7 +6,8 @@ import { SearchInput, normalizeSearch } from '@/components/ui/Field'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Product, Category, CashRegister, PaymentMethod } from '@/lib/types'
-import { checkLimit, getLimitLabel, LimitResult } from '@/lib/limits'
+import { checkLimit, LimitResult } from '@/lib/limits'
+import { LimitReachedModal } from '@/components/LimitReachedModal'
 import TicketPreview from './TicketPreview'
 import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
 import { printOrderTicket, fetchAutoPrint } from '@/lib/print/client'
@@ -1920,26 +1921,14 @@ export default function POSPage() {
                 )
             }
 
-            {/* Limit modal */}
-            {
-                showLimitModal && limitInfo && (
-                    <div className="modal-overlay" onClick={() => setShowLimitModal(false)}>
-                        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px' }}>
-                            <div className="modal-header">
-                                <h2 className="modal-title">Límite alcanzado</h2>
-                                <button className="btn-close" onClick={() => setShowLimitModal(false)}>×</button>
-                            </div>
-                            <div className="limit-modal-body">
-                                <div className="limit-modal-icon">🚫</div>
-                                <h3 className="limit-modal-title">Límite de {getLimitLabel('orders_day')}</h3>
-                                <p className="limit-modal-text">Has alcanzado el máximo de ventas diarias de tu plan.</p>
-                                <div className="limit-modal-counter">{limitInfo.current} / {limitInfo.limit}</div>
-                                <p className="limit-modal-help">Contacta soporte para ampliar tu plan.</p>
-                            </div>
-                        </div>
-                    </div>
-                )
-            }
+            <LimitReachedModal
+                open={showLimitModal}
+                onClose={() => setShowLimitModal(false)}
+                type="orders_day"
+                info={limitInfo}
+                message="Has alcanzado el máximo de ventas diarias de tu plan."
+                showPlanLink={ctxRole === 'OWNER'}
+            />
 
             {/* Cancel order confirmation */}
             {

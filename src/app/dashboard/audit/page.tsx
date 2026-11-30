@@ -1,10 +1,16 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { AuditLog, AuditEntity } from '@/lib/types'
+import { Page, PageHeader } from '@/components/ui/Page'
+import { DataTable, ListRow, Pagination, Toolbar, KeyValue } from '@/components/ui/Data'
+import { Select } from '@/components/ui/Field'
+import { Badge, BadgeTone, EmptyState, LoadingState } from '@/components/ui/Feedback'
+import { Drawer } from '@/components/ui/Overlay'
+import { Button } from '@/components/ui/Button'
+import { useToast } from '@/components/ui/Toast'
 
 const PAGE_SIZE = 25
 
@@ -30,9 +36,23 @@ const ACTION_LABELS: Record<string, string> = {
     refund_payment: 'Reembolso',
 }
 
+const ACTION_TONE: Record<string, BadgeTone> = {
+    create: 'success',
+    update: 'info',
+    delete: 'danger',
+    auto_sale: 'accent',
+    refund_payment: 'warning',
+}
+
+function ActionBadge({ action }: { action: string }) {
+    return <Badge tone={ACTION_TONE[action] || 'neutral'}>{ACTION_LABELS[action] || action}</Badge>
+}
+
+
 export default function AuditPage() {
     const { businessId, businessName, role, loading: bizLoading } = useBusiness()
     const supabase = createClient()
+    const toast = useToast()
 
     const [logs, setLogs] = useState<AuditLog[]>([])
     const [loading, setLoading] = useState(true)
@@ -44,7 +64,6 @@ export default function AuditPage() {
     const [dateRange, setDateRange] = useState('7')
 
     const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null)
-    const [copied, setCopied] = useState(false)
 
     const totalPages = Math.ceil(totalCount / PAGE_SIZE)
 
@@ -74,21 +93,24 @@ export default function AuditPage() {
         setLogs(data || [])
         setTotalCount(count || 0)
         setLoading(false)
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- mismo patrón original (cliente estable)
     }, [businessId, page, actionFilter, entityFilter, dateRange])
 
     useEffect(() => {
         if (!bizLoading && businessId) loadLogs()
     }, [bizLoading, businessId, loadLogs])
 
-    useEffect(() => {
+    // Cambiar un filtro vuelve a la primera página (antes se hacía con un efecto aparte).
+    const changeFilter = (setter: (v: string) => void) => (e: React.ChangeEvent<HTMLSelectElement>) => {
+        setter(e.target.value)
         setPage(0)
-    }, [actionFilter, entityFilter, dateRange])
+    }
 
     const getActorName = (log: AuditLog) => {
         const meta = log.metadata as Record<string, unknown> | null
         if (meta?.actor_name) return meta.actor_name as string
         if (meta?.actor_email) return (meta.actor_email as string).split('@')[0]
-        return log.actor_user_id.substring(0, 8) + '...'
+        return log.actor_user_id.substring(0, 8) + '…'
     }
 
     const formatDate = (dateStr: string) => {
@@ -98,229 +120,122 @@ export default function AuditPage() {
 
     const handleCopyJSON = async (metadata: Record<string, unknown> | null) => {
         if (!metadata) return
-        await navigator.clipboard.writeText(JSON.stringify(metadata, null, 2))
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(metadata, null, 2))
+            toast.success('Datos técnicos copiados')
+        } catch {
+            toast.error('No se pudo copiar en este navegador')
+        }
     }
 
     if (!bizLoading && role !== 'OWNER' && role !== 'ADMIN') {
         return (
-            <div className="audit-page">
-                <div className="card" style={{ textAlign: 'center', padding: 'var(--spacing-xl)' }}>
-                    <p className="text-muted">No tienes permisos para ver esta página.</p>
-                    <Link href="/dashboard" className="btn btn-primary" style={{ marginTop: 'var(--spacing-md)' }}>Volver al inicio</Link>
-                </div>
-            </div>
+            <Page>
+                <EmptyState icon="lock" title="No tienes acceso a esta sección" description="La auditoría solo está disponible para propietarios y administradores." />
+            </Page>
         )
     }
 
     return (
-        <div className="audit-page">
-            {/* Header — same pattern as team page */}
-            <div className="page-header">
-                <div>
-                    <Link href="/dashboard" className="back-link">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="15 18 9 12 15 6"></polyline>
-                        </svg>
-                        Volver
-                    </Link>
-                    <h1>Registro de Auditoría</h1>
-                    <p className="text-muted">
-                        {businessName} &middot; {totalCount} registro{totalCount !== 1 ? 's' : ''}
-                    </p>
-                </div>
-            </div>
+        <Page>
+            <PageHeader
+                title="Auditoría"
+                subtitle={`${businessName ? businessName + ' · ' : ''}${totalCount} ${totalCount === 1 ? 'registro' : 'registros'}`}
+            />
 
-            {/* Filters */}
-            <div className="audit-filters">
-                <select
-                    className="form-input"
-                    value={actionFilter}
-                    onChange={(e) => setActionFilter(e.target.value)}
-                >
+            <Toolbar>
+                <Select aria-label="Filtrar por acción" value={actionFilter} onChange={changeFilter(setActionFilter)}>
                     <option value="">Todas las acciones</option>
                     {ACTION_OPTIONS.map(a => (
                         <option key={a} value={a}>{ACTION_LABELS[a] || a}</option>
                     ))}
-                </select>
-
-                <select
-                    className="form-input"
-                    value={entityFilter}
-                    onChange={(e) => setEntityFilter(e.target.value)}
-                >
-                    <option value="">Todas las entidades</option>
+                </Select>
+                <Select aria-label="Filtrar por tipo de registro" value={entityFilter} onChange={changeFilter(setEntityFilter)}>
+                    <option value="">Todos los tipos</option>
                     {ENTITY_OPTIONS.map(e => (
                         <option key={e} value={e}>{ENTITY_LABELS[e] || e}</option>
                     ))}
-                </select>
-
-                <select
-                    className="form-input"
-                    value={dateRange}
-                    onChange={(e) => setDateRange(e.target.value)}
-                >
+                </Select>
+                <Select aria-label="Periodo" value={dateRange} onChange={changeFilter(setDateRange)}>
                     <option value="1">Hoy</option>
                     <option value="7">Últimos 7 días</option>
                     <option value="30">Últimos 30 días</option>
                     <option value="">Todo el historial</option>
-                </select>
-            </div>
+                </Select>
+            </Toolbar>
 
-            {/* Table Card */}
-            <div className="card audit-card">
-                {loading ? (
-                    <div className="audit-empty">Cargando registros...</div>
-                ) : logs.length === 0 ? (
-                    <div className="audit-empty">
-                        No se encontraron registros con estos filtros.
-                    </div>
-                ) : (
-                    <>
-                        {/* Desktop table */}
-                        <table className="audit-table desktop-only">
-                            <thead>
-                                <tr>
-                                    <th>Fecha</th>
-                                    <th>Usuario</th>
-                                    <th>Acción</th>
-                                    <th>Entidad</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {logs.map((log) => (
-                                    <tr key={log.id} onClick={() => setSelectedLog(log)} className="audit-row-clickable">
-                                        <td className="audit-cell-date">{formatDate(log.created_at)}</td>
-                                        <td className="audit-cell-user">{getActorName(log)}</td>
-                                        <td>
-                                            <span className={`audit-badge action-${log.action}`}>
-                                                {ACTION_LABELS[log.action] || log.action}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <span className="audit-badge entity">
-                                                {ENTITY_LABELS[log.entity] || log.entity}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                                <path d="M9 18l6-6-6-6" />
-                                            </svg>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-
-                        {/* Mobile cards */}
-                        <div className="audit-mobile-list mobile-only">
-                            {logs.map((log) => (
-                                <div key={log.id} className="audit-mobile-item" onClick={() => setSelectedLog(log)}>
-                                    <div className="audit-mobile-top">
-                                        <span className="audit-mobile-date">{formatDate(log.created_at)}</span>
-                                        <span className="audit-mobile-user">{getActorName(log)}</span>
-                                    </div>
-                                    <div className="audit-mobile-badges">
-                                        <span className={`audit-badge action-${log.action}`}>
-                                            {ACTION_LABELS[log.action] || log.action}
-                                        </span>
-                                        <span className="audit-badge entity">
-                                            {ENTITY_LABELS[log.entity] || log.entity}
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </>
-                )}
-            </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-                <div className="audit-pagination">
-                    <span className="audit-pagination-info">
-                        {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} de {totalCount}
-                    </span>
-                    <div className="audit-pagination-controls">
-                        <button
-                            className="btn btn-secondary"
-                            disabled={page === 0}
-                            onClick={() => setPage(p => p - 1)}
-                        >
-                            Anterior
-                        </button>
-                        <span className="audit-pagination-page">
-                            {page + 1} / {totalPages}
-                        </span>
-                        <button
-                            className="btn btn-secondary"
-                            disabled={page >= totalPages - 1}
-                            onClick={() => setPage(p => p + 1)}
-                        >
-                            Siguiente
-                        </button>
-                    </div>
-                </div>
+            {loading && logs.length === 0 ? (
+                <LoadingState label="Cargando registros…" />
+            ) : (
+                <DataTable<AuditLog>
+                    caption="Registros de auditoría"
+                    rows={logs}
+                    rowKey={(l) => l.id}
+                    onRowClick={(l) => setSelectedLog(l)}
+                    empty={<EmptyState icon="shield" title="Sin registros" description="No hay movimientos con estos filtros." />}
+                    columns={[
+                        { key: 'date', header: 'Fecha', muted: true, render: (l) => <span className="tabular">{formatDate(l.created_at)}</span> },
+                        { key: 'user', header: 'Usuario', render: (l) => <strong>{getActorName(l)}</strong> },
+                        { key: 'action', header: 'Acción', render: (l) => <ActionBadge action={l.action} /> },
+                        { key: 'entity', header: 'Tipo', render: (l) => ENTITY_LABELS[l.entity] || l.entity },
+                    ]}
+                    renderMobile={(l) => (
+                        <ListRow
+                            onClick={() => setSelectedLog(l)}
+                            title={getActorName(l)}
+                            subtitle={`${ENTITY_LABELS[l.entity] || l.entity} · ${formatDate(l.created_at)}`}
+                            trailing={<ActionBadge action={l.action} />}
+                            chevron
+                        />
+                    )}
+                    footer={totalPages > 1 ? (
+                        <Pagination
+                            page={page}
+                            pageCount={totalPages}
+                            onPage={setPage}
+                            label={`${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, totalCount)} de ${totalCount}`}
+                        />
+                    ) : undefined}
+                />
             )}
 
-            {/* Detail Modal */}
-            {selectedLog && (
-                <div className="modal-overlay" onClick={() => setSelectedLog(null)}>
-                    <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
-                        <div className="modal-header">
-                            <h2 className="modal-title">Detalle de registro</h2>
-                            <button className="modal-close" onClick={() => setSelectedLog(null)}>&times;</button>
-                        </div>
-                        <div className="modal-body">
-                            <div className="audit-detail-grid">
-                                <div className="audit-detail-row">
-                                    <span className="audit-detail-label">Acción</span>
-                                    <span className={`audit-badge action-${selectedLog.action}`}>
-                                        {ACTION_LABELS[selectedLog.action] || selectedLog.action}
-                                    </span>
-                                </div>
-                                <div className="audit-detail-row">
-                                    <span className="audit-detail-label">Entidad</span>
-                                    <span className="audit-badge entity">
-                                        {ENTITY_LABELS[selectedLog.entity] || selectedLog.entity}
-                                    </span>
-                                </div>
-                                <div className="audit-detail-row">
-                                    <span className="audit-detail-label">ID</span>
-                                    <span className="audit-detail-id">{selectedLog.entity_id}</span>
-                                </div>
-                                <div className="audit-detail-row">
-                                    <span className="audit-detail-label">Fecha</span>
-                                    <span>{new Date(selectedLog.created_at).toLocaleString('es-MX')}</span>
-                                </div>
-                                <div className="audit-detail-row">
-                                    <span className="audit-detail-label">Usuario</span>
-                                    <span style={{ fontWeight: 500 }}>{getActorName(selectedLog)}</span>
-                                </div>
-                            </div>
+            <Drawer
+                open={!!selectedLog}
+                onClose={() => setSelectedLog(null)}
+                title="Detalle del registro"
+                description={selectedLog ? new Date(selectedLog.created_at).toLocaleString('es-MX') : undefined}
+            >
+                {selectedLog && (
+                    <div className="stack">
+                        <KeyValue items={[
+                            { label: 'Acción', value: <ActionBadge action={selectedLog.action} /> },
+                            { label: 'Tipo', value: ENTITY_LABELS[selectedLog.entity] || selectedLog.entity },
+                            { label: 'Usuario', value: getActorName(selectedLog) },
+                            { label: 'Fecha', value: new Date(selectedLog.created_at).toLocaleString('es-MX') },
+                        ]} />
 
-                            {selectedLog.metadata && (
-                                <div className="audit-metadata-section">
-                                    <div className="audit-metadata-header">
-                                        <span className="audit-detail-label">Metadata</span>
-                                        <button
-                                            className="audit-copy-btn"
+                        <details className="ui-disclosure">
+                            <summary>Datos técnicos</summary>
+                            <div className="ui-disclosure__body">
+                                <KeyValue items={[{ label: 'Identificador', value: <code className="ui-code">{selectedLog.entity_id}</code> }]} />
+                                {selectedLog.metadata && (
+                                    <>
+                                        <pre className="ui-code-block">{JSON.stringify(selectedLog.metadata, null, 2)}</pre>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            leadingIcon="copy"
                                             onClick={() => handleCopyJSON(selectedLog.metadata as Record<string, unknown>)}
                                         >
-                                            {copied ? 'Copiado' : 'Copiar JSON'}
-                                        </button>
-                                    </div>
-                                    <pre className="audit-metadata-pre">
-                                        {JSON.stringify(selectedLog.metadata, null, 2)}
-                                    </pre>
-                                </div>
-                            )}
-                        </div>
+                                            Copiar datos técnicos
+                                        </Button>
+                                    </>
+                                )}
+                            </div>
+                        </details>
                     </div>
-                </div>
-            )}
-        </div>
+                )}
+            </Drawer>
+        </Page>
     )
 }

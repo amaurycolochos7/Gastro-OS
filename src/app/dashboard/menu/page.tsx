@@ -5,56 +5,27 @@ import { createClient } from '@/lib/supabase/client'
 import { Product, Category, InventoryItem } from '@/lib/types'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
-import { checkLimit, getLimitLabel, LimitResult } from '@/lib/limits'
-
-// Iconos SVG inline
-const Icons = {
-    plus: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-    ),
-    edit: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-        </svg>
-    ),
-    trash: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="3 6 5 6 21 6" />
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-        </svg>
-    ),
-    folder: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-        </svg>
-    ),
-    package: (
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M16.5 9.4l-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-            <line x1="12" y1="22.08" x2="12" y2="12" />
-        </svg>
-    ),
-    close: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-    ),
-}
+import { checkLimit, LimitResult } from '@/lib/limits'
+import { LimitReachedModal } from '@/components/LimitReachedModal'
+import { Page, PageHeader } from '@/components/ui/Page'
+import { Button, ButtonLink, IconButton } from '@/components/ui/Button'
+import { Chips, ListGroup, Toolbar, Avatar } from '@/components/ui/Data'
+import { FormField, Input, Select, SearchInput, CurrencyInput, normalizeSearch } from '@/components/ui/Field'
+import { Badge, EmptyState, LoadingState, InlineAlert } from '@/components/ui/Feedback'
+import { Modal } from '@/components/ui/Overlay'
+import { useToast } from '@/components/ui/Toast'
+import { canSee, navItemFor } from '@/lib/navigation'
 
 export default function MenuPage() {
-    const { businessId, loading: businessLoading } = useBusiness()
+    const { businessId, role, permissionOverrides, loading: businessLoading } = useBusiness()
     const { confirm, alert } = useDialog()
+    const toast = useToast()
     const [categories, setCategories] = useState<Category[]>([])
     const [products, setProducts] = useState<Product[]>([])
     const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([])
     const [loading, setLoading] = useState(true)
-    const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+    const [selectedCategory, setSelectedCategory] = useState<string>('all')
+    const [search, setSearch] = useState('')
 
     // Form states
     const [showProductModal, setShowProductModal] = useState(false)
@@ -64,7 +35,9 @@ export default function MenuPage() {
     const [productPrice, setProductPrice] = useState('')
     const [productCategory, setProductCategory] = useState('')
     const [productInventoryItemId, setProductInventoryItemId] = useState('')
+    const [savingProduct, setSavingProduct] = useState(false)
     const [categoryName, setCategoryName] = useState('')
+    const [savingCategory, setSavingCategory] = useState(false)
     const [showInlineCategoryInput, setShowInlineCategoryInput] = useState(false)
     const [inlineCategoryName, setInlineCategoryName] = useState('')
     const [savingInlineCategory, setSavingInlineCategory] = useState(false)
@@ -105,6 +78,7 @@ export default function MenuPage() {
 
     useEffect(() => {
         if (!businessLoading && businessId) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (patrón original)
             loadData()
         }
     }, [businessLoading, businessId, loadData])
@@ -116,11 +90,13 @@ export default function MenuPage() {
     const handleSaveProduct = async () => {
         if (!productName || !productPrice || !businessId) return
         if (categories.length === 0) return
+        setSavingProduct(true)
 
         // Check product limit only when creating (not editing)
         if (!editingProduct) {
             const result = await checkLimit(supabase, businessId, 'products')
             if (!result.allowed) {
+                setSavingProduct(false)
                 setLimitInfo(result)
                 setShowLimitModal(true)
                 return
@@ -139,9 +115,11 @@ export default function MenuPage() {
                 .eq('id', editingProduct.id)
             if (error) {
                 console.error('[Menu] Error al actualizar producto:', error)
-            } else {
-                console.log('[Menu] Producto actualizado, inventory_item_id:', productInventoryItemId || null)
+                setSavingProduct(false)
+                toast.error('No se pudo guardar el producto. Revisa tu conexión e inténtalo de nuevo.')
+                return
             }
+            toast.success('Producto actualizado')
         } else {
             const { error } = await supabase
                 .from('products')
@@ -155,11 +133,14 @@ export default function MenuPage() {
                 })
             if (error) {
                 console.error('[Menu] Error al crear producto:', error)
-            } else {
-                console.log('[Menu] Producto creado, inventory_item_id:', productInventoryItemId || null)
+                setSavingProduct(false)
+                toast.error('No se pudo crear el producto. Revisa tu conexión e inténtalo de nuevo.')
+                return
             }
+            toast.success('Producto creado')
         }
 
+        setSavingProduct(false)
         resetProductForm()
         loadData()
     }
@@ -167,25 +148,28 @@ export default function MenuPage() {
     const handleDeleteProduct = async (id: string, name: string) => {
         const confirmed = await confirm({
             title: 'Eliminar producto',
-            message: `¿Estás seguro de eliminar "${name}"?`,
+            message: `"${name}" dejará de aparecer en el punto de venta. Las ventas anteriores no se modifican.`,
             confirmText: 'Eliminar',
             variant: 'danger'
         })
 
         if (!confirmed) return
 
-        await supabase
+        const { error } = await supabase
             .from('products')
             .update({ deleted_at: new Date().toISOString(), active: false })
             .eq('id', id)
 
+        if (error) toast.error('No se pudo eliminar el producto.')
+        else toast.success('Producto eliminado')
         loadData()
     }
 
     const handleSaveCategory = async () => {
         if (!categoryName || !businessId) return
+        setSavingCategory(true)
 
-        await supabase
+        const { error } = await supabase
             .from('categories')
             .insert({
                 business_id: businessId,
@@ -193,8 +177,13 @@ export default function MenuPage() {
                 position: categories.length,
             })
 
+        setSavingCategory(false)
+        if (error) {
+            toast.error('No se pudo crear la categoría.')
+            return
+        }
         setCategoryName('')
-        setShowCategoryModal(false)
+        toast.success('Categoría creada')
         loadData()
     }
 
@@ -213,6 +202,7 @@ export default function MenuPage() {
         setSavingInlineCategory(false)
         if (error || !data) {
             console.error('[Menu] Error al crear categoría:', error)
+            toast.error('No se pudo crear la categoría.')
             return
         }
         setCategories(prev => [...prev, data])
@@ -227,7 +217,7 @@ export default function MenuPage() {
         if (productsInCategory.length > 0) {
             await alert({
                 title: 'No se puede eliminar',
-                message: `La categoría "${name}" tiene ${productsInCategory.length} producto(s) asignados. Mueve o elimina los productos primero.`,
+                message: `La categoría "${name}" tiene ${productsInCategory.length} ${productsInCategory.length === 1 ? 'producto' : 'productos'}. Muévelos a otra categoría o elimínalos primero.`,
                 variant: 'warning'
             })
             return
@@ -242,11 +232,13 @@ export default function MenuPage() {
 
         if (!confirmed) return
 
-        await supabase
+        const { error } = await supabase
             .from('categories')
             .delete()
             .eq('id', id)
 
+        if (error) toast.error('No se pudo eliminar la categoría.')
+        if (selectedCategory === id) setSelectedCategory('all')
         loadData()
     }
 
@@ -261,6 +253,13 @@ export default function MenuPage() {
         setInlineCategoryName('')
     }
 
+    const openNewProduct = () => {
+        resetProductForm()
+        // Si hay un filtro de categoría activo, se propone esa categoría.
+        if (selectedCategory !== 'all' && selectedCategory !== 'none') setProductCategory(selectedCategory)
+        setShowProductModal(true)
+    }
+
     const openEditProduct = (product: Product) => {
         setEditingProduct(product)
         setProductName(product.name)
@@ -270,370 +269,242 @@ export default function MenuPage() {
         setShowProductModal(true)
     }
 
-    // Filtrar productos por categoría seleccionada
-    const filteredProducts = selectedCategory
-        ? products.filter(p => p.category_id === selectedCategory)
-        : products
-
-    // Contar productos por categoría
-    const getProductCount = (categoryId: string) => {
-        return products.filter(p => p.category_id === categoryId).length
-    }
-
-    // Productos sin categoría
+    const getProductCount = (categoryId: string) => products.filter(p => p.category_id === categoryId).length
     const uncategorizedProducts = products.filter(p => !p.category_id)
 
+    const term = normalizeSearch(search.trim())
+    const visibleProducts = products.filter(p => {
+        if (selectedCategory === 'none' && p.category_id) return false
+        if (selectedCategory !== 'all' && selectedCategory !== 'none' && p.category_id !== selectedCategory) return false
+        return !term || normalizeSearch(p.name).includes(term)
+    })
+
+    const recipesItem = navItemFor('/dashboard/menu/recipes')
+    const canSeeRecipes = !!(role && recipesItem && canSee(recipesItem, { role, kitchenEnabled: true, overrides: permissionOverrides }))
+
     if (businessLoading || loading) {
-        return (
-            <div className="menu-loading">
-                <div className="menu-loading-spinner"></div>
-                <p>Cargando menú...</p>
-            </div>
-        )
+        return <Page><PageHeader title="Menú" /><LoadingState label="Cargando menú…" /></Page>
     }
 
+    const chipOptions = [
+        { value: 'all', label: 'Todos', count: products.length },
+        ...categories.map(c => ({ value: c.id, label: c.name, count: getProductCount(c.id) })),
+        ...(uncategorizedProducts.length > 0 ? [{ value: 'none', label: 'Sin categoría', count: uncategorizedProducts.length }] : []),
+    ]
+
     return (
-        <div className="menu-page">
-            {/* Header */}
-            <header className="menu-header">
-                <div className="menu-header-content">
-                    <h1 className="menu-title">Menú</h1>
-                    <p className="menu-subtitle">
-                        {products.length} producto{products.length !== 1 ? 's' : ''} • {categories.length} categoría{categories.length !== 1 ? 's' : ''}
-                    </p>
-                </div>
-                <div className="menu-header-actions">
-                    <button
-                        className="menu-btn menu-btn-secondary"
-                        onClick={() => setShowCategoryModal(true)}
-                    >
-                        {Icons.folder}
-                        <span className="menu-btn-text">Categoría</span>
-                    </button>
-                    <button
-                        className="menu-btn menu-btn-primary"
-                        onClick={() => setShowProductModal(true)}
-                    >
-                        {Icons.plus}
-                        <span className="menu-btn-text">Producto</span>
-                    </button>
-                </div>
-            </header>
+        <Page>
+            <PageHeader
+                title="Menú"
+                subtitle={`${products.length} ${products.length === 1 ? 'producto' : 'productos'} · ${categories.length} ${categories.length === 1 ? 'categoría' : 'categorías'}`}
+                actions={
+                    <>
+                        {canSeeRecipes && <ButtonLink href="/dashboard/menu/recipes" variant="plain" leadingIcon="flask">Recetas</ButtonLink>}
+                        <Button variant="secondary" leadingIcon="tag" onClick={() => setShowCategoryModal(true)}>Categorías</Button>
+                        <Button variant="primary" leadingIcon="plus" onClick={openNewProduct}>Producto</Button>
+                    </>
+                }
+            />
 
-            {/* Filtros de categoría */}
-            <div className="menu-filters">
-                <button
-                    className={`menu-filter-chip ${selectedCategory === null ? 'active' : ''}`}
-                    onClick={() => setSelectedCategory(null)}
-                >
-                    Todos ({products.length})
-                </button>
-                {categories.map(cat => (
-                    <button
-                        key={cat.id}
-                        className={`menu-filter-chip ${selectedCategory === cat.id ? 'active' : ''}`}
-                        onClick={() => setSelectedCategory(cat.id)}
-                    >
-                        {cat.name} ({getProductCount(cat.id)})
-                        <span
-                            className="menu-filter-delete"
-                            onClick={(e) => {
-                                e.stopPropagation()
-                                handleDeleteCategory(cat.id, cat.name)
-                            }}
-                        >
-                            ×
-                        </span>
-                    </button>
-                ))}
-                {uncategorizedProducts.length > 0 && (
-                    <button
-                        className={`menu-filter-chip ${selectedCategory === 'none' ? 'active' : ''}`}
-                        onClick={() => setSelectedCategory('none')}
-                    >
-                        Sin categoría ({uncategorizedProducts.length})
-                    </button>
-                )}
-            </div>
+            {products.length > 0 && (
+                <>
+                    <Toolbar>
+                        <SearchInput className="ui-toolbar__search" value={search} onChange={setSearch} placeholder="Buscar producto" label="Buscar producto" />
+                    </Toolbar>
+                    {chipOptions.length > 1 && (
+                        <Chips label="Filtrar por categoría" value={selectedCategory} onChange={setSelectedCategory} options={chipOptions} />
+                    )}
+                </>
+            )}
 
-            {/* Grid de productos */}
-            {filteredProducts.length === 0 && (selectedCategory === 'none' ? uncategorizedProducts.length === 0 : true) ? (
-                <div className="menu-empty">
-                    <div className="menu-empty-icon">{Icons.package}</div>
-                    <h3>No hay productos</h3>
-                    <p>Crea tu primer producto para comenzar</p>
-                    <button
-                        className="menu-btn menu-btn-primary"
-                        onClick={() => setShowProductModal(true)}
-                    >
-                        {Icons.plus}
-                        Agregar producto
-                    </button>
-                </div>
+            {products.length === 0 ? (
+                <EmptyState
+                    icon="book"
+                    title="Tu menú está vacío"
+                    description={categories.length === 0
+                        ? 'Empieza creando una categoría (por ejemplo, Tacos o Bebidas) y después agrega tus productos.'
+                        : 'Agrega tu primer producto para venderlo en el punto de venta.'}
+                    actions={categories.length === 0
+                        ? <Button variant="primary" leadingIcon="tag" onClick={() => setShowCategoryModal(true)}>Crear categoría</Button>
+                        : <Button variant="primary" leadingIcon="plus" onClick={openNewProduct}>Agregar producto</Button>}
+                />
+            ) : visibleProducts.length === 0 ? (
+                <EmptyState
+                    icon="search"
+                    title="Sin resultados"
+                    description={term ? `No hay productos que coincidan con "${search.trim()}".` : 'No hay productos en esta categoría.'}
+                    actions={<Button variant="secondary" onClick={() => { setSearch(''); setSelectedCategory('all') }}>Ver todos</Button>}
+                />
             ) : (
-                <div className="menu-grid">
-                    {(selectedCategory === 'none' ? uncategorizedProducts : filteredProducts).map(product => {
+                <ListGroup>
+                    {visibleProducts.map(product => {
                         const category = categories.find(c => c.id === product.category_id)
+                        const inv = product.inventory_item_id ? inventoryItems.find(i => i.id === product.inventory_item_id) : undefined
                         return (
-                            <div
-                                key={product.id}
-                                className={`menu-product-card ${!product.active ? 'inactive' : ''}`}
-                            >
-                                <div className="menu-product-row">
-                                    <div className="menu-product-avatar">
-                                        {product.name.charAt(0).toUpperCase()}
-                                    </div>
-                                    <div className="menu-product-info">
-                                        <span className="menu-product-name">{product.name}</span>
-                                        <div className="menu-product-meta">
-                                            {category && (
-                                                <span className="menu-product-category">{category.name}</span>
-                                            )}
-                                            {product.inventory_item_id && (
-                                                <span className="menu-product-inventory-badge">
-                                                    📦 {inventoryItems.find(i => i.id === product.inventory_item_id)?.track_mode === 'auto' ? 'auto' : 'manual'}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <span className="menu-product-price">${product.price.toFixed(2)}</span>
-                                </div>
-                                <div className="menu-product-actions">
-                                    <button
-                                        className="menu-product-action"
-                                        onClick={() => openEditProduct(product)}
-                                        title="Editar"
-                                    >
-                                        {Icons.edit}
-                                    </button>
-                                    <button
-                                        className="menu-product-action danger"
-                                        onClick={() => handleDeleteProduct(product.id, product.name)}
-                                        title="Eliminar"
-                                    >
-                                        {Icons.trash}
-                                    </button>
-                                </div>
-                                {!product.active && (
-                                    <span className="menu-product-badge inactive">Inactivo</span>
-                                )}
+                            <div key={product.id} className={`ui-row menu-row${!product.active ? ' is-inactive' : ''}`}>
+                                <span className="ui-row__icon"><Avatar name={product.name} size="sm" square /></span>
+                                <button type="button" className="ui-row__main menu-row__main" onClick={() => openEditProduct(product)}>
+                                    <span className="ui-row__title" style={{ display: 'block' }}>{product.name}</span>
+                                    <span className="ui-row__subtitle menu-row__meta">
+                                        <span>{category ? category.name : 'Sin categoría'}</span>
+                                        {product.inventory_item_id && (
+                                            <Badge tone="outline">Inventario {inv?.track_mode === 'auto' ? 'automático' : 'manual'}</Badge>
+                                        )}
+                                        {!product.active && <Badge tone="warning">Inactivo</Badge>}
+                                    </span>
+                                </button>
+                                <span className="ui-row__trailing">
+                                    <span className="ui-row__value tabular">${product.price.toFixed(2)}</span>
+                                    <IconButton icon="edit" label={`Editar ${product.name}`} variant="plain" onClick={() => openEditProduct(product)} />
+                                    <IconButton icon="trash" label={`Eliminar ${product.name}`} variant="plain" className="is-danger" onClick={() => handleDeleteProduct(product.id, product.name)} />
+                                </span>
                             </div>
                         )
                     })}
-                </div>
+                </ListGroup>
             )}
 
-            {/* Modal producto */}
-            {
-                showProductModal && (
-                    <div className="menu-modal-overlay" onClick={resetProductForm}>
-                        <div className="menu-modal" onClick={e => e.stopPropagation()}>
-                            <div className="menu-modal-header">
-                                <h2>{editingProduct ? 'Editar producto' : 'Nuevo producto'}</h2>
-                                <button className="menu-modal-close" onClick={resetProductForm}>
-                                    {Icons.close}
-                                </button>
+            {/* Producto */}
+            <Modal
+                open={showProductModal}
+                onClose={resetProductForm}
+                title={editingProduct ? 'Editar producto' : 'Nuevo producto'}
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={resetProductForm}>Cancelar</Button>
+                        <Button
+                            variant="primary"
+                            onClick={handleSaveProduct}
+                            loading={savingProduct}
+                            disabled={!productName || !productPrice || categories.length === 0}
+                        >
+                            {editingProduct ? 'Guardar cambios' : 'Crear producto'}
+                        </Button>
+                    </>
+                }
+            >
+                <form className="ui-form" onSubmit={(e) => { e.preventDefault(); handleSaveProduct() }}>
+                    <FormField label="Nombre" htmlFor="product-name">
+                        <Input
+                            id="product-name"
+                            value={productName}
+                            onChange={(e) => setProductName(e.target.value)}
+                            placeholder="Ej. Taco al pastor"
+                            autoComplete="off"
+                            data-autofocus
+                        />
+                    </FormField>
+
+                    <FormField label="Precio" htmlFor="product-price">
+                        <CurrencyInput id="product-price" value={productPrice} onChange={(e) => setProductPrice(e.target.value)} placeholder="0.00" />
+                    </FormField>
+
+                    <FormField
+                        label="Categoría"
+                        htmlFor="product-category"
+                        trailing={categories.length > 0 && !showInlineCategoryInput
+                            ? <button type="button" className="ui-link" onClick={() => setShowInlineCategoryInput(true)}>Nueva categoría</button>
+                            : undefined}
+                    >
+                        {showInlineCategoryInput ? (
+                            <div className="menu-inline-category">
+                                <Input
+                                    aria-label="Nombre de la nueva categoría"
+                                    value={inlineCategoryName}
+                                    onChange={(e) => setInlineCategoryName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') { e.preventDefault(); handleCreateInlineCategory() }
+                                        if (e.key === 'Escape') { e.stopPropagation(); setShowInlineCategoryInput(false); setInlineCategoryName('') }
+                                    }}
+                                    placeholder="Ej. Tacos, Bebidas, Postres"
+                                    autoFocus
+                                />
+                                <Button variant="primary" onClick={handleCreateInlineCategory} loading={savingInlineCategory} disabled={!inlineCategoryName.trim()}>Agregar</Button>
+                                <Button variant="plain" onClick={() => { setShowInlineCategoryInput(false); setInlineCategoryName('') }}>Cancelar</Button>
                             </div>
+                        ) : categories.length === 0 ? (
+                            <InlineAlert
+                                tone="info"
+                                action={<Button size="sm" variant="secondary" leadingIcon="plus" onClick={() => setShowInlineCategoryInput(true)}>Crear categoría</Button>}
+                            >
+                                Aún no tienes categorías. Crea una para poder agregar productos.
+                            </InlineAlert>
+                        ) : (
+                            <Select id="product-category" value={productCategory} onChange={(e) => setProductCategory(e.target.value)}>
+                                <option value="">Sin categoría</option>
+                                {categories.map(cat => (
+                                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                                ))}
+                            </Select>
+                        )}
+                    </FormField>
 
-                            <div className="menu-modal-body">
-                                <div className="menu-form-group">
-                                    <label>Nombre del producto</label>
-                                    <input
-                                        type="text"
-                                        value={productName}
-                                        onChange={(e) => setProductName(e.target.value)}
-                                        placeholder="Ej: Taco de pastor"
-                                        autoFocus
-                                    />
-                                </div>
+                    <FormField
+                        label="Inventario vinculado"
+                        htmlFor="product-inventory"
+                        optional
+                        hint="Si el artículo descuenta automáticamente, el stock baja al cobrar."
+                    >
+                        <Select id="product-inventory" value={productInventoryItemId} onChange={(e) => setProductInventoryItemId(e.target.value)}>
+                            <option value="">Sin inventario</option>
+                            {inventoryItems.map(item => (
+                                <option key={item.id} value={item.id}>
+                                    {item.name} — {item.stock_current} {item.unit}{item.track_mode === 'auto' ? ' (automático)' : ''}
+                                </option>
+                            ))}
+                        </Select>
+                    </FormField>
+                    <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+                </form>
+            </Modal>
 
-                                <div className="menu-form-group">
-                                    <label>Precio</label>
-                                    <div className="menu-input-price">
-                                        <span className="menu-input-prefix">$</span>
-                                        <input
-                                            type="number"
-                                            value={productPrice}
-                                            onChange={(e) => setProductPrice(e.target.value)}
-                                            placeholder="0.00"
-                                            step="0.01"
-                                            inputMode="decimal"
-                                        />
-                                    </div>
-                                </div>
+            {/* Categorías: crear y eliminar en un solo lugar */}
+            <Modal
+                open={showCategoryModal}
+                onClose={() => { setCategoryName(''); setShowCategoryModal(false) }}
+                title="Categorías"
+                description="Agrupan tus productos en el punto de venta."
+                footer={<Button variant="primary" onClick={() => { setCategoryName(''); setShowCategoryModal(false) }}>Listo</Button>}
+            >
+                <form className="menu-inline-category" onSubmit={(e) => { e.preventDefault(); handleSaveCategory() }}>
+                    <Input
+                        aria-label="Nombre de la nueva categoría"
+                        value={categoryName}
+                        onChange={(e) => setCategoryName(e.target.value)}
+                        placeholder="Nueva categoría (ej. Bebidas)"
+                        data-autofocus
+                    />
+                    <Button type="submit" variant="primary" leadingIcon="plus" loading={savingCategory} disabled={!categoryName}>Agregar</Button>
+                </form>
 
-                                <div className="menu-form-group">
-                                    <div className="menu-form-label-row">
-                                        <label>Categoría</label>
-                                        {categories.length > 0 && !showInlineCategoryInput && (
-                                            <button
-                                                type="button"
-                                                className="menu-inline-add-link"
-                                                onClick={() => setShowInlineCategoryInput(true)}
-                                            >
-                                                + Nueva categoría
-                                            </button>
-                                        )}
-                                    </div>
-
-                                    {showInlineCategoryInput ? (
-                                        <div className="menu-inline-category-row">
-                                            <input
-                                                type="text"
-                                                value={inlineCategoryName}
-                                                onChange={(e) => setInlineCategoryName(e.target.value)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') { e.preventDefault(); handleCreateInlineCategory() }
-                                                    if (e.key === 'Escape') { setShowInlineCategoryInput(false); setInlineCategoryName('') }
-                                                }}
-                                                placeholder="Ej: Tacos, Bebidas, Postres..."
-                                                autoFocus
-                                            />
-                                            <button
-                                                type="button"
-                                                className="menu-btn menu-btn-primary"
-                                                onClick={handleCreateInlineCategory}
-                                                disabled={!inlineCategoryName.trim() || savingInlineCategory}
-                                            >
-                                                Agregar
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="menu-btn menu-btn-secondary"
-                                                onClick={() => { setShowInlineCategoryInput(false); setInlineCategoryName('') }}
-                                            >
-                                                Cancelar
-                                            </button>
-                                        </div>
-                                    ) : categories.length === 0 ? (
-                                        <div className="menu-no-categories">
-                                            <p className="menu-form-hint">Aún no tienes categorías. Crea una para poder agregar productos.</p>
-                                            <button
-                                                type="button"
-                                                className="menu-btn menu-btn-secondary"
-                                                onClick={() => setShowInlineCategoryInput(true)}
-                                            >
-                                                {Icons.plus}
-                                                Crear categoría
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <select
-                                            value={productCategory}
-                                            onChange={(e) => setProductCategory(e.target.value)}
-                                        >
-                                            <option value="">Sin categoría</option>
-                                            {categories.map(cat => (
-                                                <option key={cat.id} value={cat.id}>{cat.name}</option>
-                                            ))}
-                                        </select>
-                                    )}
-                                </div>
-
-                                <div className="menu-form-group">
-                                    <label>Inventario vinculado</label>
-                                    <select
-                                        value={productInventoryItemId}
-                                        onChange={(e) => setProductInventoryItemId(e.target.value)}
-                                    >
-                                        <option value="">Sin inventario</option>
-                                        {inventoryItems.map(item => (
-                                            <option key={item.id} value={item.id}>
-                                                {item.name} — {item.stock_current} {item.unit} {item.track_mode === 'auto' ? '(auto)' : ''}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <span className="menu-form-hint">Si vinculas un item con descuento automático, el stock se descuenta al cobrar.</span>
-                                </div>
-
-
+                {categories.length > 0 ? (
+                    <div className="ui-list menu-categories">
+                        {categories.map(cat => (
+                            <div key={cat.id} className="ui-row">
+                                <span className="ui-row__main">
+                                    <span className="ui-row__title" style={{ display: 'block' }}>{cat.name}</span>
+                                    <span className="ui-row__subtitle" style={{ display: 'block' }}>
+                                        {getProductCount(cat.id)} {getProductCount(cat.id) === 1 ? 'producto' : 'productos'}
+                                    </span>
+                                </span>
+                                <span className="ui-row__trailing">
+                                    <IconButton icon="trash" label={`Eliminar categoría ${cat.name}`} variant="plain" className="is-danger" onClick={() => handleDeleteCategory(cat.id, cat.name)} />
+                                </span>
                             </div>
-
-                            <div className="menu-modal-footer">
-                                <button
-                                    className="menu-btn menu-btn-secondary"
-                                    onClick={resetProductForm}
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    className="menu-btn menu-btn-primary"
-                                    onClick={handleSaveProduct}
-                                    disabled={!productName || !productPrice || categories.length === 0}
-                                    title={categories.length === 0 ? 'Crea una categoría primero' : undefined}
-                                >
-                                    {editingProduct ? 'Guardar cambios' : 'Crear producto'}
-                                </button>
-                            </div>
-                        </div>
+                        ))}
                     </div>
-                )
-            }
+                ) : (
+                    <p className="ui-hint" style={{ marginTop: 'var(--space-4)' }}>Todavía no hay categorías.</p>
+                )}
+            </Modal>
 
-            {/* Modal categoría */}
-            {
-                showCategoryModal && (
-                    <div className="menu-modal-overlay" onClick={() => { setCategoryName(''); setShowCategoryModal(false) }}>
-                        <div className="menu-modal" onClick={e => e.stopPropagation()}>
-                            <div className="menu-modal-header">
-                                <h2>Nueva categoría</h2>
-                                <button
-                                    className="menu-modal-close"
-                                    onClick={() => { setCategoryName(''); setShowCategoryModal(false) }}
-                                >
-                                    {Icons.close}
-                                </button>
-                            </div>
-
-                            <div className="menu-modal-body">
-                                <div className="menu-form-group">
-                                    <label>Nombre de la categoría</label>
-                                    <input
-                                        type="text"
-                                        value={categoryName}
-                                        onChange={(e) => setCategoryName(e.target.value)}
-                                        placeholder="Ej: Tacos, Bebidas, Postres..."
-                                        autoFocus
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="menu-modal-footer">
-                                <button
-                                    className="menu-btn menu-btn-secondary"
-                                    onClick={() => { setCategoryName(''); setShowCategoryModal(false) }}
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    className="menu-btn menu-btn-primary"
-                                    onClick={handleSaveCategory}
-                                    disabled={!categoryName}
-                                >
-                                    Crear categoría
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )
-            }
-            {showLimitModal && limitInfo && (
-                <div className="modal-overlay" onClick={() => setShowLimitModal(false)}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px' }}>
-                        <div className="modal-header">
-                            <h2 className="modal-title">Límite alcanzado</h2>
-                            <button className="btn-close" onClick={() => setShowLimitModal(false)}>×</button>
-                        </div>
-                        <div className="limit-modal-body">
-                            <div className="limit-modal-icon">🚫</div>
-                            <h3 className="limit-modal-title">Límite de {getLimitLabel('products')}</h3>
-                            <p className="limit-modal-text">Has alcanzado el máximo de tu plan actual.</p>
-                            <div className="limit-modal-counter">{limitInfo.current} / {limitInfo.limit}</div>
-                            <p className="limit-modal-help">Contacta soporte para ampliar tu plan.</p>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </div >
+            <LimitReachedModal
+                open={showLimitModal}
+                onClose={() => setShowLimitModal(false)}
+                type="products"
+                info={limitInfo}
+                showPlanLink={role === 'OWNER'}
+            />
+        </Page>
     )
 }
