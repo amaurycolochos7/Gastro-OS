@@ -1326,7 +1326,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public;
+REVOKE ALL ON FUNCTION get_cash_register_summary(uuid) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION get_cash_register_summary(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION get_cash_register_summary(uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION enforce_daily_payment_limit()
 RETURNS TRIGGER AS $$

@@ -17,7 +17,9 @@
 BEGIN;
 
 REVOKE EXECUTE ON FUNCTION apply_plan_limits_to_business(uuid, uuid) FROM anon, authenticated;
+REVOKE ALL ON FUNCTION get_cash_register_summary(uuid) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION get_cash_register_summary(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION get_cash_register_summary(uuid) TO authenticated;
 REVOKE EXECUTE ON FUNCTION get_subscription_status(uuid) FROM anon;
 
 COMMIT;
