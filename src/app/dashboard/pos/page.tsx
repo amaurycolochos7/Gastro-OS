@@ -1396,8 +1396,8 @@ export default function POSPage() {
                         <span>{kitchenEnabled ? 'Órdenes abiertas' : 'Cuentas abiertas'}</span>
                         {openOrders.length > 0 && <span className="pos-sidebar-count">{openOrders.length}</span>}
                         <div className="pos-rt-dot" style={{
-                            backgroundColor: realtimeStatus === 'live' ? '#16a34a' : realtimeStatus === 'connecting' ? '#ca8a04' : '#dc2626',
-                            boxShadow: `0 0 4px ${realtimeStatus === 'live' ? '#16a34a' : realtimeStatus === 'connecting' ? '#ca8a04' : '#dc2626'}`
+                            backgroundColor: realtimeStatus === 'live' ? 'var(--success)' : realtimeStatus === 'connecting' ? 'var(--warning)' : 'var(--danger)',
+                            boxShadow: `0 0 4px ${realtimeStatus === 'live' ? 'var(--success)' : realtimeStatus === 'connecting' ? 'var(--warning)' : 'var(--danger)'}`
                         }} title={realtimeStatus === 'live' ? 'En vivo' : realtimeStatus === 'connecting' ? 'Conectando...' : 'Polling'} />
                     </div>
                 </div>
@@ -1422,12 +1422,12 @@ export default function POSPage() {
                             const isSelected = editingOrderId === order.id
                             const statusLabel = order.status === 'PAID' ? 'Pagada' : order.status === 'READY' ? 'Lista' : order.status === 'IN_PREP' ? 'Preparando' : 'Abierta'
                             const statusIcon = order.status === 'PAID'
-                                ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
+                                ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
                                 : order.status === 'READY'
-                                    ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
+                                    ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
                                     : order.status === 'IN_PREP'
-                                        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
-                                        : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7280" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>
+                                        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warning-fill)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
+                                        : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ink-2)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>
 
                             return (
                                 <div key={order.id}

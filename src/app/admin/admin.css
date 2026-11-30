@@ -168,7 +168,7 @@
     padding: 0.5rem 1rem;
     border-radius: var(--radius-sm);
     border: 1.5px solid var(--line);
-    background: #fff;
+    background: var(--surface);
     color: var(--ink);
     font-size: var(--text-sm);
     font-weight: 600;
@@ -189,7 +189,7 @@
 
 /* --- Operator Toolbar --- */
 .admin-toolbar {
-    background: #fff;
+    background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     padding: 1rem 1.25rem;
@@ -234,8 +234,8 @@
 .admin-toolbar__search-input:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
-    background: #fff;
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    background: var(--surface);
 }
 
 .admin-toolbar__search-clear {
@@ -279,7 +279,7 @@
 .admin-toolbar__select:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+    box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .admin-toolbar__select--active {
@@ -318,7 +318,7 @@
     height: 28px;
     border: 1.5px solid var(--line);
     border-radius: var(--radius-xs);
-    background: #fff;
+    background: var(--surface);
     color: var(--ink-2);
     font-size: var(--text-sm);
     font-weight: 700;
@@ -397,7 +397,7 @@
 }
 
 .admin-biz-card {
-    background: #fff;
+    background: var(--surface);
     border-radius: var(--radius-lg);
     padding: 1.25rem 1.5rem;
     border: 1px solid var(--line);
@@ -673,7 +673,7 @@
     justify-content: center;
     flex-shrink: 0;
     z-index: 1;
-    border: 2px solid #fff;
+    border: 2px solid var(--surface);
     box-shadow: var(--shadow-raised);
 }
 
@@ -742,7 +742,7 @@
     padding: 0.45rem 0.85rem;
     border-radius: var(--radius-sm);
     border: 1.5px solid var(--line);
-    background: #fff;
+    background: var(--surface);
     color: var(--ink);
     font-size: var(--text-xs);
     font-weight: 600;
@@ -784,7 +784,7 @@
 .admin-plan-btn--danger {
     border-color: var(--danger-soft);
     color: var(--danger);
-    background: #fff;
+    background: var(--surface);
 }
 
 .admin-plan-btn--danger:hover:not(:disabled) {
@@ -887,7 +887,7 @@
 }
 
 .admin-modal {
-    background: #fff;
+    background: var(--surface);
     border-radius: var(--radius-lg);
     padding: 2rem;
     width: 100%;
@@ -964,7 +964,7 @@
 
 .admin-modal__btn--confirm {
     background: var(--danger);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .admin-modal__btn--confirm:hover {
@@ -973,7 +973,7 @@
 
 .admin-modal__btn--primary {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .admin-modal__btn--primary:hover {
@@ -1042,7 +1042,7 @@
 .admin-modal__note-input:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+    box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .admin-modal__note-input::placeholder {
@@ -1079,7 +1079,7 @@
     align-items: center;
     gap: 0.6rem;
     padding: 0.85rem 1rem;
-    color: #fff;
+    color: var(--on-accent);
     font-size: var(--text-sm);
     font-weight: 500;
 }
@@ -1097,7 +1097,7 @@
     padding: 0.35rem 0.75rem;
     border-radius: var(--radius-sm);
     border: 1.5px solid rgba(79, 70, 229, 0.5);
-    background: rgba(79, 70, 229, 0.15);
+    background: var(--accent-soft);
     color: var(--accent);
     font-size: var(--text-xs);
     font-weight: 700;
@@ -1194,7 +1194,7 @@
     width: 520px;
     max-width: 92vw;
     height: 100vh;
-    background: #fff;
+    background: var(--surface);
     z-index: 910;
     display: flex;
     flex-direction: column;
@@ -1237,7 +1237,7 @@
     height: 36px;
     border-radius: var(--radius-sm);
     border: 1px solid var(--line);
-    background: #fff;
+    background: var(--surface);
     color: var(--ink-3);
     cursor: pointer;
     transition: all 0.15s;
@@ -1432,7 +1432,7 @@
     padding: 0.65rem 1rem;
     border: 1.5px solid var(--line);
     border-radius: var(--radius-md);
-    background: #fff;
+    background: var(--surface);
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--ink);
@@ -1479,7 +1479,7 @@
 /* Business card — clickable selected state */
 .admin-biz-card--selected {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.15);
+    box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .admin-biz-card:hover {

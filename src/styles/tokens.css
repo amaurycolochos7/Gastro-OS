@@ -41,21 +41,32 @@
   --accent-soft: #eef0ff;      /* fondos de selección */
   --accent-ink: #3730a3;       /* texto de acento sobre fondo suave */
   --on-accent: #ffffff;
+  --accent-soft-hover: #e2e5ff;
 
   /* ── Color · estados (texto accesible + relleno suave) ───────────── */
   --success: #1e7e34;          /* 5.2:1 */
   --success-fill: #34c759;     /* puntos/indicadores, nunca texto */
+  --success-hover: #18692b;
   --success-soft: #e8f6ec;
   --warning: #9a5b00;          /* 5.1:1 */
   --warning-fill: #ff9f0a;
+  --warning-fill-hover: #f59600;
   --warning-soft: #fff4e2;
   --danger: #c9182b;           /* 5.6:1 */
   --danger-fill: #ff3b30;
   --danger-hover: #a61222;
   --danger-soft: #fdecee;
+  --danger-soft-hover: #fbdadd;
   --info: #0062c4;             /* 5.5:1 */
   --info-fill: #0a84ff;
   --info-soft: #e8f1fc;
+
+  /* Estados sobre superficies oscuras (toast, panel de acceso) */
+  --accent-on-dark: #a5b4fc;
+  --success-on-dark: #4cd964;
+  --info-on-dark: #64a8ff;
+  --danger-on-dark: #ff6b61;
+  --warning-on-dark: #ffb340;
 
   /* ── Tipografía ──────────────────────────────────────────────────── */
   --font-system: -apple-system, BlinkMacSystemFont, "Segoe UI", var(--font-inter, Inter), "Helvetica Neue", Arial, sans-serif;

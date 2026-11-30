@@ -256,7 +256,7 @@
 }
 
 .ui-steps__item.is-active { color: var(--ink); }
-.ui-steps__item.is-active .ui-steps__num { background: var(--accent); color: #ffffff; }
+.ui-steps__item.is-active .ui-steps__num { background: var(--accent); color: var(--on-accent); }
 .ui-steps__item.is-done { color: var(--ink-2); }
 .ui-steps__item.is-done .ui-steps__num { background: var(--success-soft); color: var(--success); }
 

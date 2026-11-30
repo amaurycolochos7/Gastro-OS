@@ -79,7 +79,7 @@
 }
 
 .ui-btn--tinted:hover:not(:disabled) {
-  background: #e2e5ff;
+  background: var(--accent-soft-hover);
 }
 
 .ui-btn--plain {
@@ -95,7 +95,7 @@
 
 .ui-btn--danger {
   background: var(--danger);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .ui-btn--danger:hover:not(:disabled) {
@@ -108,16 +108,16 @@
 }
 
 .ui-btn--danger-tinted:hover:not(:disabled) {
-  background: #fbdadd;
+  background: var(--danger-soft-hover);
 }
 
 .ui-btn--success {
   background: var(--success);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .ui-btn--success:hover:not(:disabled) {
-  background: #18692b;
+  background: var(--success-hover);
 }
 
 .ui-btn--sm {
@@ -182,7 +182,7 @@
 .ui-btn--danger.is-loading .ui-spinner,
 .ui-btn--success.is-loading .ui-spinner {
   border-color: rgba(255, 255, 255, 0.35);
-  border-top-color: #ffffff;
+  border-top-color: var(--surface);
 }
 
 .ui-btn-group {
@@ -468,7 +468,7 @@
   width: 27px;
   height: 27px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--surface);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
   transition: transform var(--duration-fast) var(--ease-standard);
 }

@@ -418,7 +418,7 @@ a.ui-row:hover,
 .ui-chip[aria-pressed="true"] {
   background: var(--ink);
   border-color: var(--ink);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .ui-chip__count {

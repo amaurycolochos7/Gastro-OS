@@ -56,7 +56,7 @@
 
 .btn-danger {
   background: var(--danger);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -197,7 +197,7 @@
   padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-md);
   background: var(--surface-inverse);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: var(--text-base);
   font-weight: var(--weight-medium);
   box-shadow: var(--shadow-float);
@@ -207,7 +207,7 @@
 .toast-success,
 .toast-error {
   background: var(--surface-inverse);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .toast-error {
@@ -223,7 +223,7 @@
 /* ── Spinner heredado ────────────────────────────────────────────────── */
 .spinner {
   border-color: rgba(255, 255, 255, 0.35);
-  border-top-color: #ffffff;
+  border-top-color: var(--surface);
 }
 
 .btn-secondary .spinner,

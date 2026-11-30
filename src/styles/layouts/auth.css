@@ -31,7 +31,7 @@
     min-height: var(--app-h, 100vh);
     padding: var(--space-10) var(--space-10) var(--space-8);
     background: var(--surface-inverse);
-    color: #ffffff;
+    color: var(--on-accent);
   }
 }
 
@@ -60,7 +60,7 @@
   font-weight: var(--weight-semibold);
   line-height: 1.12;
   letter-spacing: var(--tracking-display);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .auth__panel-text {
@@ -89,7 +89,7 @@
 
 .auth__feature svg {
   flex-shrink: 0;
-  color: #a5b4fc;
+  color: var(--accent-on-dark);
 }
 
 .auth__panel-foot {
@@ -134,7 +134,7 @@
   justify-content: center;
   border-radius: 13px;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: var(--text-lg);
   font-weight: var(--weight-bold);
 }

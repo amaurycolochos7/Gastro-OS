@@ -61,7 +61,7 @@ label {
 }
 
 ::selection {
-  background: rgba(79, 70, 229, 0.18);
+  background: var(--accent-soft);
 }
 
 /* Foco visible solo con teclado (Safari 12 no tiene :focus-visible: usa :focus). */

@@ -55,7 +55,7 @@
   justify-content: center;
   border-radius: 10px;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
 }
@@ -126,11 +126,11 @@
 
 .app-nav__item.is-active {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .app-nav__item.is-active .app-nav__icon {
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .app-nav__icon {
