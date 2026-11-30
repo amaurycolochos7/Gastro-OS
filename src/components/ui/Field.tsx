@@ -54,7 +54,7 @@ export function FormField({
     )
 }
 
-type InputProps = InputHTMLAttributes<HTMLInputElement> & {
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size' | 'prefix'> & {
     size?: 'md' | 'lg'
     invalid?: boolean
     leadingIcon?: IconName
@@ -92,7 +92,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     },
 )
 
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean; size?: 'md' | 'lg' }>(
+export const Select = forwardRef<HTMLSelectElement, Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size'> & { invalid?: boolean; size?: 'md' | 'lg' }>(
     function Select({ invalid, size = 'md', className, children, ...rest }, ref) {
         return (
             <select ref={ref} className={['ui-select', size === 'lg' && 'ui-select--lg', className].filter(Boolean).join(' ')} aria-invalid={invalid || undefined} {...rest}>
@@ -160,7 +160,8 @@ export function normalizeSearch(s: string) {
 }
 
 export const CurrencyInput = forwardRef<HTMLInputElement, Omit<InputProps, 'type' | 'prefix'> & { hero?: boolean }>(function CurrencyInput(
-    { hero, className, onChange, ...rest },
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    { hero, className, onChange, size, invalid, leadingIcon, trailing, ...rest },
     ref,
 ) {
     return (
@@ -171,7 +172,8 @@ export const CurrencyInput = forwardRef<HTMLInputElement, Omit<InputProps, 'type
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
-                className={['ui-input', hero ? '' : ''].join(' ')}
+                className="ui-input"
+                aria-invalid={invalid || undefined}
                 onChange={(e) => {
                     // Solo dígitos y un punto decimal (misma regla que el cobro original).
                     const cleaned = e.target.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')

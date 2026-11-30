@@ -4,6 +4,11 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import AuthHeroLayout from '../components/AuthHeroLayout'
+import { FormField, Input } from '@/components/ui/Field'
+import { Button } from '@/components/ui/Button'
+import { InlineAlert } from '@/components/ui/Feedback'
+import { Icon } from '@/components/ui/Icon'
+import { authErrorMessage } from '@/lib/auth-errors'
 
 export default function ForgotPasswordPage() {
     const [email, setEmail] = useState('')
@@ -24,7 +29,7 @@ export default function ForgotPasswordPage() {
         setLoading(false)
 
         if (error) {
-            setError(error.message)
+            setError(authErrorMessage(error.message))
             return
         }
 
@@ -34,75 +39,46 @@ export default function ForgotPasswordPage() {
     return (
         <AuthHeroLayout
             heroTitle="Recupera el acceso a tu cuenta"
-            heroDescription="Te enviamos un enlace seguro para que puedas elegir una nueva contraseña."
-            brandSubtitle="Recuperar contraseña"
+            heroDescription="Te enviamos un enlace seguro para que elijas una contraseña nueva."
+            brandSubtitle={sent ? 'Te enviamos un enlace para restablecer tu contraseña.' : 'Escribe tu correo y te enviaremos un enlace para crear una nueva.'}
+            title={sent ? 'Revisa tu correo' : '¿Olvidaste tu contraseña?'}
         >
-            <div className="auth-card">
+            <div className="auth__card">
                 {sent ? (
-                    <>
-                        <h2 className="auth-card-title">Revisa tu correo</h2>
-                        <p className="text-muted" style={{ textAlign: 'center', marginBottom: 'var(--spacing-lg)' }}>
-                            Si existe una cuenta con <strong>{email}</strong>, te enviamos un enlace para restablecer tu contraseña.
+                    <div className="ui-state ui-state--compact" role="status">
+                        <div className="ui-state__icon"><Icon name="mail" size={40} strokeWidth={1.5} /></div>
+                        <div className="ui-state__title">Enlace enviado</div>
+                        <p className="ui-state__description">
+                            Si <strong>{email}</strong> tiene una cuenta, recibirás el enlace en unos minutos. Revisa también la carpeta de spam.
                         </p>
-                        <Link href="/login" className="btn btn-secondary btn-lg w-full">
-                            Volver a iniciar sesión
-                        </Link>
-                    </>
+                    </div>
                 ) : (
-                    <>
-                        <h2 className="auth-card-title">¿Olvidaste tu contraseña?</h2>
-                        <p className="text-muted" style={{ textAlign: 'center', marginBottom: 'var(--spacing-lg)' }}>
-                            Ingresa tu correo y te mandamos un enlace para restablecerla.
-                        </p>
-
-                        <form onSubmit={handleSubmit} className="auth-form">
-                            <div className="form-group">
-                                <label className="form-label">Correo electrónico</label>
-                                <div className="login-input-icon-wrapper">
-                                    <svg className="login-input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg>
-                                    <input
-                                        type="email"
-                                        className="form-input login-input-with-icon"
-                                        placeholder="tu@email.com"
-                                        value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
-                                        required
-                                        autoFocus
-                                    />
-                                </div>
-                            </div>
-
-                            {error && (
-                                <div className="form-error-box">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
-                                    {error}
-                                </div>
-                            )}
-
-                            <button
-                                type="submit"
-                                className="btn btn-primary btn-lg w-full"
-                                disabled={loading}
-                            >
-                                {loading ? (
-                                    <span className="btn-loading">
-                                        <span className="spinner"></span>
-                                        Enviando...
-                                    </span>
-                                ) : 'Enviar enlace'}
-                            </button>
-                        </form>
-
-                        <div className="auth-divider">
-                            <span>¿Ya la recordaste?</span>
-                        </div>
-
-                        <Link href="/login" className="btn btn-secondary btn-lg w-full">
-                            Volver a iniciar sesión
-                        </Link>
-                    </>
+                    <form onSubmit={handleSubmit} className="auth__form">
+                        <FormField label="Correo electrónico" htmlFor="fp-email">
+                            <Input
+                                id="fp-email"
+                                type="email"
+                                leadingIcon="mail"
+                                placeholder="tu@correo.com"
+                                autoComplete="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                required
+                                autoFocus
+                                size="lg"
+                            />
+                        </FormField>
+                        {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+                        <Button type="submit" variant="primary" size="lg" block loading={loading}>
+                            Enviar enlace
+                        </Button>
+                    </form>
                 )}
             </div>
+
+            <p className="auth__alt">
+                <Link href="/login">Volver a iniciar sesión</Link>
+            </p>
         </AuthHeroLayout>
     )
 }

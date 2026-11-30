@@ -1,64 +1,63 @@
-import Image from 'next/image'
+import { Icon } from '@/components/ui/Icon'
 
 interface AuthHeroLayoutProps {
     heroTitle: string
     heroDescription: string
     heroFeatures?: string[]
     brandSubtitle: string
+    /** Título grande sobre la tarjeta (p. ej. "Inicia sesión"). Si no se da, se usa brandSubtitle. */
+    title?: string
     children: React.ReactNode
 }
 
-export default function AuthHeroLayout({ heroTitle, heroDescription, heroFeatures, brandSubtitle, children }: AuthHeroLayoutProps) {
+/**
+ * Layout de acceso: panel de marca sobrio (≥1024 px, sin fotografía de stock) +
+ * columna del formulario. La página hace scroll de forma natural: nunca recorta
+ * el formulario en pantallas bajas (defecto H02 a 1024×768 y 1366×768).
+ */
+export default function AuthHeroLayout({ heroTitle, heroDescription, heroFeatures, brandSubtitle, title, children }: AuthHeroLayoutProps) {
     return (
-        <div className="login-split">
-            {/* Left - Hero Image */}
-            <div className="login-hero">
-                <Image
-                    src="/login-hero.png"
-                    alt="GastroOS - Sistema de punto de venta para restaurantes"
-                    fill
-                    priority
-                    style={{ objectFit: 'cover' }}
-                />
-                <div className="login-hero-overlay">
-                    <div className="login-hero-content">
-                        <h2 className="login-hero-title">{heroTitle}</h2>
-                        <p className="login-hero-desc">{heroDescription}</p>
-                        {heroFeatures && heroFeatures.length > 0 && (
-                            <div className="login-hero-features">
-                                {heroFeatures.map((feature, i) => (
-                                    <div key={i} className="login-hero-feature">
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
-                                        <span>{feature}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
+        <div className="auth">
+            <aside className="auth__panel" aria-hidden="true">
+                <div>
+                    <div className="auth__panel-brand">
+                        <span className="auth__panel-logo">G</span>
+                        GastroOS
                     </div>
+                    <h2 className="auth__panel-title">{heroTitle}</h2>
+                    <p className="auth__panel-text">{heroDescription}</p>
+                    {heroFeatures && heroFeatures.length > 0 && (
+                        <ul className="auth__features">
+                            {heroFeatures.map((feature) => (
+                                <li key={feature} className="auth__feature">
+                                    <Icon name="checkCircle" size={20} />
+                                    <span>{feature}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
-            </div>
+                <p className="auth__panel-foot">© {new Date().getFullYear()} GastroOS</p>
+            </aside>
 
-            {/* Right - Form */}
-            <div className="login-form-side">
-                <div className="login-form-wrapper">
-                    <div className="auth-brand">
-                        <h1 className="auth-title">GastroOS</h1>
-                        <p className="auth-subtitle">{brandSubtitle}</p>
+            <main className="auth__main">
+                <div className="auth__content">
+                    <div className="auth__brand auth__brand--mobile">
+                        <span className="auth__logo" aria-hidden="true">G</span>
                     </div>
+                    <h1 className="auth__title">{title || brandSubtitle}</h1>
+                    {title && <p className="auth__subtitle">{brandSubtitle}</p>}
 
                     {children}
 
-                    <div className="login-footer">
-                        <div className="login-ssl-badge">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                            Conexión segura SSL
-                        </div>
-                        <p className="auth-footer">
-                            © 2026 GastroOS. Todos los derechos reservados.
-                        </p>
+                    <div className="auth__footer">
+                        <Icon name="lock" size={16} />
+                        <span>Conexión segura</span>
+                        <span aria-hidden="true">·</span>
+                        <a className="auth__link" href="/terms">Términos</a>
                     </div>
                 </div>
-            </div>
+            </main>
         </div>
     )
 }
