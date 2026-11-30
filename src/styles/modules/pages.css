@@ -1,0 +1,177 @@
+/* =========================================================================
+ * Ajustes por módulo de las pantallas administrativas (sobre los tokens).
+ * Regla: solo composición; colores, tipos y espacios salen de tokens.css.
+ * ====================================================================== */
+
+/* ── Órdenes: detalle ────────────────────────────────────────────────── */
+.order-detail__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.order-detail__total {
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+}
+
+.order-detail__totals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  font-size: var(--text-base);
+  color: var(--ink-2);
+}
+
+.order-detail__totals > div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.order-detail__grand {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.order-detail__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.order-detail__danger {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.stack--lg > section .ui-section-header {
+  margin-bottom: var(--space-2);
+}
+
+/* ── Caja ────────────────────────────────────────────────────────────── */
+.cash-page .cash-balance-card {
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--hairline);
+  padding: var(--space-8) var(--space-6);
+}
+
+.cash-page .cash-balance-label {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  opacity: 1;
+}
+
+.cash-page .cash-balance-value {
+  color: var(--ink);
+  font-size: var(--text-4xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.cash-page .cash-stat {
+  background: var(--surface);
+  border: 0;
+  box-shadow: var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.cash-page .cash-stat-icon,
+.cash-page .cash-stat.opening .cash-stat-icon,
+.cash-page .cash-stat.income .cash-stat-icon,
+.cash-page .cash-stat.expense .cash-stat-icon {
+  background: transparent;
+  width: auto;
+  height: auto;
+  color: var(--ink-2);
+}
+
+.cash-page .cash-stat.income .cash-stat-icon { color: var(--success); }
+.cash-page .cash-stat.expense .cash-stat-icon { color: var(--danger); }
+
+.cash-page .cash-stat-value {
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.cash-page .cash-movement-form,
+.cash-page .cash-movements-section {
+  background: var(--surface);
+  border: 0;
+  box-shadow: var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+.cash-page .cash-movement-input,
+.cash-page .cash-input-group {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.cash-page .cash-action-btn {
+  min-height: var(--control-lg);
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.cash-page .cash-action-btn.income {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.cash-page .cash-action-btn.expense {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.cash-page .cash-action-btn:disabled {
+  opacity: 0.45;
+}
+
+.cash-page .cash-close-btn {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 0;
+  border-radius: var(--radius-pill);
+  min-height: var(--control-md);
+  font-weight: var(--weight-semibold);
+}
+
+.cash-open-card {
+  background: var(--surface);
+  border: 0;
+  box-shadow: var(--hairline);
+  border-radius: var(--radius-xl);
+}
+
+.cash-open-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.cash-open-btn {
+  background: var(--accent);
+  border-radius: var(--radius-md);
+  min-height: var(--control-xl);
+  font-size: var(--text-md);
+  box-shadow: none;
+}

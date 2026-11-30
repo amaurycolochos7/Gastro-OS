@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/client'
 import { CashRegister, CashMovement, CashRegisterSummary, CashRegisterWarning } from '@/lib/types'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import CashClosingPreview from './CashClosingPreview'
+import { useToast } from '@/components/ui/Toast'
+import { useDialog } from '@/lib/context/DialogContext'
 
 export default function CashPage() {
     const { businessId, userId, loading: businessLoading } = useBusiness()
@@ -42,6 +44,8 @@ export default function CashPage() {
     const [selectedMovement, setSelectedMovement] = useState<CashMovement | null>(null)
 
     const supabase = createClient()
+    const toast = useToast()
+    const { alert: showAlert } = useDialog()
 
     useEffect(() => {
         if (businessLoading || !userId || !businessId) return
@@ -161,7 +165,7 @@ export default function CashPage() {
         })
 
         if (error) {
-            alert('Error al cargar resumen: ' + error.message)
+            toast.error('No se pudo cargar el resumen del turno: ' + error.message)
             return
         }
 
@@ -224,7 +228,7 @@ export default function CashPage() {
         const isDiffSignificant = Math.abs(difference) > threshold
 
         if ((isDiffSignificant || hasCriticalWarning) && !closingNotes.trim()) {
-            alert(`Se requieren notas aclaratorias debido a ${hasCriticalWarning ? 'advertencias críticas' : `diferencia mayor a $${threshold}`}.`)
+            void showAlert({ title: 'Faltan notas del cierre', message: `Explica la diferencia antes de cerrar: hay ${hasCriticalWarning ? 'advertencias críticas' : `una diferencia mayor a $${threshold}`}.`, variant: 'warning' })
             return
         }
 
@@ -239,7 +243,7 @@ export default function CashPage() {
         })
 
         if (error) {
-            alert('Error al cerrar caja: ' + error.message)
+            toast.error('No se pudo cerrar la caja: ' + error.message)
             setIsClosing(false)
             return
         }

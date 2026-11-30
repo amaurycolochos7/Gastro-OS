@@ -1,6 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { useToast } from '@/components/ui/Toast'
+import { Page, PageHeader } from '@/components/ui/Page'
+import { Toolbar, Chips, DataTable, ListRow, ListGroup, KeyValue, SectionHeader } from '@/components/ui/Data'
+import { SearchInput, FormField, Textarea, normalizeSearch } from '@/components/ui/Field'
+import { Badge, EmptyState, LoadingState, InlineAlert, type BadgeTone } from '@/components/ui/Feedback'
+import { Button } from '@/components/ui/Button'
+import { Modal, Drawer } from '@/components/ui/Overlay'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { hasPermission } from '@/lib/permissions'
@@ -24,6 +31,8 @@ interface Order {
     discount_amount: number | null
     service_type: string
     table_number: string | null
+    customer_name?: string | null
+    customer_phone?: string | null
     notes: string | null
     created_at: string
 }
@@ -70,7 +79,15 @@ export default function OrdersPage() {
     const [businessName, setBusinessName] = useState('')
     const [showTicketPreview, setShowTicketPreview] = useState(false)
 
+    // Búsqueda, filtro y paginación controlada (de 50 en 50)
+    const [search, setSearch] = useState('')
+    const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'done' | 'cancelled'>('all')
+    const [pageSize, setPageSize] = useState(50)
+    const [loadingMore, setLoadingMore] = useState(false)
+    const deepLinkHandled = useRef(false)
+
     const supabase = createClient()
+    const toast = useToast()
 
     /** Usuario del contexto (sin viaje a Auth); solo si faltara se pregunta a Auth. */
     const currentUser = async (): Promise<{ id: string } | null> => {
@@ -83,7 +100,8 @@ export default function OrdersPage() {
         if (businessLoading || !businessId) return
 
         loadOrders()
-    }, [businessLoading, businessId])
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [businessLoading, businessId, pageSize])
 
     // Cargar cash register actual
     useEffect(() => {
@@ -127,17 +145,34 @@ export default function OrdersPage() {
     const loadOrders = async () => {
         if (!businessId) return
 
+        setLoadingMore(true)
         const { data } = await supabase
             .from('orders')
             .select('*')
             .eq('business_id', businessId)
             .is('deleted_at', null)
             .order('created_at', { ascending: false })
-            .limit(50)
+            .limit(pageSize)
 
         setOrders(data || [])
         setLoading(false)
+        setLoadingMore(false)
     }
+
+    // Enlace directo /dashboard/orders?open=ID (desde "Ver orden" del POS).
+    // Se valida que la orden exista y sea de este negocio (filtro + RLS) antes de abrirla.
+    useEffect(() => {
+        if (!businessId || deepLinkHandled.current) return
+        const id = new URLSearchParams(window.location.search).get('open')
+        if (!id) return
+        deepLinkHandled.current = true
+        ;(async () => {
+            const { data } = await supabase.from('orders').select('*').eq('id', id).eq('business_id', businessId).is('deleted_at', null).maybeSingle()
+            if (data) openOrderDetail(data as Order)
+            else toast.error('No se encontró esa orden.')
+        })()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [businessId])
 
     const openOrderDetail = async (order: Order) => {
         setSelectedOrder(order)
@@ -167,9 +202,11 @@ export default function OrdersPage() {
         setShowTicketPreview(false)
     }
 
-    // Toast helper
-    const showToast = (message: string) => {
-        alert(message) // Temporal - reemplazar con tu sistema de toasts
+    // Avisos con el sistema de toasts (antes alert() nativo, hallazgo H13)
+    const showToast = (message: string, tone: 'success' | 'error' | 'info' = 'info') => {
+        if (tone === 'success') toast.success(message)
+        else if (tone === 'error') toast.error(message)
+        else toast.info(message)
     }
 
     // Condiciones de visibilidad (CORREGIDAS para operación real)
@@ -186,7 +223,7 @@ export default function OrdersPage() {
     // Acción: Cancelar orden (RPC)
     const handleCancelOrder = async () => {
         if (!selectedOrder || !cancelReason.trim()) {
-            showToast('Ingresa el motivo de cancelación')
+            showToast('Escribe el motivo de la cancelación', 'error')
             return
         }
 
@@ -205,12 +242,12 @@ export default function OrdersPage() {
         })
 
         if (error) {
-            showToast('Error al cancelar: ' + error.message)
+            showToast('No se pudo cancelar: ' + error.message, 'error')
             setActionProcessing(false)
             return
         }
 
-        showToast(`Orden ${data.folio} cancelada`)
+        showToast(`Orden ${data.folio} cancelada`, 'success')
         setShowCancelModal(false)
         setCancelReason('')
         setActionProcessing(false)
@@ -221,7 +258,7 @@ export default function OrdersPage() {
     // Acción: Void payment (RPC)
     const handleVoidPayment = async () => {
         if (!paidPayment || !voidReason.trim()) {
-            showToast('Ingresa el motivo del void')
+            showToast('Escribe el motivo de la anulación', 'error')
             return
         }
 
@@ -240,12 +277,12 @@ export default function OrdersPage() {
         })
 
         if (error) {
-            showToast('Error al void: ' + error.message)
+            showToast('No se pudo anular el pago: ' + error.message, 'error')
             setActionProcessing(false)
             return
         }
 
-        showToast(`Pago anulado - ${data.folio}`)
+        showToast(`Pago anulado · ${data.folio}`, 'success')
         setShowVoidModal(false)
         setVoidReason('')
         setActionProcessing(false)
@@ -256,7 +293,7 @@ export default function OrdersPage() {
     // Acción: Refund payment (RPC)
     const handleRefundPayment = async () => {
         if (!paidPayment || !refundReason.trim()) {
-            showToast('Ingresa el motivo del refund')
+            showToast('Escribe el motivo del reembolso', 'error')
             return
         }
 
@@ -275,12 +312,12 @@ export default function OrdersPage() {
         })
 
         if (error) {
-            showToast('Error al refund: ' + error.message)
+            showToast('No se pudo reembolsar: ' + error.message, 'error')
             setActionProcessing(false)
             return
         }
 
-        showToast(`Reembolso procesado - ${data.folio}`)
+        showToast(`Reembolso registrado · ${data.folio}`, 'success')
         setShowRefundModal(false)
         setRefundReason('')
         setActionProcessing(false)
@@ -293,7 +330,7 @@ export default function OrdersPage() {
         // Con agente de impresión: sale en la impresora del negocio. Sin agente: impresión del navegador.
         if (selectedOrder) {
             const r = await printOrderTicket(selectedOrder.id)
-            if (r.mode !== 'browser') { showToast(r.message); return }
+            if (r.mode !== 'browser') { showToast(r.message, r.mode === 'error' ? 'error' : 'success'); return }
         }
         // Mostrar el TicketPreview y luego imprimir
         setShowTicketPreview(true)
@@ -304,351 +341,228 @@ export default function OrdersPage() {
         }, 100)
     }
 
-    const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'OPEN': return 'var(--color-primary)'
-            case 'IN_PREP': return 'var(--color-warning)'
-            case 'READY': return 'var(--color-success)'
-            case 'DELIVERED': return 'var(--color-success)'
-            case 'CLOSED': return 'var(--text-muted)'
-            case 'CANCELLED': return 'var(--color-danger)'
-            default: return 'var(--text-muted)'
-        }
+    const STATUS_LABEL: Record<string, string> = {
+        OPEN: 'Abierta', IN_PREP: 'Preparando', READY: 'Lista', PAID: 'Pagada',
+        DELIVERED: 'Entregada', CLOSED: 'Cerrada', CANCELLED: 'Cancelada',
+    }
+    const STATUS_TONE: Record<string, BadgeTone> = {
+        OPEN: 'info', IN_PREP: 'warning', READY: 'success', PAID: 'success',
+        DELIVERED: 'neutral', CLOSED: 'neutral', CANCELLED: 'danger',
+    }
+    const SERVICE_LABEL: Record<string, string> = { dine_in: 'En local', takeaway: 'Para llevar', delivery: 'Domicilio' }
+    const METHOD_LABEL: Record<string, string> = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' }
+    const PAYMENT_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
+        paid: { label: 'Pagado', tone: 'success' }, pending: { label: 'Pendiente', tone: 'warning' },
+        void: { label: 'Anulado', tone: 'danger' }, refunded: { label: 'Reembolsado', tone: 'neutral' },
     }
 
-    const getStatusLabel = (status: string) => {
-        switch (status) {
-            case 'OPEN': return 'Abierta'
-            case 'IN_PREP': return 'Preparando'
-            case 'READY': return 'Lista'
-            case 'DELIVERED': return 'Entregada'
-            case 'CLOSED': return 'Cerrada'
-            case 'CANCELLED': return 'Cancelada'
-            default: return status
-        }
-    }
+    const formatDate = (dateStr: string) =>
+        new Date(dateStr).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+    const money = (n: number | null | undefined) => `$${(n ?? 0).toFixed(2)}`
+    const who = (o: Order) => o.table_number || o.customer_name || '—'
 
-    const getServiceTypeLabel = (type: string) => {
-        switch (type) {
-            case 'dine_in': return 'En local'
-            case 'takeaway': return 'Para llevar'
-            case 'delivery': return 'Domicilio'
-            default: return type
-        }
-    }
-
-    const formatDate = (dateStr: string) => {
-        const date = new Date(dateStr)
-        return date.toLocaleDateString('es-MX', {
-            day: '2-digit',
-            month: 'short',
-            hour: '2-digit',
-            minute: '2-digit'
-        })
+    const term = normalizeSearch(search)
+    const visibleOrders = orders.filter((o) => {
+        if (statusFilter === 'open' && !['OPEN', 'IN_PREP', 'READY'].includes(o.status)) return false
+        if (statusFilter === 'done' && !['PAID', 'DELIVERED', 'CLOSED'].includes(o.status)) return false
+        if (statusFilter === 'cancelled' && o.status !== 'CANCELLED') return false
+        if (!term) return true
+        return [o.folio, o.table_number, o.customer_name, o.customer_phone].some((v) => v && normalizeSearch(String(v)).includes(term))
+    })
+    const counts = {
+        all: orders.length,
+        open: orders.filter((o) => ['OPEN', 'IN_PREP', 'READY'].includes(o.status)).length,
+        done: orders.filter((o) => ['PAID', 'DELIVERED', 'CLOSED'].includes(o.status)).length,
+        cancelled: orders.filter((o) => o.status === 'CANCELLED').length,
     }
 
     if (businessLoading || loading) {
-        return (
-            <div className="page-loading">
-                <p className="text-muted">Cargando órdenes...</p>
-            </div>
-        )
+        return <Page><LoadingState label="Cargando órdenes…" /></Page>
     }
 
+    const reasonModal = (opts: {
+        open: boolean; onClose: () => void; title: string; description: React.ReactNode; label: string
+        placeholder: string; value: string; onChange: (v: string) => void; onConfirm: () => void; confirmText: string
+    }) => (
+        <Modal
+            open={opts.open}
+            onClose={actionProcessing ? undefined : opts.onClose}
+            dismissable={!actionProcessing}
+            size="sm"
+            title={opts.title}
+            description={opts.description}
+            footer={
+                <>
+                    <Button variant="secondary" onClick={opts.onClose} disabled={actionProcessing}>Volver</Button>
+                    <Button variant="danger" onClick={opts.onConfirm} loading={actionProcessing} disabled={!opts.value.trim()}>{opts.confirmText}</Button>
+                </>
+            }
+        >
+            <FormField label={opts.label} htmlFor="reason" hint="Queda registrado en la auditoría.">
+                <Textarea id="reason" value={opts.value} onChange={(e) => opts.onChange(e.target.value)} placeholder={opts.placeholder} rows={3} data-autofocus />
+            </FormField>
+        </Modal>
+    )
+
     return (
-        <div className="page-container">
-            <div className="page-header">
-                <h1 className="page-title">Órdenes</h1>
-            </div>
+        <Page>
+            <PageHeader title="Órdenes" subtitle={`${orders.length} ${orders.length === 1 ? 'orden reciente' : 'órdenes recientes'}`} />
 
-            {orders.length === 0 ? (
-                <div className="empty-state">
-                    <p className="text-muted">No hay órdenes</p>
-                    <p className="text-sm text-muted">Las órdenes aparecerán aquí</p>
+            <Toolbar>
+                <div className="ui-toolbar__search">
+                    <SearchInput value={search} onChange={setSearch} placeholder="Buscar por folio, mesa o cliente" label="Buscar órdenes" />
                 </div>
-            ) : (
-                <div className="product-list">
-                    {orders.map((order) => (
-                        <div
-                            key={order.id}
-                            className="product-card"
-                            onClick={() => openOrderDetail(order)}
-                            style={{ cursor: 'pointer' }}
-                        >
-                            <div className="product-info">
-                                <span className="product-name">#{order.folio}</span>
-                                <span
-                                    className="product-category"
-                                    style={{ color: getStatusColor(order.status) }}
-                                >
-                                    {getStatusLabel(order.status)} • {formatDate(order.created_at)}
-                                </span>
-                            </div>
-                            <div className="product-price">
-                                ${(order.total_snapshot ?? 0).toFixed(2)}
-                            </div>
+            </Toolbar>
+            <Chips
+                label="Filtrar por estado"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                    { value: 'all', label: 'Todas', count: counts.all },
+                    { value: 'open', label: 'En curso', count: counts.open },
+                    { value: 'done', label: 'Pagadas y cerradas', count: counts.done },
+                    { value: 'cancelled', label: 'Canceladas', count: counts.cancelled },
+                ]}
+            />
+
+            <DataTable<Order>
+                caption="Órdenes recientes"
+                rows={visibleOrders}
+                rowKey={(o) => o.id}
+                onRowClick={openOrderDetail}
+                empty={
+                    <EmptyState
+                        icon="receipt"
+                        title={orders.length === 0 ? 'Aún no hay órdenes' : 'Sin resultados'}
+                        description={orders.length === 0 ? 'Las ventas del punto de venta aparecerán aquí.' : 'Prueba con otra búsqueda o filtro.'}
+                    />
+                }
+                columns={[
+                    { key: 'folio', header: 'Folio', render: (o) => <strong className="tabular">#{o.folio}</strong> },
+                    { key: 'who', header: 'Mesa / cliente', render: (o) => who(o) },
+                    { key: 'service', header: 'Servicio', muted: true, render: (o) => SERVICE_LABEL[o.service_type] || o.service_type },
+                    { key: 'status', header: 'Estado', render: (o) => <Badge tone={STATUS_TONE[o.status] || 'neutral'} dot>{STATUS_LABEL[o.status] || o.status}</Badge> },
+                    { key: 'date', header: 'Fecha', muted: true, render: (o) => formatDate(o.created_at) },
+                    { key: 'total', header: 'Total', numeric: true, render: (o) => <strong>{money(o.total_snapshot)}</strong> },
+                ]}
+                renderMobile={(o) => (
+                    <ListRow
+                        onClick={() => openOrderDetail(o)}
+                        title={<span className="tabular">#{o.folio} · {who(o)}</span>}
+                        subtitle={<>{STATUS_LABEL[o.status] || o.status} · {formatDate(o.created_at)}</>}
+                        value={money(o.total_snapshot)}
+                        chevron
+                    />
+                )}
+                footer={
+                    orders.length >= pageSize ? (
+                        <div className="ui-pagination">
+                            <span>Mostrando las {orders.length} más recientes</span>
+                            <Button variant="secondary" size="sm" onClick={() => setPageSize((n) => n + 50)} loading={loadingMore}>Cargar más</Button>
                         </div>
-                    ))}
-                </div>
-            )}
+                    ) : undefined
+                }
+            />
 
-            {/* Modal de detalle de orden */}
-            {selectedOrder && (
-                <div className="modal-overlay" onClick={closeOrderDetail}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <div>
-                                <h2 className="modal-title">#{selectedOrder.folio}</h2>
-                                <span
-                                    className="text-sm"
-                                    style={{ color: getStatusColor(selectedOrder.status) }}
-                                >
-                                    {getStatusLabel(selectedOrder.status)}
-                                </span>
-                            </div>
-                            <button className="btn-close" onClick={closeOrderDetail}>
-                                ×
-                            </button>
+            {/* Detalle de la orden */}
+            <Drawer
+                open={!!selectedOrder}
+                onClose={closeOrderDetail}
+                title={selectedOrder ? `Orden #${selectedOrder.folio}` : ''}
+                description={selectedOrder ? `${SERVICE_LABEL[selectedOrder.service_type] || ''} · ${formatDate(selectedOrder.created_at)}` : undefined}
+                footer={selectedOrder && (canCancel || canVoid || canRefund || canReprint) ? (
+                    <div className="order-detail__actions">
+                        <div className="order-detail__danger">
+                            {canCancel && <Button variant="danger-tinted" onClick={() => setShowCancelModal(true)} disabled={actionProcessing}>Cancelar orden</Button>}
+                            {canVoid && <Button variant="danger-tinted" onClick={() => setShowVoidModal(true)} disabled={actionProcessing}>Anular pago</Button>}
+                            {canRefund && <Button variant="danger-tinted" onClick={() => setShowRefundModal(true)} disabled={actionProcessing}>Reembolsar</Button>}
+                        </div>
+                        {canReprint && <Button variant="primary" leadingIcon="printer" onClick={handleReprintTicket} disabled={actionProcessing}>Reimprimir ticket</Button>}
+                    </div>
+                ) : undefined}
+            >
+                {selectedOrder && (
+                    <div className="stack--lg">
+                        <div className="order-detail__summary">
+                            <Badge tone={STATUS_TONE[selectedOrder.status] || 'neutral'} dot>{STATUS_LABEL[selectedOrder.status] || selectedOrder.status}</Badge>
+                            <span className="order-detail__total tabular">{money(selectedOrder.total_snapshot)}</span>
                         </div>
 
-                        <div className="modal-body">
-                            {/* Info de la orden */}
-                            <div className="flex gap-md text-sm text-muted" style={{ marginBottom: 'var(--spacing-md)' }}>
-                                <span>{getServiceTypeLabel(selectedOrder.service_type)}</span>
-                                {selectedOrder.table_number && (
-                                    <span>• Mesa {selectedOrder.table_number}</span>
-                                )}
-                                <span>• {formatDate(selectedOrder.created_at)}</span>
-                            </div>
+                        <KeyValue items={[
+                            { label: 'Mesa / cliente', value: who(selectedOrder) },
+                            ...(selectedOrder.customer_phone ? [{ label: 'Teléfono', value: selectedOrder.customer_phone }] : []),
+                            { label: 'Servicio', value: SERVICE_LABEL[selectedOrder.service_type] || selectedOrder.service_type },
+                            { label: 'Fecha', value: formatDate(selectedOrder.created_at) },
+                        ]} />
 
-                            {/* Items de la orden */}
-                            {loadingItems ? (
-                                <p className="text-muted text-center">Cargando...</p>
-                            ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-sm)' }}>
-                                    {orderItems.map(item => (
-                                        <div key={item.id} className="order-item">
-                                            <div className="order-item-info">
-                                                <div className="order-item-name">
-                                                    {item.quantity}x {item.name_snapshot}
-                                                </div>
-                                                {item.notes && (
-                                                    <div className="order-item-notes">{item.notes}</div>
-                                                )}
-                                            </div>
-                                            <div className="order-item-price">
-                                                ${(item.price_snapshot * item.quantity).toFixed(2)}
-                                            </div>
-                                        </div>
+                        <section>
+                            <SectionHeader title="Productos" caps />
+                            {loadingItems ? <LoadingState inline label="Cargando productos…" /> : (
+                                <ListGroup>
+                                    {orderItems.map((item) => (
+                                        <ListRow
+                                            key={item.id}
+                                            title={<><span className="tabular">{item.quantity}×</span> {item.name_snapshot}</>}
+                                            subtitle={item.notes || undefined}
+                                            value={money(item.price_snapshot * item.quantity)}
+                                        />
                                     ))}
-                                </div>
+                                </ListGroup>
                             )}
+                        </section>
 
-                            {/* Notas de la orden */}
-                            {selectedOrder.notes && (
-                                <div style={{
-                                    marginTop: 'var(--spacing-md)',
-                                    padding: 'var(--spacing-sm)',
-                                    background: 'var(--bg-tertiary)',
-                                    borderRadius: 'var(--border-radius)',
-                                    fontSize: 'var(--font-size-sm)'
-                                }}>
-                                    <strong>Notas:</strong> {selectedOrder.notes}
-                                </div>
+                        {selectedOrder.notes && (
+                            <InlineAlert tone="neutral" title="Notas">{selectedOrder.notes}</InlineAlert>
+                        )}
+
+                        <section>
+                            <SectionHeader title="Pagos" caps />
+                            {payments.length === 0 ? (
+                                <p className="text-muted">Sin pagos registrados.</p>
+                            ) : (
+                                <ListGroup>
+                                    {payments.map((p) => (
+                                        <ListRow
+                                            key={p.id}
+                                            title={METHOD_LABEL[p.method] || p.method}
+                                            subtitle={formatDate(p.created_at)}
+                                            trailing={<Badge tone={PAYMENT_STATUS[p.status]?.tone || 'neutral'}>{PAYMENT_STATUS[p.status]?.label || p.status}</Badge>}
+                                            value={money(p.amount)}
+                                        />
+                                    ))}
+                                </ListGroup>
                             )}
+                        </section>
 
-                            {/* Total */}
-                            <div className="order-total" style={{ marginTop: 'var(--spacing-lg)' }}>
-                                <span>Total</span>
-                                <span>${(selectedOrder.total_snapshot ?? 0).toFixed(2)}</span>
-                            </div>
-
-                            {/* Botones de acción */}
-                            {(canCancel || canVoid || canRefund || canReprint) && (
-                                <div style={{
-                                    marginTop: 'var(--spacing-lg)',
-                                    paddingTop: 'var(--spacing-md)',
-                                    borderTop: '1px solid var(--border-color)',
-                                    display: 'flex',
-                                    gap: 'var(--spacing-sm)',
-                                    flexWrap: 'wrap'
-                                }}>
-                                    {canCancel && (
-                                        <button
-                                            className="btn-secondary"
-                                            onClick={() => setShowCancelModal(true)}
-                                            disabled={actionProcessing}
-                                        >
-                                            Cancelar orden
-                                        </button>
-                                    )}
-                                    {canVoid && (
-                                        <button
-                                            className="btn-secondary"
-                                            onClick={() => setShowVoidModal(true)}
-                                            disabled={actionProcessing}
-                                        >
-                                            Void (Anular)
-                                        </button>
-                                    )}
-                                    {canRefund && (
-                                        <button
-                                            className="btn-secondary"
-                                            onClick={() => setShowRefundModal(true)}
-                                            disabled={actionProcessing}
-                                        >
-                                            Refund (Reembolso)
-                                        </button>
-                                    )}
-                                    {canReprint && (
-                                        <button
-                                            className="btn-primary"
-                                            onClick={handleReprintTicket}
-                                            disabled={actionProcessing}
-                                        >
-                                            Reimprimir ticket
-                                        </button>
-                                    )}
-                                </div>
+                        <div className="order-detail__totals">
+                            <div><span>Subtotal</span><span className="tabular">{money(selectedOrder.subtotal_snapshot)}</span></div>
+                            {(selectedOrder.discount_amount ?? 0) > 0 && (
+                                <div><span>Descuento</span><span className="tabular">−{money(selectedOrder.discount_amount)}</span></div>
                             )}
+                            <div className="order-detail__grand"><span>Total</span><span className="tabular">{money(selectedOrder.total_snapshot)}</span></div>
                         </div>
                     </div>
-                </div>
-            )}
+                )}
+            </Drawer>
 
-            {/* Modal: Cancelar orden */}
-            {showCancelModal && (
-                <div className="modal-overlay" onClick={() => setShowCancelModal(false)}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px' }}>
-                        <div className="modal-header">
-                            <h2 className="modal-title">Cancelar orden</h2>
-                            <button className="btn-close" onClick={() => setShowCancelModal(false)}>×</button>
-                        </div>
-                        <div className="modal-body">
-                            <p className="text-sm text-muted" style={{ marginBottom: 'var(--spacing-md)' }}>
-                                Orden: <strong>#{selectedOrder?.folio}</strong>
-                            </p>
-                            <label className="form-label">Motivo (obligatorio)</label>
-                            <textarea
-                                className="form-input"
-                                value={cancelReason}
-                                onChange={e => setCancelReason(e.target.value)}
-                                placeholder="Explica por qué se cancela esta orden..."
-                                rows={3}
-                                style={{ width: '100%', resize: 'none' }}
-                            />
-                            <div style={{ marginTop: 'var(--spacing-md)', display: 'flex', gap: 'var(--spacing-sm)' }}>
-                                <button
-                                    className="btn-secondary"
-                                    onClick={() => setShowCancelModal(false)}
-                                    disabled={actionProcessing}
-                                    style={{ flex: 1 }}
-                                >
-                                    Volver
-                                </button>
-                                <button
-                                    className="btn-primary"
-                                    onClick={handleCancelOrder}
-                                    disabled={actionProcessing || !cancelReason.trim()}
-                                    style={{ flex: 1 }}
-                                >
-                                    {actionProcessing ? 'Procesando...' : 'Confirmar cancelación'}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Modal: Void payment */}
-            {showVoidModal && (
-                <div className="modal-overlay" onClick={() => setShowVoidModal(false)}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px' }}>
-                        <div className="modal-header">
-                            <h2 className="modal-title">Void (Anular pago)</h2>
-                            <button className="btn-close" onClick={() => setShowVoidModal(false)}>×</button>
-                        </div>
-                        <div className="modal-body">
-                            <p className="text-sm text-muted" style={{ marginBottom: 'var(--spacing-md)' }}>
-                                Orden: <strong>#{selectedOrder?.folio}</strong><br />
-                                Monto: <strong>${paidPayment?.amount.toFixed(2)}</strong>
-                            </p>
-                            <label className="form-label">Motivo (obligatorio)</label>
-                            <textarea
-                                className="form-input"
-                                value={voidReason}
-                                onChange={e => setVoidReason(e.target.value)}
-                                placeholder="Explica por qué se anula este pago..."
-                                rows={3}
-                                style={{ width: '100%', resize: 'none' }}
-                            />
-                            <div style={{ marginTop: 'var(--spacing-md)', display: 'flex', gap: 'var(--spacing-sm)' }}>
-                                <button
-                                    className="btn-secondary"
-                                    onClick={() => setShowVoidModal(false)}
-                                    disabled={actionProcessing}
-                                    style={{ flex: 1 }}
-                                >
-                                    Volver
-                                </button>
-                                <button
-                                    className="btn-primary"
-                                    onClick={handleVoidPayment}
-                                    disabled={actionProcessing || !voidReason.trim()}
-                                    style={{ flex: 1 }}
-                                >
-                                    {actionProcessing ? 'Procesando...' : 'Confirmar void'}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Modal: Refund payment */}
-            {showRefundModal && (
-                <div className="modal-overlay" onClick={() => setShowRefundModal(false)}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px' }}>
-                        <div className="modal-header">
-                            <h2 className="modal-title">Refund (Reembolso)</h2>
-                            <button className="btn-close" onClick={() => setShowRefundModal(false)}>×</button>
-                        </div>
-                        <div className="modal-body">
-                            <p className="text-sm text-muted" style={{ marginBottom: 'var(--spacing-md)' }}>
-                                Orden: <strong>#{selectedOrder?.folio}</strong><br />
-                                Monto: <strong>${paidPayment?.amount.toFixed(2)}</strong>
-                            </p>
-                            <label className="form-label">Motivo (obligatorio)</label>
-                            <textarea
-                                className="form-input"
-                                value={refundReason}
-                                onChange={e => setRefundReason(e.target.value)}
-                                placeholder="Explica por qué se reembolsa este pago..."
-                                rows={3}
-                                style={{ width: '100%', resize: 'none' }}
-                            />
-                            <div style={{ marginTop: 'var(--spacing-md)', display: 'flex', gap: 'var(--spacing-sm)' }}>
-                                <button
-                                    className="btn-secondary"
-                                    onClick={() => setShowRefundModal(false)}
-                                    disabled={actionProcessing}
-                                    style={{ flex: 1 }}
-                                >
-                                    Volver
-                                </button>
-                                <button
-                                    className="btn-primary"
-                                    onClick={handleRefundPayment}
-                                    disabled={actionProcessing || !refundReason.trim()}
-                                    style={{ flex: 1 }}
-                                >
-                                    {actionProcessing ? 'Procesando...' : 'Confirmar refund'}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
+            {reasonModal({
+                open: showCancelModal, onClose: () => setShowCancelModal(false),
+                title: 'Cancelar orden', description: <>Orden <strong>#{selectedOrder?.folio}</strong>. Esta acción no se puede deshacer.</>,
+                label: 'Motivo de la cancelación', placeholder: 'Ej.: el cliente se retiró', value: cancelReason, onChange: setCancelReason,
+                onConfirm: handleCancelOrder, confirmText: 'Cancelar orden',
+            })}
+            {reasonModal({
+                open: showVoidModal, onClose: () => setShowVoidModal(false),
+                title: 'Anular pago', description: <>Se anula el pago de <strong>{money(paidPayment?.amount)}</strong> de la orden <strong>#{selectedOrder?.folio}</strong> en el turno actual.</>,
+                label: 'Motivo de la anulación', placeholder: 'Ej.: cobro duplicado', value: voidReason, onChange: setVoidReason,
+                onConfirm: handleVoidPayment, confirmText: 'Anular pago',
+            })}
+            {reasonModal({
+                open: showRefundModal, onClose: () => setShowRefundModal(false),
+                title: 'Reembolsar', description: <>Se reembolsa <strong>{money(paidPayment?.amount)}</strong> de la orden <strong>#{selectedOrder?.folio}</strong> (pago de un turno anterior).</>,
+                label: 'Motivo del reembolso', placeholder: 'Ej.: producto en mal estado', value: refundReason, onChange: setRefundReason,
+                onConfirm: handleRefundPayment, confirmText: 'Reembolsar',
+            })}
 
             {/* TicketPreview para reimprimir */}
             {showTicketPreview && selectedOrder && paidPayment && (
@@ -670,6 +584,6 @@ export default function OrdersPage() {
                     cashierName="Sistema"
                 />
             )}
-        </div>
+        </Page>
     )
 }

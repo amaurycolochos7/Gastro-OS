@@ -96,7 +96,7 @@ def shadow_token(v):
     return 'var(--shadow-raised)'
 
 def transform(css):
-    stats = {'color': 0, 'font': 0, 'radius': 0, 'shadow': 0, 'weight': 0}
+    stats = {'color': 0, 'font': 0, 'radius': 0, 'shadow': 0, 'weight': 0, 'gradient': 0}
     def color_sub(m):
         h = m.group(0).lower()
         if len(h) == 4:
@@ -118,6 +118,15 @@ def transform(css):
     decl(r'(?<![-\w])font-size', font_token, 'font')
     decl(r'(?<![-\w])border-radius', radius_token, 'radius')
     decl(r'(?<![-\w])box-shadow', shadow_token, 'shadow')
+    # Degradados decorativos -> color sólido (primer color del degradado).
+    def grad_sub(m):
+        inner = m.group(1)
+        colors = re.findall(r'var\(--[\w-]+\)|rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}\b|\bwhite\b|\btransparent\b', inner)
+        if not colors:
+            return m.group(0)
+        stats['gradient'] = stats.get('gradient', 0) + 1
+        return colors[0]
+    css = re.sub(r'linear-gradient\(((?:[^()]|\([^()]*\))*)\)', grad_sub, css)
     css, n = re.subn(r'(font-weight\s*:\s*)800', r'\g<1>700', css)
     stats['weight'] += n
     return css, stats
@@ -139,6 +148,6 @@ for path in sys.argv[1:]:
     before, printblock, after = split_print(s)
     b2, s1 = transform(before)
     a2, s2 = transform(after)
-    total = {k: s1[k] + s2[k] for k in s1}
+    total = {k: s1.get(k, 0) + s2.get(k, 0) for k in s1}
     io.open(path, 'w', encoding='utf-8', newline='\n').write(b2 + printblock + a2)
     print(path, total, 'print-block-kept' if printblock else '')

@@ -11,7 +11,7 @@
 
 /* --- Header / Topbar --- */
 .admin-header {
-    background: linear-gradient(135deg, var(--ink) 0%, var(--ink) 100%);
+    background: var(--ink);
     color: #fff;
     padding: 0 1.5rem;
     height: 56px;
@@ -33,7 +33,7 @@
 .admin-header__logo {
     width: 28px;
     height: 28px;
-    background: linear-gradient(135deg, var(--accent), var(--accent));
+    background: var(--accent);
     border-radius: var(--radius-sm);
     display: flex;
     align-items: center;

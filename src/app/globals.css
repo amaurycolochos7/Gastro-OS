@@ -163,7 +163,7 @@ select.form-input option {
   align-items: center;
   justify-content: center;
   gap: var(--spacing-sm);
-  background: linear-gradient(145deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
+  background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-lg);
   padding: var(--spacing-xl) var(--spacing-md);
@@ -179,7 +179,7 @@ select.form-input option {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   opacity: 0;
   transition: opacity 0.25s ease;
   z-index: 0;
@@ -205,7 +205,7 @@ select.form-input option {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   border-radius: var(--radius-round);
   font-size: var(--text-xl);
   font-weight: 700;
@@ -878,7 +878,7 @@ select.form-input option {
 }
 
 .pos-category-btn.active {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   border-color: transparent;
   color: white;
   box-shadow: var(--shadow-raised);
@@ -1419,7 +1419,7 @@ select.form-input option {
 .login-hero-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(30, 27, 75, 0.92) 0%, rgba(49, 46, 129, 0.55) 45%, rgba(79, 70, 229, 0.15) 100%);
+  background: rgba(30, 27, 75, 0.92);
   display: flex;
   align-items: flex-end;
   padding: 48px;
@@ -1487,7 +1487,7 @@ select.form-input option {
   width: 56px;
   height: 56px;
   border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, var(--accent), var(--accent));
+  background: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2344,7 +2344,7 @@ select.form-input option {
 }
 
 .payment-modal-header {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  background: var(--color-primary);
   color: white;
   padding: var(--spacing-md) var(--spacing-lg);
   text-align: center;
@@ -2428,7 +2428,7 @@ select.form-input option {
 }
 
 .payment-method-card.active {
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.1) 0%, rgba(99, 102, 241, 0.1) 100%);
+  background: rgba(79, 70, 229, 0.1);
   border-color: var(--color-primary);
 }
 
@@ -2497,7 +2497,7 @@ select.form-input option {
   width: calc(100% - var(--spacing-md) * 2);
   margin: 0 var(--spacing-md) var(--spacing-md);
   padding: var(--spacing-sm) var(--spacing-lg);
-  background: linear-gradient(135deg, var(--color-success) 0%, var(--success) 100%);
+  background: var(--color-success);
   color: white;
   border: none;
   border-radius: var(--border-radius-lg);
@@ -2684,12 +2684,12 @@ select.form-input option {
 /* Banner Variants */
 .plan-banner-warning {
   border-color: var(--color-warning);
-  background: linear-gradient(to right, rgba(245, 158, 11, 0.05), white);
+  background: rgba(245, 158, 11, 0.05);
 }
 
 .plan-banner-danger {
   border-color: var(--color-danger);
-  background: linear-gradient(to right, rgba(239, 68, 68, 0.05), white);
+  background: rgba(239, 68, 68, 0.05);
 }
 
 @media (max-width: 640px) {
@@ -2734,7 +2734,7 @@ select.form-input option {
 
 .dashboard-card.skeleton {
   min-height: 100px;
-  background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-card) 50%, var(--bg-tertiary) 75%);
+  background: var(--bg-tertiary);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
 }
@@ -2760,22 +2760,22 @@ select.form-input option {
 }
 
 .dashboard-card.sales .dashboard-card-icon {
-  background: linear-gradient(135deg, rgba(22, 163, 74, 0.15) 0%, rgba(34, 197, 94, 0.15) 100%);
+  background: rgba(22, 163, 74, 0.15);
   color: var(--color-success);
 }
 
 .dashboard-card.orders .dashboard-card-icon {
-  background: linear-gradient(135deg, rgba(217, 119, 6, 0.15) 0%, rgba(245, 158, 11, 0.15) 100%);
+  background: rgba(217, 119, 6, 0.15);
   color: var(--color-warning);
 }
 
 .dashboard-card.cash .dashboard-card-icon {
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.15) 0%, rgba(99, 102, 241, 0.15) 100%);
+  background: rgba(79, 70, 229, 0.15);
   color: var(--color-primary);
 }
 
 .dashboard-card.cash.open .dashboard-card-icon {
-  background: linear-gradient(135deg, rgba(22, 163, 74, 0.15) 0%, rgba(34, 197, 94, 0.15) 100%);
+  background: rgba(22, 163, 74, 0.15);
   color: var(--color-success);
 }
 
@@ -2798,7 +2798,7 @@ select.form-input option {
 
 /* Ventas del turno - tarjeta principal destacada */
 .dashboard-card.shift-sales.primary {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  background: var(--color-primary);
   color: white;
   border: none;
 }
@@ -2820,7 +2820,7 @@ select.form-input option {
 
 /* Ventas de hoy */
 .dashboard-card.today-sales .dashboard-card-icon {
-  background: linear-gradient(135deg, rgba(22, 163, 74, 0.15) 0%, rgba(34, 197, 94, 0.15) 100%);
+  background: rgba(22, 163, 74, 0.15);
   color: var(--color-success);
 }
 
@@ -2895,7 +2895,7 @@ select.form-input option {
   width: 100px;
   height: 100px;
   margin: 0 auto var(--spacing-lg);
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  background: var(--color-primary);
   border-radius: var(--radius-xl);
   display: flex;
   align-items: center;
@@ -2976,7 +2976,7 @@ select.form-input option {
   gap: var(--spacing-sm);
   width: 100%;
   padding: var(--spacing-md) var(--spacing-lg);
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  background: var(--color-primary);
   color: white;
   border: none;
   border-radius: var(--radius-md);
@@ -3110,7 +3110,7 @@ select.form-input option {
 
 /* Balance principal */
 .cash-balance-card {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  background: var(--color-primary);
   border-radius: var(--radius-xl);
   padding: var(--spacing-xl);
   text-align: center;
@@ -4618,7 +4618,7 @@ select.form-input option {
 
 .daily-bar {
   width: 100%;
-  background: linear-gradient(180deg, var(--color-primary), var(--color-primary-dark));
+  background: var(--color-primary);
   border-radius: 4px 4px 0 0;
   min-height: 4px;
   transition: height 0.3s ease;
@@ -4813,7 +4813,7 @@ select.form-input option {
   width: 44px;
   height: 44px;
   border-radius: var(--radius-round);
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   color: white;
   display: flex;
   align-items: center;
@@ -4864,31 +4864,31 @@ select.form-input option {
 }
 
 .role-badge.owner {
-  background: linear-gradient(135deg, var(--warning-fill) 0%, var(--warning-fill) 100%);
+  background: var(--warning-fill);
   color: var(--warning);
   box-shadow: var(--shadow-raised);
 }
 
 .role-badge.admin {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   color: white;
   box-shadow: var(--shadow-raised);
 }
 
 .role-badge.cashier {
-  background: linear-gradient(135deg, var(--success) 0%, var(--success-fill) 100%);
+  background: var(--success);
   color: white;
   box-shadow: var(--shadow-raised);
 }
 
 .role-badge.kitchen {
-  background: linear-gradient(135deg, var(--danger) 0%, var(--danger-fill) 100%);
+  background: var(--danger);
   color: white;
   box-shadow: var(--shadow-raised);
 }
 
 .role-badge.inventory {
-  background: linear-gradient(135deg, var(--ink-2) 0%, var(--ink-3) 100%);
+  background: var(--ink-2);
   color: white;
   box-shadow: var(--shadow-raised);
 }
@@ -5064,7 +5064,7 @@ select.form-input option {
 }
 
 .badge-auto {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   color: white;
 }
 
@@ -5353,7 +5353,7 @@ select.form-input option {
   justify-content: space-between;
   align-items: center;
   padding: var(--spacing-md);
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   border-radius: var(--border-radius);
   color: white;
   margin-top: var(--spacing-md);
@@ -5898,7 +5898,7 @@ select.form-input option {
 }
 
 .menu-btn-primary {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   color: white;
   box-shadow: var(--shadow-raised);
 }
@@ -6015,7 +6015,7 @@ select.form-input option {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--accent) 100%);
+  background: var(--color-primary);
   border-radius: var(--radius-round);
   font-size: var(--font-size-lg);
   font-weight: 700;
@@ -7188,7 +7188,7 @@ select.form-input option {
 
 .plan-card-header {
   padding: var(--spacing-lg);
-  background: linear-gradient(135deg, var(--color-primary, var(--accent)) 0%, var(--accent) 100%);
+  background: var(--accent);
   color: #fff;
 }
 
@@ -7482,7 +7482,7 @@ select.form-input option {
 }
 
 .update-flyer-header {
-  background: linear-gradient(135deg, var(--color-primary, var(--accent)) 0%, var(--accent) 50%, var(--accent) 100%);
+  background: var(--accent);
   padding: 2rem 1.5rem 1.5rem;
   text-align: center;
   position: relative;
@@ -7612,7 +7612,7 @@ select.form-input option {
 .update-flyer-btn {
   width: 100%;
   padding: 0.8rem;
-  background: linear-gradient(135deg, var(--color-primary, var(--accent)), var(--accent));
+  background: var(--accent);
   color: white;
   border: none;
   border-radius: var(--radius-md);
@@ -7722,7 +7722,7 @@ select.form-input option {
   align-items: center;
   gap: 8px;
   padding: 14px 20px;
-  background: linear-gradient(135deg, var(--warning-fill), var(--warning));
+  background: var(--warning-fill);
   color: #fff;
   border: none;
   border-radius: var(--radius-pill);
@@ -7801,7 +7801,7 @@ select.form-input option {
   align-items: center;
   padding: var(--spacing-lg);
   border-bottom: 1px solid var(--border-color);
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(217, 119, 6, 0.04));
+  background: rgba(245, 158, 11, 0.08);
 }
 
 .open-orders-panel-header h2 {
@@ -7821,7 +7821,7 @@ select.form-input option {
   min-width: 24px;
   height: 24px;
   padding: 0 8px;
-  background: linear-gradient(135deg, var(--warning-fill), var(--warning));
+  background: var(--warning-fill);
   color: #fff;
   border-radius: var(--radius-pill);
   font-size: var(--text-xs);
@@ -7918,7 +7918,7 @@ select.form-input option {
 
 /* Kitchen button (send to kitchen) */
 .btn-kitchen {
-  background: linear-gradient(135deg, var(--warning-fill), var(--warning)) !important;
+  background: var(--warning-fill) !important;
   color: #fff !important;
   border: none !important;
   font-weight: 600;
@@ -7929,7 +7929,7 @@ select.form-input option {
 }
 
 .btn-kitchen:hover {
-  background: linear-gradient(135deg, var(--warning), var(--warning)) !important;
+  background: var(--warning) !important;
   box-shadow: var(--shadow-raised);
 }
 
