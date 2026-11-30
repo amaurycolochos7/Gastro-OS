@@ -94,6 +94,10 @@ export const botPair = (sessionKey: string, phone: string) =>
     botFetch<{ code?: string; starting?: boolean }>(
         `/sessions/${enc(sessionKey)}/pair`, { method: 'POST', body: JSON.stringify({ phone }) }, 40_000)
 
+/** ¿Ese número (52 + 10 dígitos) tiene WhatsApp? Misma consulta que el bot hace antes de enviar. No envía nada. */
+export const botCheckNumber = (sessionKey: string, phone: string) =>
+    botFetch<{ registered: boolean }>(`/sessions/${enc(sessionKey)}/check-number?phone=${enc(phone)}`, undefined, 15_000)
+
 export const botLogout = (sessionKey: string) =>
     botFetch<{ success: boolean }>(`/sessions/${enc(sessionKey)}/logout`, { method: 'POST' }, 30_000)
 

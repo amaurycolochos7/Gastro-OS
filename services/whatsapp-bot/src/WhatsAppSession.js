@@ -459,6 +459,17 @@ class WhatsAppSession extends EventEmitter {
     //
     // `sendSeen: false` en todos los envíos: el bot no lee chats, así que
     // marcarlos como vistos no hace falta.
+    /**
+     * ¿Ese número tiene WhatsApp? Misma consulta que hace sendMessage antes de enviar (getNumberId),
+     * así el panel puede avisar de un número mal escrito ANTES de guardar el pedido. No envía nada.
+     */
+    async checkNumber(phone) {
+        this._assertReady();
+        const formatted = this._formatPhone(phone);
+        const numberId = await this.client.getNumberId(formatted.replace('@c.us', ''));
+        return { registered: !!numberId };
+    }
+
     async sendMessage(phone, message) {
         this._assertReady();
         const formatted = this._formatPhone(phone);

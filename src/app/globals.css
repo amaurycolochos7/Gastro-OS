@@ -612,6 +612,9 @@ select.form-input option {
   margin-left: 60px;
   padding: var(--spacing-lg);
   min-height: 100vh;
+  /* En Safari de iPad 100vh es MÁS alto que lo visible (cuenta la barra del navegador): con 100vh
+     la página del POS tenía scroll vertical aunque el POS midiera justo la pantalla. */
+  min-height: var(--app-h, 100vh);
   transition: margin-left 0.2s ease;
 }
 
@@ -8069,6 +8072,7 @@ select.form-input option {
   grid-template-columns: 1.5fr 420px 340px;
   gap: 0;
   height: calc(100vh - 80px);
+  height: calc(var(--app-h, 100vh) - 80px);
   overflow: hidden;
   background: #F4F6FA;
   border-radius: 12px;
@@ -9044,6 +9048,36 @@ select.form-input option {
   color: #DC2626;
 }
 
+/* Aviso de WhatsApp bajo el teléfono (número sin WhatsApp / sesión desconectada) */
+.pos-wa-hint {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #4B5563;
+  background: #F3F4F6;
+}
+
+.pos-wa-hint.ok {
+  color: #047857;
+  background: #ECFDF5;
+}
+
+.pos-wa-hint.bad,
+.pos-wa-hint.warn {
+  color: #B91C1C;
+  background: #FEF2F2;
+  font-weight: 600;
+}
+
+.pos-wa-hint a {
+  margin-left: 8px;
+  color: #4F46E5;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 /* Datos de entrega en la tarjeta de cuenta abierta */
 .pos-card-delivery {
   font-size: 12px;
@@ -9184,7 +9218,10 @@ select.form-input option {
   .pos-layout-v2 {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 64px);
+    /* .main-content en móvil: 72 px arriba (encabezado) + 16 px abajo = 88 px.
+       Con 64 sobraban 24 px y la página del POS tenía scroll vertical (iPad en vertical). */
+    height: calc(100vh - 88px);
+    height: calc(var(--app-h, 100vh) - 88px);
     gap: 0;
     border-radius: 0;
   }

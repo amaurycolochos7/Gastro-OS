@@ -1,4 +1,22 @@
 import { createClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/auth-user'
+
+/** Cualquier miembro activo (cajero incluido): para lo que necesita el POS (estado y comprobar números).
+ *  Sesión verificada localmente con el JWKS (getAuthUser): el POS lo consulta seguido. */
+export async function requireActiveMember(): Promise<{ userId: string; businessId: string } | null> {
+    const supabase = await createClient()
+    const user = await getAuthUser(supabase)
+    if (!user) return null
+    const { data: membership } = await supabase
+        .from('business_memberships')
+        .select('business_id')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .limit(1)
+        .maybeSingle()
+    if (!membership) return null
+    return { userId: user.id, businessId: membership.business_id }
+}
 
 /**
  * Para las rutas /api/whatsapp/*: el middleware deja pasar /api sin sesión, así que cada ruta

@@ -97,7 +97,7 @@ function quickCashAmounts(total: number): number[] {
 export default function POSPage() {
     const supabase = createClient()
     // Negocio y usuario ya vienen del layout (servidor): sin getUser + membresía desde el navegador.
-    const { businessId: ctxBusinessId, userId: ctxUserId } = useBusiness()
+    const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole } = useBusiness()
 
     // Core data
     const [categories, setCategories] = useState<Category[]>([])
@@ -121,6 +121,10 @@ export default function POSPage() {
     const [tableNumber, setTableNumber] = useState('')
     // Teléfono del cliente (opcional). Si se pone, le llegan los avisos del pedido por WhatsApp.
     const [customerPhone, setCustomerPhone] = useState('')
+    // WhatsApp: ¿está conectado? y ¿el teléfono escrito tiene WhatsApp? (avisa de números mal escritos
+    // ANTES de guardar: un dígito mal puesto dejaba al cliente sin resumen ni aviso de "en camino").
+    const [waState, setWaState] = useState<{ enabled: boolean; connected: boolean } | null>(null)
+    const [waNumber, setWaNumber] = useState<{ phone: string; status: 'checking' | 'yes' | 'no' | 'unknown' } | null>(null)
     // Pedidos por teléfono (llevar / domicilio): dirección, referencia y con cuánto paga.
     const [deliveryAddress, setDeliveryAddress] = useState('')
     const [deliveryReference, setDeliveryReference] = useState('')
@@ -275,6 +279,36 @@ export default function POSPage() {
     }, [businessId, supabase])
 
     useEffect(() => { loadData() }, [loadData])
+
+    // Estado de WhatsApp: al abrir y cada 2 min (si se desconecta, el POS lo avisa).
+    useEffect(() => {
+        const load = () => fetch('/api/whatsapp/state', { cache: 'no-store' })
+            .then(r => (r.ok ? r.json() : null))
+            .then(d => { if (d) setWaState({ enabled: !!d.enabled, connected: !!d.connected }) })
+            .catch(() => undefined)
+        const first = setTimeout(load, 0)
+        const t = setInterval(load, 120_000)
+        return () => { clearTimeout(first); clearInterval(t) }
+    }, [])
+
+    // ¿El teléfono escrito tiene WhatsApp? Se pregunta 0.5 s después de dejar de escribir.
+    const typedPhone = normalizePhone(customerPhone)
+    const waEnabled = !!waState?.enabled
+    useEffect(() => {
+        if (!typedPhone || !waEnabled) return
+        const t = setTimeout(async () => {
+            setWaNumber({ phone: typedPhone, status: 'checking' })
+            try {
+                const r = await fetch(`/api/whatsapp/state?phone=${typedPhone}`, { cache: 'no-store' })
+                const d = r.ok ? await r.json() : null
+                if (d && typeof d.connected === 'boolean') setWaState({ enabled: !!d.enabled, connected: d.connected })
+                setWaNumber({ phone: typedPhone, status: (d?.number as 'yes' | 'no' | 'unknown') ?? 'unknown' })
+            } catch {
+                setWaNumber({ phone: typedPhone, status: 'unknown' })
+            }
+        }, 500)
+        return () => clearTimeout(t)
+    }, [typedPhone, waEnabled])
     useEffect(() => { if (businessId) loadOpenOrders() }, [businessId, loadOpenOrders])
 
     // ── Realtime ──
@@ -948,6 +982,23 @@ export default function POSPage() {
                             </>
                         )}
                     </div>
+
+                    {/* WhatsApp: número sin WhatsApp (probable error de dedo) o sesión desconectada */}
+                    {waState?.enabled && !waState.connected && (
+                        <div className="pos-wa-hint warn">
+                            <span>⚠ WhatsApp desconectado: los avisos a clientes esperan hasta reconectarlo.</span>
+                            {ctxRole === 'OWNER' && <a href="/dashboard/settings/whatsapp">Reconectar</a>}
+                        </div>
+                    )}
+                    {typedPhone && waNumber && waNumber.phone === typedPhone && waNumber.status !== 'unknown' && (
+                        <div className={`pos-wa-hint ${waNumber.status === 'yes' ? 'ok' : waNumber.status === 'no' ? 'bad' : ''}`}>
+                            <span>
+                                {waNumber.status === 'checking' && 'Revisando si el número tiene WhatsApp…'}
+                                {waNumber.status === 'yes' && '✓ Tiene WhatsApp: le llegarán los avisos del pedido'}
+                                {waNumber.status === 'no' && `⚠ ${formatPhone(typedPhone)} no tiene WhatsApp. Revisa el número (no le llegarán avisos)`}
+                            </span>
+                        </div>
+                    )}
 
                     {/* Fila 3: tipo de servicio */}
                     {!editingOrderId && (

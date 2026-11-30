@@ -44,6 +44,19 @@ router.get('/:key/status', (req, res) => {
 
 // GET /sessions/:key/qr - el QR como PNG en dataURL y, si se está vinculando con código, el código vigente (con solo los
 // últimos 4 dígitos del número). En modo código no hay QR (qr: null). Nunca se guarda: vive en memoria.
+// GET /sessions/:key/check-number?phone=52XXXXXXXXXX → { registered } — ¿ese número tiene WhatsApp? (no envía nada)
+router.get('/:key/check-number', async (req, res) => {
+    const session = req.app.get('sessionManager').getSession(req.params.key);
+    if (!session || !session.isConnected) return res.status(503).json({ error: 'session_not_ready', code: 'SESSION_NOT_READY' });
+    const phone = String(req.query.phone || '').replace(/\D/g, '');
+    if (!/^\d{8,15}$/.test(phone)) return res.status(400).json({ error: 'Número inválido', code: 'BAD_PHONE' });
+    try {
+        res.json(await session.checkNumber(phone));
+    } catch (err) {
+        res.status(500).json({ error: err.message, code: 'CHECK_FAILED' });
+    }
+});
+
 router.get('/:key/qr', async (req, res) => {
     const session = req.app.get('sessionManager').getSession(req.params.key);
     const qrString = session?.lastQr || null;

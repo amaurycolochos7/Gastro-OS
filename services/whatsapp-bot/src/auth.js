@@ -28,9 +28,9 @@ export function scopeOf(method, rawPath) {
     if (method === 'POST' && (p === '/messages/send' || p === '/messages/send-image')) return 'send';
     if (p === '/chats' || p.startsWith('/chats/')) return 'chats';
     if (p === '/sessions' || p === '/sessions/disk') return 'session';
-    const m = /^\/sessions\/[^/]+\/(status|qr|start|logout|pause|resume|pair)$/.exec(p);
+    const m = /^\/sessions\/[^/]+\/(status|qr|check-number|start|logout|pause|resume|pair)$/.exec(p);
     if (m) {
-        const read = m[1] === 'status' || m[1] === 'qr';
+        const read = m[1] === 'status' || m[1] === 'qr' || m[1] === 'check-number';
         if (read && method === 'GET') return 'status';
         if (!read && method === 'POST') return 'session';
     }
