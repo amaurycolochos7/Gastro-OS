@@ -1326,6 +1326,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public;
+REVOKE EXECUTE ON FUNCTION get_cash_register_summary(uuid) FROM anon;
 
 CREATE OR REPLACE FUNCTION enforce_daily_payment_limit()
 RETURNS TRIGGER AS $$
@@ -1417,6 +1418,8 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 REVOKE ALL ON FUNCTION apply_plan_limits_to_business FROM PUBLIC;
+-- Solo uso interno (desde otras funciones SECURITY DEFINER): sin EXECUTE para anon/authenticated.
+REVOKE EXECUTE ON FUNCTION apply_plan_limits_to_business(uuid, uuid) FROM anon, authenticated;
 
 -- RPC transaccional de onboarding: crea negocio + OWNER + trial + límites
 -- (versión final: incluye check de blocked_users)
@@ -1555,6 +1558,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 REVOKE ALL ON FUNCTION get_subscription_status FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION get_subscription_status TO authenticated;
+REVOKE EXECUTE ON FUNCTION get_subscription_status(uuid) FROM anon;
 
 CREATE OR REPLACE FUNCTION change_business_plan(
   p_business_id uuid,

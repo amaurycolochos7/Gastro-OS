@@ -13,6 +13,12 @@ Estado al 30-nov-2026 (autorizados por el usuario):
   privilegios por defecto de Supabase; se revocó. Probado en local por la API: sin sesión → permiso
   denegado; otro usuario con el UUID del dueño → rechazado; el dueño con su sesión → correcto.
   Permisos finales: `authenticated`, `service_role`, `postgres`.
+- **S5 (nuevo, pendiente de autorización para producción)**: `apply_plan_limits_to_business(negocio, plan)`
+  es SECURITY DEFINER, no valida quién llama y **anon y authenticated pueden ejecutarla**: cualquiera
+  puede ponerle a un negocio los límites de cualquier plan (Premium sin pagar). Además
+  `get_subscription_status` y `get_cash_register_summary` son ejecutables sin sesión.
+  Migración `supabase/revoke-anon-execute.sql` probada en local (usuario → permiso denegado; el admin
+  sigue asignando planes y aplicando límites; 15/15, corte de caja y admin 29/29).
 - **Defecto adicional encontrado y corregido**: al finalizar un corte de caja, el asistente borraba el
   resumen al cerrarse, así que no aparecía "Corte realizado", no se podía imprimir el ticket y la
   pantalla seguía mostrando el turno como activo. Prueba `cash-close`: corte completo con ticket.
