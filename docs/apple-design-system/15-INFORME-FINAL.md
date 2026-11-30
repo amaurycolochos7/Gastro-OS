@@ -108,3 +108,14 @@ No se asigna una calificación mayor sin esas evidencias.
 | Ticket | Categoría abreviada si el nombre no la dice («Hamb. Grande», «Frappe Gansito»); ESC/POS y navegador más compactos con el mismo tamaño de letra (80 mm: ~26 líneas en un domicilio de 4 productos). | `unit/il.test.ts` 12/12 · `unit/ticket.test.ts` |
 
 Pruebas unitarias: `node --import ./scripts/design-system/unit/register.mjs scripts/design-system/unit/voice.test.ts`.
+
+### Dictado: grabación + transcripción en el servidor (30-nov-2026)
+Edge (Android) y Safari no traen reconocimiento de voz integrado, así que el dictado no pedía el permiso
+del micrófono. Ahora la página **graba el audio** (MediaRecorder: pide permiso en Edge, Safari, Chrome,
+Android e iOS 14.3+) y lo transcribe `/api/pos/voice` con el **Whisper de AquíCompras** del mismo VPS
+(decisión del usuario: reusar en vez de otro servicio). El menú del negocio va como vocabulario.
+- Infra: `aquicompras-whisper` conectado también a `dokploy-network`; GastroOS con `WHISPER_URL` y
+  `WHISPER_TOKEN` (Dokploy; respaldo de variables en `/root/backups`). **Si AquíCompras se vuelve a
+  desplegar, hay que reconectar la red** (`docker network connect dokploy-network aquicompras-whisper`).
+- Medido en producción: 21 s de audio → 7 s (12 s si el modelo estaba descargado); webm del navegador → OK.
+- Sin grabadora (iPad iOS 12): se escribe el pedido. Pruebas: `e2e/voice-record.cjs` (micrófono simulado).

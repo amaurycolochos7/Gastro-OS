@@ -285,8 +285,9 @@ export function parseVoiceOrder(raw: string, products: CatalogProduct[]): VoiceD
         let addr = refAt > 0 ? original.slice(0, refAt) : original
         let ref = refAt > 0 ? original.slice(refAt) : ''
         addr = addr.replace(/\b(est[aá]|queda|que\s+est[aá])\s+en\s+(el|la)?\s*/gi, ', ').replace(/^[\s,]+|[\s,.]+$/g, '')
-        // "la colonia Centro" → "colonia Centro"
+        // "la colonia Centro" → "colonia Centro"; "…Joaquín, en el barrio El Pozo" → "…Joaquín, barrio El Pozo"
         addr = addr.replace(/^(la|el)\s+(?=(colonia|calle|avenida|barrio|privada|fraccionamiento|casa|esquina|andador)\b)/i, '')
+        addr = addr.replace(/,\s*en\s+(el|la)\s+(?=(colonia|calle|avenida|barrio|privada|fraccionamiento|esquina|andador)\b)/gi, ', ')
         ref = ref.replace(/^[\s,]+|[\s,.]+$/g, '')
         draft.address = capFirst(cleanSpaces(addr.replace(/\s*,\s*,/g, ',')))
         draft.reference = capFirst(cleanSpaces(ref))

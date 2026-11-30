@@ -711,6 +711,14 @@
   box-shadow: var(--shadow-raised);
 }
 
+.voice-mic.is-busy,
+.voice-mic:disabled {
+  background: var(--surface-2);
+  color: var(--accent);
+  cursor: progress;
+  box-shadow: none;
+}
+
 .voice-mic.is-on {
   background: var(--danger);
   animation: voice-pulse 1.4s ease-in-out infinite;

@@ -4,8 +4,10 @@
 // el número es…"), se interpreta contra el menú y se muestra una VISTA PREVIA editable. Nada se guarda
 // hasta "Pasar a la orden": ahí se llena la orden del POS y se envía con el flujo normal.
 //
-// Voz: reconocimiento del navegador (Chrome/Edge, Android, iPhone/iPad con iOS 14.5+). Donde no existe
-// (p. ej. iPad con iOS 12) se escribe o se usa el micrófono del teclado: el resto funciona igual.
+// Voz: se GRABA el audio en el navegador (pide permiso de micrófono; funciona en Edge, Safari, Chrome,
+// Android y iPhone/iPad con iOS 14.3+) y se transcribe en el servidor (/api/pos/voice → Whisper) con
+// el menú del negocio como vocabulario. Si el navegador no puede grabar pero tiene reconocimiento
+// propio, se usa ese. Si no tiene ninguno (iPad con iOS 12) se escribe el pedido.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal } from '@/components/ui/Overlay'
@@ -77,7 +79,17 @@ export function VoiceOrderModal({
     const [service, setService] = useState<VoiceServiceType>(defaultService)
     const recRef = useRef<SpeechRecognitionLike | null>(null)
     const wantRef = useRef(false)
-    const supported = useMemo(() => !!getSpeech(), [])
+    // Grabación (MediaRecorder) → transcripción en el servidor
+    const mediaRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: ReturnType<typeof setTimeout> | null } | null>(null)
+    const [transcribing, setTranscribing] = useState(false)
+    const [seconds, setSeconds] = useState(0)
+    const engine: 'record' | 'speech' | 'none' = useMemo(() => {
+        if (typeof window === 'undefined') return 'none'
+        const canRecord = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') && typeof window.MediaRecorder !== 'undefined'
+        if (canRecord) return 'record'
+        return getSpeech() ? 'speech' : 'none'
+    }, [])
+    const supported = engine !== 'none'
 
     const catalog: CatalogProduct[] = useMemo(() => {
         const cat = new Map(categories.map((c) => [c.id, c.name]))
@@ -103,19 +115,106 @@ export function VoiceOrderModal({
     // Reiniciar al abrir
     useEffect(() => {
         if (!open) return
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setStep('dictate'); setFinalText(''); setInterim(''); setDraft(null); setMicError(null); setService(defaultService)
-        return () => { wantRef.current = false; try { recRef.current?.abort() } catch { /* nada */ } }
+        return () => {
+            wantRef.current = false
+            try { recRef.current?.abort() } catch { /* nada */ }
+            releaseMic()
+        }
     }, [open, defaultService])
+
+    // Cronómetro mientras se graba
+    useEffect(() => {
+        if (!listening || engine !== 'record') return
+        const started = Date.now()
+        const t = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250)
+        return () => clearInterval(t)
+    }, [listening, engine])
+
+    /** Apaga el micrófono (el indicador rojo del navegador desaparece). */
+    function releaseMic() {
+        const m = mediaRef.current
+        if (!m) return
+        if (m.timer) clearTimeout(m.timer)
+        m.stream.getTracks().forEach((t) => t.stop())
+        mediaRef.current = null
+    }
 
     const stopListening = () => {
         wantRef.current = false
         setListening(false)
         setInterim('')
+        if (engine === 'record') {
+            const m = mediaRef.current
+            if (m && m.rec.state !== 'inactive') { try { m.rec.stop() } catch { releaseMic() } }
+            return
+        }
         try { recRef.current?.stop() } catch { /* nada */ }
     }
 
+    const MAX_SECONDS = 85
+
+    async function startRecording() {
+        setMicError(null)
+        let stream: MediaStream
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+        } catch (e) {
+            const name = (e as { name?: string })?.name || ''
+            setMicError(name === 'NotAllowedError' || name === 'SecurityError'
+                ? 'El navegador no dio permiso al micrófono. Toca el candado (o «aA» en Safari) junto a la dirección de la página → Micrófono → Permitir, y vuelve a tocar el botón.'
+                : name === 'NotFoundError' ? 'No se encontró un micrófono en este equipo.'
+                    : 'No se pudo usar el micrófono. Cierra otras apps que lo estén usando e inténtalo de nuevo.')
+            return
+        }
+        const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+        const mime = types.find((t) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t)) || ''
+        let rec: MediaRecorder
+        try {
+            rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 32000 })
+        } catch {
+            rec = new MediaRecorder(stream)
+        }
+        const chunks: Blob[] = []
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data) }
+        rec.onstop = () => {
+            const type = rec.mimeType || mime || 'audio/webm'
+            releaseMic()
+            setListening(false)
+            const blob = new Blob(chunks, { type })
+            if (blob.size < 1000) { setMicError('No se escuchó nada. Toca el micrófono y habla cerca del equipo.'); return }
+            void transcribe(blob, type)
+        }
+        const timer = setTimeout(() => { if (rec.state !== 'inactive') rec.stop() }, MAX_SECONDS * 1000)
+        mediaRef.current = { rec, stream, chunks, timer }
+        setSeconds(0)
+        rec.start(1000)
+        setListening(true)
+    }
+
+    async function transcribe(blob: Blob, type: string) {
+        setTranscribing(true)
+        try {
+            const ext = /mp4/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm'
+            const fd = new FormData()
+            fd.append('audio', blob, `dictado.${ext}`)
+            const res = await fetch('/api/pos/voice', { method: 'POST', body: fd })
+            const data = await res.json().catch(() => ({})) as { text?: string; error?: string }
+            if (!res.ok || !data.text) { setMicError(data.error || 'No se pudo transcribir. Intenta de nuevo.'); return }
+            const text = data.text.trim()
+            const combined = finalText.trim() ? `${finalText.trim()} ${text}` : text
+            setFinalText(combined)
+            // Directo a la revisión: ahí se corrige lo que haga falta
+            interpretText(combined)
+        } catch {
+            setMicError('Sin conexión: no se pudo transcribir. Revisa el internet e inténtalo de nuevo.')
+        } finally {
+            setTranscribing(false)
+        }
+    }
+
     const startListening = () => {
+        if (engine === 'record') { void startRecording(); return }
         const Ctor = getSpeech()
         if (!Ctor) return
         setMicError(null)
@@ -157,12 +256,16 @@ export function VoiceOrderModal({
 
     const fullText = `${finalText}${interim ? ` ${interim}` : ''}`.trim()
 
-    const interpret = () => {
-        if (listening) stopListening()
-        const d = parseVoiceOrder(fullText, catalog)
+    function interpretText(text: string) {
+        const d = parseVoiceOrder(text, catalog)
         setDraft(d)
         setService(d.serviceType || (d.address ? 'delivery' : defaultService))
         setStep('review')
+    }
+
+    const interpret = () => {
+        if (listening) stopListening()
+        interpretText(fullText)
     }
 
     const patch = (p: Partial<VoiceDraft>) => setDraft((d) => (d ? { ...d, ...p } : d))
@@ -203,7 +306,7 @@ export function VoiceOrderModal({
             footer={step === 'dictate' ? (
                 <>
                     <Button variant="secondary" size="lg" onClick={() => { stopListening(); onClose() }}>Cancelar</Button>
-                    <Button variant="primary" size="lg" onClick={interpret} disabled={!fullText}>Revisar pedido</Button>
+                    <Button variant="primary" size="lg" onClick={interpret} disabled={!fullText || listening || transcribing}>Revisar pedido</Button>
                 </>
             ) : (
                 <>
@@ -219,21 +322,24 @@ export function VoiceOrderModal({
                     {supported ? (
                         <button
                             type="button"
-                            className={`voice-mic ${listening ? 'is-on' : ''}`}
+                            className={`voice-mic ${listening ? 'is-on' : ''} ${transcribing ? 'is-busy' : ''}`}
                             onClick={listening ? stopListening : startListening}
+                            disabled={transcribing}
                             aria-pressed={listening}
-                            aria-label={listening ? 'Detener dictado' : 'Empezar a dictar'}
+                            aria-label={listening ? 'Terminar y revisar' : 'Empezar a dictar'}
                         >
-                            <Icon name={listening ? 'stop' : 'mic'} size={32} />
+                            {transcribing ? <span className="ui-spinner ui-spinner--lg" aria-hidden="true" /> : <Icon name={listening ? 'stop' : 'mic'} size={32} />}
                         </button>
                     ) : (
                         <InlineAlert tone="info">
-                            Este navegador no permite dictar aquí. Toca el cuadro y usa el <b>micrófono del teclado</b>, o escribe el pedido.
+                            Este navegador no puede grabar audio (por ejemplo, un iPad con iOS 12). Escribe el pedido en el cuadro y toca «Revisar pedido».
                         </InlineAlert>
                     )}
                     {supported && (
                         <p className="voice-status" aria-live="polite">
-                            {listening ? 'Escuchando… toca para terminar' : finalText ? 'Toca el micrófono para seguir dictando' : 'Toca el micrófono y habla'}
+                            {transcribing ? 'Convirtiendo a texto…'
+                                : listening ? (engine === 'record' ? `Grabando ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · toca para terminar` : 'Escuchando… toca para terminar')
+                                    : finalText ? 'Toca el micrófono para seguir dictando' : 'Toca el micrófono, di el pedido y vuelve a tocarlo al terminar'}
                         </p>
                     )}
                     {micError && <InlineAlert tone="warning">{micError}</InlineAlert>}
