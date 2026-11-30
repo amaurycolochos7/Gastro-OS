@@ -1,9 +1,12 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
+import { Page, PageHeader, Section } from '@/components/ui/Page'
+import { Card, StatCard, ListGroup, ListRow } from '@/components/ui/Data'
+import { ButtonLink } from '@/components/ui/Button'
+import { EmptyState, LoadingState, InlineAlert, ProgressBar } from '@/components/ui/Feedback'
 
 interface DailySales {
     date: string
@@ -220,144 +223,101 @@ export default function ReportsPage() {
         const date = new Date(dateStr + 'T12:00:00')
         return date.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' })
     }
+    const money = (n: number) => `$${n.toFixed(2)}`
 
     if (businessLoading || loading) {
-        return (
-            <div className="reports-page">
-                <div className="page-header">
-                    <h1>Reportes</h1>
-                </div>
-                <div className="card">
-                    <p className="text-muted">Cargando reportes...</p>
-                </div>
-            </div>
-        )
+        return <Page><PageHeader title="Reportes" subtitle="Últimos 7 días" /><LoadingState label="Calculando reportes…" /></Page>
     }
 
     return (
-        <div className="reports-page">
-            <div className="page-header">
-                <div>
-                    <Link href="/dashboard" className="breadcrumb-link">
-                        ← Volver al Dashboard
-                    </Link>
-                    <h1>Reportes</h1>
-                    <p className="text-muted">Últimos 7 días</p>
-                </div>
-            </div>
+        <Page>
+            <PageHeader
+                title="Reportes"
+                subtitle="Últimos 7 días"
+                actions={<ButtonLink href="/dashboard/analytics" variant="secondary" leadingIcon="chart">Ver analítica del mes</ButtonLink>}
+            />
 
-            {/* Resumen Financiero Expandido */}
-            <div className="reports-summary" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-                <div className="report-stat-card">
-                    <span className="report-stat-label">Ingresos</span>
-                    <span className="report-stat-value text-success">${financials.revenue.toFixed(2)}</span>
-                    <span className="report-stat-sub">{financials.salesCount} ventas</span>
-                </div>
-                <div className="report-stat-card">
-                    <span className="report-stat-label">Gastos</span>
-                    <span className="report-stat-value text-danger">-${financials.expenses.toFixed(2)}</span>
-                </div>
-                <div className="report-stat-card" style={{ background: financials.netIncome >= 0 ? '#ecfdf5' : '#fef2f2' }}>
-                    <span className="report-stat-label">Utilidad Neta</span>
-                    <span className="report-stat-value" style={{ color: financials.netIncome >= 0 ? '#16a34a' : '#dc2626' }}>
-                        ${financials.netIncome.toFixed(2)}
-                    </span>
-                    <span className="report-stat-sub">
-                        Margen: <strong>{financials.margin.toFixed(1)}%</strong>
-                    </span>
-                </div>
-                <div className="report-stat-card">
-                    <span className="report-stat-label">Ticket Promedio</span>
-                    <span className="report-stat-value">${financials.avgTicket.toFixed(2)}</span>
-                </div>
+            <div className="ui-stat-grid">
+                <StatCard label="Ingresos" value={money(financials.revenue)} hint={`${financials.salesCount} ${financials.salesCount === 1 ? 'venta' : 'ventas'}`} />
+                <StatCard label="Gastos" value={`−${money(financials.expenses)}`} hint="Registrados en el periodo" />
+                <StatCard
+                    label="Utilidad neta"
+                    value={<span style={{ color: financials.netIncome >= 0 ? 'var(--success)' : 'var(--danger)' }}>{financials.netIncome < 0 ? '−' : ''}{money(Math.abs(financials.netIncome))}</span>}
+                    hint={`Margen ${financials.margin.toFixed(1)}%`}
+                />
+                <StatCard label="Ticket promedio" value={money(financials.avgTicket)} />
             </div>
 
             {openOrdersCount > 0 && (
-                <div style={{
-                    marginTop: '1rem',
-                    padding: '0.75rem 1rem',
-                    background: '#fff7ed',
-                    border: '1px solid #fed7aa',
-                    borderRadius: '8px',
-                    color: '#c2410c',
-                    fontSize: '0.9rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem'
-                }}>
-                    <span>⚠️</span>
-                    <strong>Atención operativa:</strong>
-                    <span>Tienes {openOrdersCount} venta(s) cobrada(s) que aún no se han cerrado en cocina.</span>
+                <div style={{ marginTop: 'var(--space-4)' }}>
+                    <InlineAlert tone="warning" title="Atención operativa">
+                        Tienes {openOrdersCount} {openOrdersCount === 1 ? 'venta cobrada' : 'ventas cobradas'} que aún no se cierran en cocina.
+                    </InlineAlert>
                 </div>
             )}
 
-            <div className="reports-grid">
-                {/* Ventas por día */}
-                <div className="card report-section">
-                    <h3 className="report-section-title">Ventas por dia</h3>
-                    <div className="daily-chart">
-                        {dailySales.map(day => (
-                            <div key={day.date} className="daily-bar-container">
-                                <div className="daily-bar-wrapper">
-                                    <div
-                                        className="daily-bar"
-                                        style={{ height: `${(day.total / getMaxSales()) * 100}%` }}
-                                        title={`$${day.total.toFixed(2)} - ${day.orders} ventas`}
-                                    />
-                                </div>
-                                <span className="daily-label">{formatDate(day.date)}</span>
-                                <span className="daily-amount">${day.total.toFixed(0)}</span>
+            <div className="reports-layout">
+                <Section title="Ventas por día" id="ventas-dia">
+                    <Card pad={false} className="ui-chart">
+                        {dailySales.length === 0 ? (
+                            <EmptyState compact icon="chart" title="Sin ventas en el periodo" />
+                        ) : (
+                            <div className="ui-bars" role="img" aria-label="Ventas por día de los últimos 7 días">
+                                {dailySales.map(day => (
+                                    <div key={day.date} className="ui-bars__col" title={`${money(day.total)} · ${day.orders} ventas`}>
+                                        <span className="ui-bars__value">${day.total.toFixed(0)}</span>
+                                        <div className="ui-bars__bar" style={{ height: `${Math.max(2, (day.total / getMaxSales()) * 100)}%` }} />
+                                        <span className="ui-bars__label">{formatDate(day.date)}</span>
+                                    </div>
+                                ))}
                             </div>
-                        ))}
-                    </div>
-                </div>
+                        )}
+                    </Card>
+                </Section>
 
-                {/* Gastos por categoría */}
-                <div className="card report-section">
-                    <h3 className="report-section-title">Gastos por categoría</h3>
+                <Section title="Gastos por categoría" id="gastos">
                     {expenseCategories.length === 0 ? (
-                        <p className="text-muted empty-message">No hay gastos registrados</p>
+                        <Card>
+                            <EmptyState
+                                compact
+                                icon="receipt"
+                                title="Sin gastos registrados"
+                                description="GastroOS todavía no tiene una pantalla para capturar gastos; aquí aparecerán los que existan en el sistema."
+                            />
+                        </Card>
                     ) : (
-                        <div className="expenses-list" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                        <ListGroup>
                             {expenseCategories.map(cat => (
-                                <div key={cat.name} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', fontWeight: 500 }}>
-                                        <span>{cat.name}</span>
-                                        <span>${cat.total.toFixed(2)} ({cat.percentage.toFixed(0)}%)</span>
+                                <div key={cat.name} className="ui-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-3)' }}>
+                                        <span className="ui-row__title">{cat.name}</span>
+                                        <span className="ui-row__value">{money(cat.total)} · {cat.percentage.toFixed(0)}%</span>
                                     </div>
-                                    <div style={{ width: '100%', height: '8px', background: '#f1f5f9', borderRadius: '4px', overflow: 'hidden' }}>
-                                        <div style={{
-                                            width: `${cat.percentage}%`,
-                                            height: '100%',
-                                            background: '#ef4444',
-                                            borderRadius: '4px'
-                                        }} />
-                                    </div>
+                                    <ProgressBar value={cat.percentage} max={100} label={`Gastos de ${cat.name}`} />
                                 </div>
                             ))}
-                        </div>
+                        </ListGroup>
                     )}
-                </div>
-
-                {/* Productos más vendidos */}
-                <div className="card report-section" style={{ gridColumn: '1 / -1' }}>
-                    <h3 className="report-section-title">Productos mas vendidos (Top 10)</h3>
-                    {topProducts.length === 0 ? (
-                        <p className="text-muted empty-message">No hay ventas en este período</p>
-                    ) : (
-                        <div className="top-products-list">
-                            {topProducts.map((product, index) => (
-                                <div key={product.name} className="top-product-row">
-                                    <span className="top-product-rank">{index + 1}.</span>
-                                    <span className="top-product-name">{product.name}</span>
-                                    <span className="top-product-qty">{product.quantity} uds</span>
-                                    <span className="top-product-revenue text-success">+${product.revenue.toFixed(2)}</span>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
+                </Section>
             </div>
-        </div>
+
+            <Section title="Productos más vendidos" description="Top 10 del periodo" id="top">
+                {topProducts.length === 0 ? (
+                    <Card><EmptyState compact icon="package" title="Sin ventas en este periodo" /></Card>
+                ) : (
+                    <ListGroup>
+                        {topProducts.map((product, index) => (
+                            <ListRow
+                                key={product.name}
+                                leading={<span className="ui-avatar ui-avatar--sm tabular">{index + 1}</span>}
+                                title={product.name}
+                                subtitle={`${product.quantity} unidades`}
+                                value={money(product.revenue)}
+                            />
+                        ))}
+                    </ListGroup>
+                )}
+            </Section>
+        </Page>
     )
 }

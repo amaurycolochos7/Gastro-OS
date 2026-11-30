@@ -3,11 +3,27 @@
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
+import { Page, PageHeader, Section } from '@/components/ui/Page'
+import { StatCard, DataTable } from '@/components/ui/Data'
+import { Button } from '@/components/ui/Button'
+import { EmptyState, LoadingState } from '@/components/ui/Feedback'
+import { ListRow } from '@/components/ui/Data'
+import { capitalize } from '@/lib/format'
 
 interface ProductSale {
     name: string
     quantity: number
     revenue: number
+}
+
+/** Rango: del primer día del mes actual hasta ahora (mismo rango de siempre). */
+function monthRange() {
+    const now = new Date()
+    return {
+        firstDay: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(),
+        today: now.toISOString(),
+        monthName: now.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }),
+    }
 }
 
 export default function AnalyticsPage() {
@@ -18,17 +34,17 @@ export default function AnalyticsPage() {
     const [totalRevenue, setTotalRevenue] = useState(0)
     const [totalItemsSold, setTotalItemsSold] = useState(0)
     const [loading, setLoading] = useState(true)
+    const [monthName] = useState(() => monthRange().monthName)
 
-    const now = new Date()
-    const monthName = now.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' })
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
-    const today = now.toISOString()
-
+    // Corrección: antes `today` se recalculaba en cada render y estaba en las
+    // dependencias del useCallback → el efecto se re-ejecutaba sin fin y la
+    // página repetía las consultas en bucle. Ahora el rango se calcula al cargar.
     const loadAnalytics = useCallback(async () => {
         if (!businessId) return
         setLoading(true)
+        const { firstDay, today } = monthRange()
 
-        // Obtener payments pagados del mes actual
+        // Pagos cobrados del mes actual
         const { data: payments } = await supabase
             .from('payments')
             .select('order_id')
@@ -47,7 +63,6 @@ export default function AnalyticsPage() {
 
         const orderIds = payments.map(p => p.order_id)
 
-        // Obtener items de esas órdenes
         const { data: items } = await supabase
             .from('order_items')
             .select('name_snapshot, quantity, price_snapshot')
@@ -61,7 +76,7 @@ export default function AnalyticsPage() {
             return
         }
 
-        // Agrupar por producto
+        // Agrupar por producto (misma fórmula de siempre)
         const salesMap = new Map<string, { quantity: number; revenue: number }>()
         let totalRev = 0
         let totalItems = 0
@@ -77,7 +92,6 @@ export default function AnalyticsPage() {
             totalItems += item.quantity
         }
 
-        // Convertir a array y ordenar por cantidad descendente
         const salesArray: ProductSale[] = Array.from(salesMap.entries())
             .map(([name, data]) => ({ name, ...data }))
             .sort((a, b) => b.quantity - a.quantity)
@@ -86,112 +100,60 @@ export default function AnalyticsPage() {
         setTotalRevenue(totalRev)
         setTotalItemsSold(totalItems)
         setLoading(false)
-    }, [businessId, supabase, firstDay, today])
+    }, [businessId, supabase])
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (patrón original)
         loadAnalytics()
     }, [loadAnalytics])
 
-    if (loading) {
-        return (
-            <div className="analytics-page">
-                <div className="analytics-loading">
-                    <div className="spinner" />
-                    <p>Cargando analítica...</p>
-                </div>
-            </div>
-        )
-    }
+    const money = (n: number) => `$${n.toFixed(2)}`
+    const maxQty = productSales[0]?.quantity || 1
 
     return (
-        <div className="analytics-page">
-            <div className="analytics-header">
-                <div>
-                    <h1>Analítica de Ventas</h1>
-                    <p className="text-muted" style={{ textTransform: 'capitalize' }}>
-                        {monthName} — del día 1 al {now.getDate()}
-                    </p>
-                </div>
-                <button className="btn btn-secondary btn-sm" onClick={loadAnalytics}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="23 4 23 10 17 10" />
-                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                    </svg>
-                    Actualizar
-                </button>
-            </div>
+        <Page>
+            <PageHeader
+                title="Analítica de ventas"
+                subtitle={capitalize(monthName)}
+                actions={<Button variant="secondary" leadingIcon="refresh" onClick={loadAnalytics} loading={loading}>Actualizar</Button>}
+            />
 
-            {/* Summary Cards */}
-            <div className="analytics-summary">
-                <div className="analytics-card-summary">
-                    <span className="analytics-card-icon">$</span>
-                    <div>
-                        <div className="analytics-card-value">${totalRevenue.toFixed(2)}</div>
-                        <div className="analytics-card-label">Ingresos del mes</div>
+            {loading && productSales.length === 0 ? (
+                <LoadingState label="Calculando ventas del mes…" />
+            ) : (
+                <>
+                    <div className="ui-stat-grid">
+                        <StatCard label="Ingresos del mes" value={money(totalRevenue)} />
+                        <StatCard label="Productos vendidos" value={String(totalItemsSold)} hint="Unidades" />
+                        <StatCard label="Productos distintos" value={String(productSales.length)} />
                     </div>
-                </div>
-                <div className="analytics-card-summary">
-                    <span className="analytics-card-icon">#</span>
-                    <div>
-                        <div className="analytics-card-value">{totalItemsSold}</div>
-                        <div className="analytics-card-label">Productos vendidos</div>
-                    </div>
-                </div>
-                <div className="analytics-card-summary">
-                    <span className="analytics-card-icon">*</span>
-                    <div>
-                        <div className="analytics-card-value">{productSales.length}</div>
-                        <div className="analytics-card-label">Productos distintos</div>
-                    </div>
-                </div>
-            </div>
 
-            {/* Products Table */}
-            <div className="card analytics-table-card">
-                <h3 className="analytics-table-title">Ventas por producto</h3>
-                {productSales.length === 0 ? (
-                    <div className="analytics-empty">
-                        <span className="analytics-empty-icon">--</span>
-                        <p>No hay ventas registradas este mes.</p>
-                        <p className="text-muted text-sm">Las ventas aparecerán a medida que se registren pagos.</p>
-                    </div>
-                ) : (
-                    <div className="analytics-table-wrapper">
-                        <table className="analytics-table">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Producto</th>
-                                    <th style={{ textAlign: 'right' }}>Cantidad</th>
-                                    <th style={{ textAlign: 'right' }}>Monto</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {productSales.map((product, idx) => (
-                                    <tr key={product.name}>
-                                        <td className="analytics-rank">
-                                            {idx < 3 ? (
-                                                <span className={`analytics-medal medal-${idx + 1}`}>
-                                                    {idx + 1}
-                                                </span>
-                                            ) : (
-                                                <span className="analytics-rank-number">{idx + 1}</span>
-                                            )}
-                                        </td>
-                                        <td className="analytics-product-name">{product.name}</td>
-                                        <td style={{ textAlign: 'right' }}>
-                                            <span className="analytics-qty-badge">{product.quantity}</span>
-                                        </td>
-                                        <td style={{ textAlign: 'right', fontWeight: 600 }}>
-                                            ${product.revenue.toFixed(2)}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
-        </div>
+                    <Section title="Ventas por producto" description="Ordenado por unidades vendidas" id="por-producto">
+                        <DataTable<ProductSale & { rank: number }>
+                            caption="Ventas por producto"
+                            rows={productSales.map((p, i) => ({ ...p, rank: i + 1 }))}
+                            rowKey={(p) => p.name}
+                            empty={<EmptyState icon="chart" title="Sin ventas este mes" description="Las ventas aparecerán a medida que se registren cobros." />}
+                            columns={[
+                                { key: 'rank', header: '#', width: 48, muted: true, render: (p) => <span className="tabular">{p.rank}</span> },
+                                { key: 'name', header: 'Producto', render: (p) => <strong>{p.name}</strong> },
+                                {
+                                    key: 'share', header: 'Participación', render: (p) => (
+                                        <div className="ui-progress" aria-hidden="true" style={{ maxWidth: 220 }}>
+                                            <div className="ui-progress__bar" style={{ width: `${Math.round((p.quantity / maxQty) * 100)}%` }} />
+                                        </div>
+                                    ),
+                                },
+                                { key: 'qty', header: 'Unidades', numeric: true, render: (p) => p.quantity },
+                                { key: 'revenue', header: 'Monto', numeric: true, render: (p) => <strong>{money(p.revenue)}</strong> },
+                            ]}
+                            renderMobile={(p) => (
+                                <ListRow title={`${p.rank}. ${p.name}`} subtitle={`${p.quantity} unidades`} value={money(p.revenue)} />
+                            )}
+                        />
+                    </Section>
+                </>
+            )}
+        </Page>
     )
 }

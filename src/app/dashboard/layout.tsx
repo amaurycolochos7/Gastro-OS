@@ -100,6 +100,7 @@ export default async function DashboardLayout({
                 role: typedMembership.role,
                 userId: user.id,
                 permissionOverrides: business.permission_overrides ?? null,
+                kitchenEnabled: business.kitchen_enabled,
             }}
         >
             <ToastProvider>

@@ -10,6 +10,7 @@ interface BusinessContextType {
     role: Role | null
     userId: string | null
     permissionOverrides: Record<string, string[]> | null
+    kitchenEnabled: boolean
     loading: boolean
 }
 
@@ -19,6 +20,7 @@ const BusinessContext = createContext<BusinessContextType>({
     role: null,
     userId: null,
     permissionOverrides: null,
+    kitchenEnabled: true,
     loading: true,
 })
 
@@ -32,6 +34,7 @@ export interface BusinessInitial {
     role: Role
     userId: string
     permissionOverrides?: Record<string, string[]> | null
+    kitchenEnabled?: boolean
 }
 
 /**
@@ -42,8 +45,8 @@ export interface BusinessInitial {
  */
 export function BusinessProvider({ children, initial }: { children: ReactNode; initial?: BusinessInitial }) {
     const [state, setState] = useState<BusinessContextType>(() => initial
-        ? { ...initial, permissionOverrides: initial.permissionOverrides ?? null, loading: false }
-        : { businessId: null, businessName: null, role: null, userId: null, permissionOverrides: null, loading: true })
+        ? { ...initial, permissionOverrides: initial.permissionOverrides ?? null, kitchenEnabled: initial.kitchenEnabled ?? true, loading: false }
+        : { businessId: null, businessName: null, role: null, userId: null, permissionOverrides: null, kitchenEnabled: true, loading: true })
 
     useEffect(() => {
         if (initial) return
@@ -70,6 +73,7 @@ export function BusinessProvider({ children, initial }: { children: ReactNode; i
                     role: membership.role as Role,
                     userId: user.id,
                     permissionOverrides: null,
+                    kitchenEnabled: true,
                     loading: false,
                 })
             } else {

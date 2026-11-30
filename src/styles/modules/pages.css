@@ -175,3 +175,34 @@
   font-size: var(--text-md);
   box-shadow: none;
 }
+
+/* ── Inicio ──────────────────────────────────────────────────────────── */
+.home-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-gap: var(--space-3);
+  gap: var(--space-3);
+}
+
+.home-quick .ui-btn {
+  justify-content: flex-start;
+}
+
+/* ── Reportes ────────────────────────────────────────────────────────── */
+.reports-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-gap: var(--space-6);
+  gap: var(--space-6);
+  margin-top: var(--space-8);
+}
+
+.reports-layout > .ui-section {
+  margin-top: 0;
+}
+
+@media (max-width: 960px) {
+  .reports-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

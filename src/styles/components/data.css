@@ -116,6 +116,21 @@ a.ui-stat:hover {
   gap: var(--space-3);
 }
 
+/* En teléfono, dos indicadores por fila: se ve el resumen sin desplazarse. */
+@media (max-width: 560px) {
+  .ui-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ui-stat-grid .ui-stat {
+    padding: var(--space-4);
+  }
+
+  .ui-stat-grid .ui-stat__value {
+    font-size: var(--text-xl);
+  }
+}
+
 /* ── SectionHeader ───────────────────────────────────────────────────── */
 .ui-section {
   margin-top: var(--space-8);
