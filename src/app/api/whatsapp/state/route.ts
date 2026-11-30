@@ -11,8 +11,8 @@ export const dynamic = 'force-dynamic'
  *   GET /api/whatsapp/state            → { enabled, connected }
  *   GET /api/whatsapp/state?phone=961… → además { number: 'yes' | 'no' | 'unknown' }
  *
- * "number" evita el caso real que dejaba a clientes sin avisos: un dígito mal escrito
- * (961 872 0644 en vez de 0544) → "Ese número no tiene WhatsApp". El POS lo avisa antes de guardar.
+ * "number" evita el caso real que dejaba a clientes sin avisos: un dígito mal escrito en el
+ * teléfono → "Ese número no tiene WhatsApp". El POS lo avisa antes de guardar.
  * Las respuestas por número se guardan en memoria 12 h (un número no cambia de un momento a otro
  * y así no se le pregunta a WhatsApp en cada tecla ni en cada pedido del mismo cliente).
  */
