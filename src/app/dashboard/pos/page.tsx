@@ -34,6 +34,10 @@ interface OpenOrder {
     total_snapshot: number | null
     created_at: string
     service_type: string | null
+    customer_name?: string | null
+    delivery_address?: string | null
+    delivery_reference?: string | null
+    pay_with?: number | null
     customer_phone: string | null
     dispatched_at: string | null
     items: OpenOrderItem[]
@@ -117,6 +121,10 @@ export default function POSPage() {
     const [tableNumber, setTableNumber] = useState('')
     // Teléfono del cliente (opcional). Si se pone, le llegan los avisos del pedido por WhatsApp.
     const [customerPhone, setCustomerPhone] = useState('')
+    // Pedidos por teléfono (llevar / domicilio): dirección, referencia y con cuánto paga.
+    const [deliveryAddress, setDeliveryAddress] = useState('')
+    const [deliveryReference, setDeliveryReference] = useState('')
+    const [payWith, setPayWith] = useState('')
 
     // Payment
     const [showPaymentModal, setShowPaymentModal] = useState(false)
@@ -155,6 +163,9 @@ export default function POSPage() {
         items: { name: string; quantity: number; price: number; notes?: string }[];
         subtotal: number; discountAmount: number; discountReason?: string; total: number;
         paymentMethod: 'cash' | 'card' | 'transfer';
+        paidAmount: number;
+        customerName?: string | null; customerPhone?: string | null;
+        deliveryAddress?: string | null; deliveryReference?: string | null; payWith?: number | null;
     } | null>(null)
 
     // Realtime
@@ -252,7 +263,7 @@ export default function POSPage() {
         // Órdenes + sus productos en UNA consulta (order_items embebido por la FK order_id).
         const { data: orders } = await supabase
             .from('orders')
-            .select('id, folio, table_number, status, total_snapshot, created_at, service_type, customer_phone, dispatched_at, order_items(name_snapshot, quantity, price_snapshot, notes, product_id)')
+            .select('id, folio, table_number, status, total_snapshot, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, order_items(name_snapshot, quantity, price_snapshot, notes, product_id)')
             .eq('business_id', businessId)
             .in('status', OPEN_STATUSES)
             .is('deleted_at', null)
@@ -370,18 +381,38 @@ export default function POSPage() {
      * Datos del cliente para una orden nueva. El teléfono es opcional: vacío → null (sin avisos).
      * Si escribieron algo que no son 10 dígitos, se avisa en vez de guardarlo mal.
      */
-    const customerFields = (): { customer_name: string | null; customer_phone: string | null } | null => {
+    const customerFields = (): {
+        customer_name: string | null; customer_phone: string | null
+        delivery_address: string | null; delivery_reference: string | null; pay_with: number | null
+    } | null => {
         const typed = customerPhone.trim()
         const phone = typed ? normalizePhone(typed) : null
         if (typed && !phone) {
             showToast('El teléfono debe tener 10 dígitos (o déjalo vacío)', 'error')
             return null
         }
+        // Pedidos para llevar / a domicilio: con cuánto paga (para llevar cambio). Opcional.
+        const payTyped = payWith.trim()
+        const pay = payTyped ? Number(payTyped.replace(/[$,\s]/g, '')) : null
+        if (payTyped && (pay === null || !Number.isFinite(pay) || pay < 0)) {
+            showToast('"Paga con" debe ser una cantidad (o déjalo vacío)', 'error')
+            return null
+        }
+        const isDelivery = serviceType === 'delivery'
+        const isToGo = serviceType === 'delivery' || serviceType === 'takeaway'
         // "Mesa / nombre" sirve para las dos cosas: "Mesa 4" o "12" no es un nombre para saludar.
         const label = tableNumber.trim()
         const isTable = /^(mesa\s*)?#?\d+$/i.test(label)
-        return { customer_name: label && !isTable ? label : null, customer_phone: phone }
+        return {
+            customer_name: label && !isTable ? label : null,
+            customer_phone: phone,
+            delivery_address: isDelivery ? deliveryAddress.trim() || null : null,
+            delivery_reference: isDelivery ? deliveryReference.trim() || null : null,
+            pay_with: isToGo && pay ? Math.round(pay * 100) / 100 : null,
+        }
     }
+
+    const resetDeliveryFields = () => { setDeliveryAddress(''); setDeliveryReference(''); setPayWith('') }
 
     // ── Impresión por el agente ──
     // Con agente: el ticket sale en la impresora del negocio aunque se cobre desde el celular.
@@ -558,7 +589,12 @@ export default function POSPage() {
             showToast(kitchenEnabled
                 ? `Orden ${tableNumber.trim() || folio} enviada a cocina`
                 : `Cuenta ${tableNumber.trim() || folio} abierta`)
-            setOrderItems([]); setTableNumber(''); setCustomerPhone(''); setServiceType('dine_in')
+            // Pedido por teléfono (llevar / domicilio): sale el ticket del repartidor de inmediato,
+            // con NO PAGADO, dirección y cambio (si hay impresora conectada y "imprimir solo" activo).
+            if ((serviceType === 'delivery' || serviceType === 'takeaway') && printAgentConfigured && autoPrint) {
+                void sendTicketToPrinter(order.id)
+            }
+            setOrderItems([]); setTableNumber(''); setCustomerPhone(''); resetDeliveryFields(); setServiceType('dine_in')
         }
         setProcessing(false)
         loadOpenOrders()
@@ -587,17 +623,18 @@ export default function POSPage() {
     }
 
     const reprintInBrowser = async (order: OpenOrder) => {
-        // Fetch full order data
-        const { data: fullOrder } = await supabase
-            .from('orders').select('*').eq('id', order.id).single()
-        // Fetch payment
-        const { data: payment } = await supabase
-            .from('payments').select('*').eq('order_id', order.id).eq('status', 'paid').limit(1).single()
+        // Orden completa y TODOS sus pagos (en paralelo): el ticket dice PAGADO solo si de verdad
+        // se cubrió el total; un pedido por teléfono sin cobrar sale como NO PAGADO.
+        const [{ data: fullOrder }, { data: payments }] = await Promise.all([
+            supabase.from('orders').select('*').eq('id', order.id).single(),
+            supabase.from('payments').select('amount, method').eq('order_id', order.id).eq('status', 'paid').is('deleted_at', null),
+        ])
 
         const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
         const subtotal = fullOrder?.subtotal_snapshot ?? orderTotal
         const discount = fullOrder?.discount_amount ?? 0
         const total = fullOrder?.total_snapshot ?? (subtotal - discount)
+        const paidAmount = (payments || []).reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0)
 
         setReprintOrder({
             folio: order.folio,
@@ -608,7 +645,13 @@ export default function POSPage() {
             discountAmount: discount,
             discountReason: fullOrder?.discount_reason || undefined,
             total,
-            paymentMethod: (payment?.method as 'cash' | 'card' | 'transfer') || 'cash',
+            paymentMethod: ((payments || [])[0]?.method as 'cash' | 'card' | 'transfer') || 'cash',
+            paidAmount,
+            customerName: fullOrder?.customer_name ?? order.table_number,
+            customerPhone: fullOrder?.customer_phone ?? null,
+            deliveryAddress: fullOrder?.delivery_address ?? null,
+            deliveryReference: fullOrder?.delivery_reference ?? null,
+            payWith: fullOrder?.pay_with != null ? Number(fullOrder.pay_with) : null,
         })
 
         setTimeout(() => { window.print() }, 150)
@@ -646,7 +689,8 @@ export default function POSPage() {
         setEditingOrderLabel(order.table_number || order.folio)
         setEditingOrderItems(order.items)
         setOrderItems([])
-        setCashReceived('')
+        // Pedido por teléfono con "paga con": el repartidor trae ese billete → se precarga.
+        setCashReceived(order.pay_with ? String(Number(order.pay_with)) : '')
         setPaymentMethod('cash')
         setShowPaymentModal(true)
     }
@@ -757,7 +801,7 @@ export default function POSPage() {
                 ? { received: parseFloat(cashReceived) || undefined, change: changeAmount } : undefined)
         }
         setOrderItems([]); setShowPaymentModal(false); setProcessing(false)
-        setTableNumber(''); setCustomerPhone('')
+        setTableNumber(''); setCustomerPhone(''); resetDeliveryFields()
         setDiscountValue(''); setDiscountReason(''); setDiscountType('percent')
         setCashReceived(''); setShowDiscountSection(false)
     }
@@ -928,6 +972,41 @@ export default function POSPage() {
                                 </button>
                             </div>
                     )}
+
+                    {/* Fila 4: pedido por teléfono (llevar / domicilio): entrega y con cuánto paga */}
+                    {!editingOrderId && (serviceType === 'delivery' || serviceType === 'takeaway') && (() => {
+                        const pay = Number(payWith.replace(/[$,\s]/g, ''))
+                        const hasPay = payWith.trim() !== '' && Number.isFinite(pay) && pay > 0
+                        const change = hasPay ? pay - total : 0
+                        return (
+                            <div className="pos-delivery-box">
+                                {serviceType === 'delivery' && (
+                                    <>
+                                        <input type="text" className="pos-builder-table-input pos-delivery-wide"
+                                            placeholder="Dirección de entrega (opcional)" aria-label="Dirección de entrega"
+                                            autoComplete="off" value={deliveryAddress}
+                                            onChange={e => setDeliveryAddress(e.target.value)} />
+                                        <input type="text" className="pos-builder-table-input pos-delivery-wide"
+                                            placeholder="Referencia: casa azul, portón negro… (opcional)" aria-label="Referencia para el repartidor"
+                                            autoComplete="off" value={deliveryReference}
+                                            onChange={e => setDeliveryReference(e.target.value)} />
+                                    </>
+                                )}
+                                <div className="pos-delivery-pay">
+                                    <label className="pos-delivery-pay-label" htmlFor="pos-pay-with">Paga con $</label>
+                                    <input id="pos-pay-with" type="text" inputMode="decimal" className="pos-builder-table-input"
+                                        placeholder="500" autoComplete="off" value={payWith}
+                                        onChange={e => setPayWith(e.target.value)} />
+                                    <span className={`pos-delivery-change ${hasPay ? (change >= 0 ? 'ok' : 'short') : ''}`}>
+                                        {!hasPay ? 'Para llevar cambio'
+                                            : total <= 0 ? 'Agrega productos'
+                                                : change >= 0 ? `Cambio: $${change.toFixed(2)}`
+                                                    : `Faltan: $${Math.abs(change).toFixed(2)}`}
+                                    </span>
+                                </div>
+                            </div>
+                        )
+                    })()}
                 </div>
 
                 {/* Existing items (when editing) */}
@@ -1081,15 +1160,32 @@ export default function POSPage() {
                                         </span>
                                         <span className="pos-card-item-count">{order.items.length} productos</span>
                                     </div>
-                                    {(order.customer_phone || order.service_type === 'delivery') && (
-                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
-                                            {order.service_type === 'delivery' && (
-                                                <span style={{ fontWeight: 600, color: order.dispatched_at ? 'var(--color-success)' : 'var(--color-primary)' }}>
-                                                    {order.dispatched_at ? '🛵 En camino' : '🏠 A domicilio'}
-                                                </span>
+                                    {(order.customer_phone || order.service_type === 'delivery' || order.delivery_address || order.pay_with) && (
+                                        <div className="pos-card-delivery">
+                                            {(order.service_type === 'delivery' || order.customer_phone) && (
+                                                <div className="pos-card-delivery-line">
+                                                    {order.service_type === 'delivery' && (
+                                                        <span style={{ fontWeight: 600, color: order.dispatched_at ? 'var(--color-success)' : 'var(--color-primary)' }}>
+                                                            {order.dispatched_at ? '🛵 En camino' : '🏠 A domicilio'}
+                                                        </span>
+                                                    )}
+                                                    {order.customer_phone && (
+                                                        <span title="Recibe avisos por WhatsApp">💬 {formatPhone(order.customer_phone)}</span>
+                                                    )}
+                                                </div>
                                             )}
-                                            {order.customer_phone && (
-                                                <span title="Recibe avisos por WhatsApp">💬 {formatPhone(order.customer_phone)}</span>
+                                            {order.delivery_address && (
+                                                <div className="pos-card-delivery-addr">
+                                                    📍 {order.delivery_address}{order.delivery_reference ? ` · ${order.delivery_reference}` : ''}
+                                                </div>
+                                            )}
+                                            {order.pay_with != null && Number(order.pay_with) > 0 && (
+                                                <div className="pos-card-delivery-pay">
+                                                    💵 Paga con ${Number(order.pay_with).toFixed(2)}
+                                                    {Number(order.pay_with) >= orderTotal
+                                                        ? ` · cambio $${(Number(order.pay_with) - orderTotal).toFixed(2)}`
+                                                        : ` · faltan $${(orderTotal - Number(order.pay_with)).toFixed(2)}`}
+                                                </div>
                                             )}
                                         </div>
                                     )}
@@ -1159,13 +1255,13 @@ export default function POSPage() {
                                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" ry="1" /></svg>
                                                         <span>Retomar</span>
                                                     </button>
-                                                    {isPaid && (
-                                                        <button className="pos-card-action-btn pos-card-action-icon pos-card-action-retomar"
-                                                            onClick={(e) => { e.stopPropagation(); handleReprintFromSidebar(order) }}
-                                                            title="Reimprimir ticket" aria-label="Reimprimir ticket">
-                                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
-                                                        </button>
-                                                    )}
+                                                    {/* Imprimir: también sin pagar (ticket del repartidor con NO PAGADO y cambio) */}
+                                                    <button className="pos-card-action-btn pos-card-action-icon pos-card-action-retomar"
+                                                        onClick={(e) => { e.stopPropagation(); handleReprintFromSidebar(order) }}
+                                                        title={isPaid ? 'Reimprimir ticket' : 'Imprimir ticket (no pagado)'}
+                                                        aria-label={isPaid ? 'Reimprimir ticket' : 'Imprimir ticket'}>
+                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+                                                    </button>
                                                     {showCancel && (
                                                         <button className="pos-card-action-btn pos-card-action-icon pos-card-action-cancel"
                                                             onClick={(e) => { e.stopPropagation(); setCancellingOrder(order); setCancelReason('') }}
@@ -1485,7 +1581,11 @@ export default function POSPage() {
                         items={reprintOrder.items}
                         subtotal={reprintOrder.subtotal} discountAmount={reprintOrder.discountAmount}
                         discountReason={reprintOrder.discountReason} total={reprintOrder.total}
-                        paymentMethod={reprintOrder.paymentMethod} />
+                        paymentMethod={reprintOrder.paymentMethod}
+                        paidAmount={reprintOrder.paidAmount}
+                        customerName={reprintOrder.customerName} customerPhone={reprintOrder.customerPhone}
+                        deliveryAddress={reprintOrder.deliveryAddress} deliveryReference={reprintOrder.deliveryReference}
+                        payWith={reprintOrder.payWith} />
                 )
             }
 

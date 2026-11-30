@@ -174,7 +174,7 @@ export async function loadTicketData(member: Member, orderId: string): Promise<O
     const db = createAdminClient()
     const [{ data: order }, { data: items }, { data: payments }] = await Promise.all([
         db.from('orders')
-            .select('id, folio, created_at, service_type, table_number, customer_name, customer_phone, subtotal_snapshot, discount_amount, discount_reason, total_snapshot, status')
+            .select('id, folio, created_at, service_type, table_number, customer_name, customer_phone, subtotal_snapshot, discount_amount, discount_reason, total_snapshot, status, delivery_address, delivery_reference, pay_with')
             .eq('id', orderId)
             .eq('business_id', member.businessId)
             .is('deleted_at', null)

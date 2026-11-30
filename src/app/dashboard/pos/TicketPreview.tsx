@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { formatPhone } from '@/lib/whatsapp/phone'
 
 interface TicketProps {
     businessName: string
@@ -22,6 +23,14 @@ interface TicketProps {
     paymentMethod: 'cash' | 'card' | 'transfer'
     cashReceived?: number
     changeAmount?: number
+    /** Lo cobrado hasta ahora. Si se omite, el ticket es de una venta ya pagada (como antes). */
+    paidAmount?: number
+    customerName?: string | null
+    customerPhone?: string | null
+    deliveryAddress?: string | null
+    deliveryReference?: string | null
+    /** Con cuánto paga el cliente (pedido por teléfono): el repartidor lleva el cambio. */
+    payWith?: number | null
 }
 
 export default function TicketPreview({
@@ -38,7 +47,16 @@ export default function TicketPreview({
     paymentMethod,
     cashReceived,
     changeAmount,
+    paidAmount,
+    customerName,
+    customerPhone,
+    deliveryAddress,
+    deliveryReference,
+    payWith,
 }: TicketProps) {
+    const isPaid = paidAmount === undefined || paidAmount >= total - 0.005
+    const due = Math.max(0, total - (paidAmount ?? total))
+    const change = payWith != null ? payWith - due : null
     const [mounted, setMounted] = useState(false)
     useEffect(() => { setMounted(true) }, [])
 
@@ -89,6 +107,16 @@ export default function TicketPreview({
                     </div>
                 </div>
 
+                {/* Cliente y entrega (pedidos por teléfono) */}
+                {(customerName || customerPhone || deliveryAddress || deliveryReference) && (
+                    <div style={{ borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
+                        {customerName && <div><b>Cliente:</b> {customerName}</div>}
+                        {customerPhone && <div><b>Tel:</b> {formatPhone(customerPhone)}</div>}
+                        {deliveryAddress && <div style={{ marginTop: '4px' }}><b>Entregar en:</b> {deliveryAddress}</div>}
+                        {deliveryReference && <div><b>Referencia:</b> {deliveryReference}</div>}
+                    </div>
+                )}
+
                 {/* Items */}
                 <div style={{ borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
                     {items.map((item, idx) => {
@@ -132,15 +160,37 @@ export default function TicketPreview({
                 </div>
 
                 {/* Payment */}
-                <div style={{ marginBottom: '8px' }}>
-                    <div>Metodo: {paymentMethodLabel}</div>
-                    {paymentMethod === 'cash' && cashReceived !== undefined && (
-                        <>
-                            <div>Recibido: ${cashReceived.toFixed(2)}</div>
-                            {changeAmount !== undefined && changeAmount > 0 && <div>Cambio: ${changeAmount.toFixed(2)}</div>}
-                        </>
-                    )}
-                </div>
+                {isPaid ? (
+                    <div style={{ marginBottom: '8px' }}>
+                        <div>Metodo: {paymentMethodLabel}</div>
+                        {paymentMethod === 'cash' && cashReceived !== undefined && (
+                            <>
+                                <div>Recibido: ${cashReceived.toFixed(2)}</div>
+                                {changeAmount !== undefined && changeAmount > 0 && <div>Cambio: ${changeAmount.toFixed(2)}</div>}
+                            </>
+                        )}
+                        <div style={{ textAlign: 'center', fontWeight: 'bold', marginTop: '6px' }}>*** PAGADO ***</div>
+                    </div>
+                ) : (
+                    <div style={{ marginBottom: '8px' }}>
+                        <div style={{ textAlign: 'center', fontSize: '18px', fontWeight: 'bold', border: '2px solid #000', padding: '4px 0', margin: '2px 0 8px' }}>
+                            NO PAGADO
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: 'bold' }}>
+                            <span>COBRAR:</span><span>${due.toFixed(2)}</span>
+                        </div>
+                        {payWith != null && change != null && (
+                            <>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <span>Paga con:</span><span>${payWith.toFixed(2)}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: 'bold' }}>
+                                    <span>{change >= 0 ? 'LLEVAR CAMBIO:' : 'FALTAN:'}</span><span>${Math.abs(change).toFixed(2)}</span>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
 
                 {/* Footer */}
                 <div style={{ textAlign: 'center', borderTop: '1px dashed #000', paddingTop: '8px' }}>
