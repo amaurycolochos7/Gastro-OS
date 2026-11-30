@@ -8981,9 +8981,9 @@ select.form-input option {
   margin-top: 6px;
   padding: 6px;
   background: #fff;
-  border: 1px solid #C7D2FE;
-  border-radius: 10px;
-  box-shadow: 0 8px 20px rgba(79, 70, 229, 0.12);
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
   max-height: 240px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -8996,7 +8996,7 @@ select.form-input option {
   padding: 8px 10px;
   min-height: 44px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: #F8FAFF;
   cursor: pointer;
   font-family: inherit;
@@ -9004,21 +9004,21 @@ select.form-input option {
 
 .pos-cust-item:active,
 .pos-cust-item:hover {
-  background: #EEF2FF;
+  background: var(--accent-soft);
 }
 
 .pos-cust-name {
   display: block;
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 700;
-  color: #111827;
+  color: var(--ink);
 }
 
 .pos-cust-meta,
 .pos-cust-addr {
   display: block;
-  font-size: 12px;
-  color: #6B7280;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -9038,24 +9038,24 @@ select.form-input option {
   text-align: left;
   padding: 8px 10px;
   min-height: 44px;
-  border: 1px solid #E5E7EB;
-  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   background: #fff;
   cursor: pointer;
   font-family: inherit;
 }
 
 .pos-addr-choice.active {
-  border-color: #4F46E5;
-  background: #EEF2FF;
-  box-shadow: 0 0 0 1px #4F46E5;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .pos-addr-main {
   display: block;
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
-  color: #111827;
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -9063,15 +9063,15 @@ select.form-input option {
 
 .pos-addr-ref {
   display: block;
-  font-size: 12px;
-  color: #6B7280;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .pos-addr-new .pos-addr-main {
-  color: #4F46E5;
+  color: var(--accent);
 }
 
 /* Tras cobrar: ¿imprimir ticket? (decidir rápido) */
@@ -9080,28 +9080,28 @@ select.form-input option {
   max-width: 380px;
   padding: 22px 20px 18px;
   background: #fff;
-  border-radius: 16px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
   text-align: center;
 }
 
 .pos-print-prompt-title {
-  font-size: 20px;
-  font-weight: 800;
-  color: #059669;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--success);
 }
 
 .pos-print-prompt-sub {
   margin-top: 4px;
-  font-size: 14px;
-  color: #6B7280;
+  font-size: var(--text-base);
+  color: var(--ink-2);
 }
 
 .pos-print-prompt-q {
   margin-top: 16px;
-  font-size: 17px;
+  font-size: var(--text-md);
   font-weight: 700;
-  color: #111827;
+  color: var(--ink);
 }
 
 .pos-print-prompt-actions {
@@ -9115,22 +9115,22 @@ select.form-input option {
 .pos-print-prompt-no,
 .pos-print-prompt-yes {
   min-height: 52px;
-  border-radius: 12px;
-  font-size: 17px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
   font-weight: 700;
   font-family: inherit;
   cursor: pointer;
 }
 
 .pos-print-prompt-no {
-  border: 1px solid #E5E7EB;
-  background: #F4F6FA;
-  color: #374151;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
 }
 
 .pos-print-prompt-yes {
   border: 0;
-  background: #4F46E5;
+  background: var(--accent);
   color: #fff;
 }
 
@@ -9141,17 +9141,17 @@ select.form-input option {
 
 /* Botón "Reenviar resumen" (WhatsApp) en la tarjeta */
 .pos-card-action-wa {
-  background: #ECFDF5;
-  color: #047857;
-  border: 1px solid #A7F3D0;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success-soft);
 }
 
 .pos-card-action-spin {
   width: 16px;
   height: 16px;
-  border-radius: 50%;
-  border: 2px solid #A7F3D0;
-  border-top-color: #047857;
+  border-radius: var(--radius-round);
+  border: 2px solid var(--success-soft);
+  border-top-color: var(--success);
   -webkit-animation: posSpin 0.8s linear infinite;
   animation: posSpin 0.8s linear infinite;
 }
