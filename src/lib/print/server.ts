@@ -5,9 +5,12 @@ import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getAuthUser } from '@/lib/supabase/auth-user'
 import { buildTicketDoc, resolvePrintSettings, toEscPos, type PrintSettings, type TicketDoc, type TicketInput } from './ticket'
 
-export const AGENT_ONLINE_MS = 15_000
+// El agente hace long-polling (la consulta espera hasta ~10 s) y luego pausa ~3 s, así que su
+// latido llega cada ~13 s: con 30 s de margen no se marca "desconectado" por error.
+export const AGENT_ONLINE_MS = 30_000
 const MAX_PENDING = 50
 export const KEY_PREFIX = 'gop_'
 
@@ -23,7 +26,8 @@ export type Member = { userId: string; businessId: string; businessName: string;
 /** Miembro activo de un negocio (cualquier rol puede imprimir; ajustes y clave: dueño o admin). */
 export async function requireMember(): Promise<Member | null> {
     const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    // JWT verificado localmente (sin viaje a GoTrue): ver lib/supabase/auth-user.ts
+    const user = await getAuthUser(supabase)
     if (!user) return null
     const { data: m } = await supabase
         .from('business_memberships')
@@ -117,17 +121,24 @@ export const publicJob = (j: JobRow) => ({
 
 export class QueueFullError extends Error {}
 
+export async function pendingJobsCount(businessId: string): Promise<number> {
+    const { count } = await createAdminClient()
+        .from('print_jobs')
+        .select('id', { count: 'exact', head: true })
+        .eq('business_id', businessId)
+        .in('status', ['pending', 'printing'])
+    return count ?? 0
+}
+
 export async function enqueue(opts: {
     member: Member; kind: 'ticket' | 'test'; doc: TicketDoc; settings: PrintSettings
     orderId?: string | null; title: string; copies?: number
+    /** Ya consultados por quien llama (en paralelo): evita repetir esas consultas. */
+    agent?: AgentRow | null; pendingCount?: number
 }) {
     const db = createAdminClient()
-    const { count } = await db
-        .from('print_jobs')
-        .select('id', { count: 'exact', head: true })
-        .eq('business_id', opts.member.businessId)
-        .in('status', ['pending', 'printing'])
-    if ((count ?? 0) >= MAX_PENDING) {
+    const count = opts.pendingCount ?? await pendingJobsCount(opts.member.businessId)
+    if (count >= MAX_PENDING) {
         throw new QueueFullError('Hay demasiados tickets en espera. Revisa que la impresora esté conectada.')
     }
     const payload = Buffer.from(toEscPos(opts.doc, { accents: opts.settings.accents, cut: 'full' })).toString('base64')
@@ -146,35 +157,78 @@ export async function enqueue(opts: {
         .select(JOB_COLUMNS)
         .single()
     if (error || !job) throw new Error(error?.message || 'No se pudo encolar el ticket')
-    const agent = publicAgent(await currentAgent(opts.member.businessId))
+    // Despierta al agente que está esperando en /api/print-agent/poll: imprime al instante.
+    notifyPrintJob(opts.member.businessId)
+    const agent = publicAgent(opts.agent !== undefined ? opts.agent : await currentAgent(opts.member.businessId))
     return { job: publicJob(job as JobRow), agent_configured: !!agent, agent_connected: !!agent?.connected }
 }
 
 // ── Datos del ticket ─────────────────────────────────────────────────────────
 
-/** Trae la orden con lo que necesita el ticket, SOLO si es del negocio de quien llama. */
-export async function loadTicketInput(member: Member, orderId: string, settings: PrintSettings): Promise<TicketInput | null> {
+/**
+ * Trae la orden con lo que necesita el ticket, SOLO si es del negocio de quien llama.
+ * Orden, productos y pagos van en paralelo (los tres filtran por business_id, así que nada
+ * ajeno se filtra aunque la orden no exista; en ese caso devuelve null).
+ */
+export async function loadTicketData(member: Member, orderId: string): Promise<Omit<TicketInput, 'settings'> | null> {
     const db = createAdminClient()
-    const { data: order } = await db
-        .from('orders')
-        .select('id, folio, created_at, service_type, table_number, customer_name, customer_phone, subtotal_snapshot, discount_amount, discount_reason, total_snapshot, status')
-        .eq('id', orderId)
-        .eq('business_id', member.businessId)
-        .is('deleted_at', null)
-        .maybeSingle()
-    if (!order) return null
-    const [{ data: items }, { data: payments }] = await Promise.all([
+    const [{ data: order }, { data: items }, { data: payments }] = await Promise.all([
+        db.from('orders')
+            .select('id, folio, created_at, service_type, table_number, customer_name, customer_phone, subtotal_snapshot, discount_amount, discount_reason, total_snapshot, status')
+            .eq('id', orderId)
+            .eq('business_id', member.businessId)
+            .is('deleted_at', null)
+            .maybeSingle(),
         db.from('order_items').select('name_snapshot, quantity, price_snapshot, notes').eq('order_id', orderId).eq('business_id', member.businessId),
         db.from('payments').select('amount, method, paid_at').eq('order_id', orderId).eq('business_id', member.businessId)
             .eq('status', 'paid').is('deleted_at', null).order('paid_at'),
     ])
+    if (!order) return null
     return {
         businessName: member.businessName,
-        settings,
         order,
         items: (items ?? []).map(i => ({ name: i.name_snapshot, quantity: Number(i.quantity), price: Number(i.price_snapshot), notes: i.notes })),
         payments: (payments ?? []).map(p => ({ amount: Number(p.amount), method: p.method, paid_at: p.paid_at })),
     }
+}
+
+export async function loadTicketInput(member: Member, orderId: string, settings: PrintSettings): Promise<TicketInput | null> {
+    const data = await loadTicketData(member, orderId)
+    return data ? { ...data, settings } : null
+}
+
+// ── Aviso en memoria: "hay trabajo nuevo" ───────────────────────────────────
+// El poll del agente espera aquí en vez de contestar "nada" y volver a preguntar en 3 s.
+// Va en globalThis porque cada ruta de la API puede tener su propia copia de este módulo.
+type Waiters = Map<string, Set<() => void>>
+const g = globalThis as unknown as { __gastroPrintWaiters?: Waiters }
+const waiters: Waiters = g.__gastroPrintWaiters ?? (g.__gastroPrintWaiters = new Map())
+
+export function notifyPrintJob(businessId: string) {
+    const set = waiters.get(businessId)
+    if (!set) return
+    for (const wake of Array.from(set)) wake()
+}
+
+/** Espera hasta `ms`, hasta que se encole un trabajo del negocio o hasta que el agente corte. */
+export function waitForPrintJob(businessId: string, ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise(resolve => {
+        let set = waiters.get(businessId)
+        if (!set) { set = new Set(); waiters.set(businessId, set) }
+        const done = () => {
+            clearTimeout(timer)
+            signal?.removeEventListener('abort', done)
+            const cur = waiters.get(businessId)
+            if (cur) { cur.delete(done); if (cur.size === 0) waiters.delete(businessId) }
+            resolve()
+        }
+        const timer = setTimeout(done, Math.max(0, ms))
+        set.add(done)
+        if (signal) {
+            if (signal.aborted) done()
+            else signal.addEventListener('abort', done)
+        }
+    })
 }
 
 export { buildTicketDoc }

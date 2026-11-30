@@ -78,6 +78,18 @@ function getTimeSince(date: string): string {
 
 // ── Component ──
 
+/** Botones rápidos de efectivo: exacto + siguientes montos redondos (p. ej. 87 → 87, 90, 100, 200). */
+function quickCashAmounts(total: number): number[] {
+    if (!(total > 0)) return []
+    const out = [Math.round(total * 100) / 100]
+    for (const step of [10, 50, 100, 200, 500, 1000]) {
+        const v = Math.ceil(total / step) * step
+        if (v > total + 0.004 && !out.includes(v)) out.push(v)
+        if (out.length >= 4) break
+    }
+    return out
+}
+
 export default function POSPage() {
     const supabase = createClient()
     // Negocio y usuario ya vienen del layout (servidor): sin getUser + membresía desde el navegador.
@@ -1213,116 +1225,139 @@ export default function POSPage() {
             {/* Payment modal */}
             {
                 showPaymentModal && (
-                    <div className="modal-overlay" onClick={() => { setShowPaymentModal(false); setPayingOpenOrderId(null) }}>
-                        <div className="payment-modal" onClick={e => e.stopPropagation()}>
-                            <div className="payment-modal-header">
-                                <button className="payment-close-btn" onClick={() => { setShowPaymentModal(false); setPayingOpenOrderId(null) }}>
-                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <div className="modal-overlay pay-overlay" onClick={() => { setShowPaymentModal(false); setPayingOpenOrderId(null) }}>
+                        <div className="pay-modal" onClick={e => e.stopPropagation()}>
+                            {/* Encabezado: monto a cobrar */}
+                            <div className="pay-header">
+                                <div className="pay-header-info">
+                                    <div className="pay-header-label">{alreadyPaidAmount > 0 ? 'Restante a cobrar' : 'Total a cobrar'}</div>
+                                    <div className="pay-header-amount">${payingTotal.toFixed(2)}</div>
+                                    {(payingOrder || alreadyPaidAmount > 0) && (
+                                        <div className="pay-header-meta">
+                                            {payingOrder && <span>Orden {payingOrder.table_number || payingOrder.folio}</span>}
+                                            {payingOrder && alreadyPaidAmount > 0 && (
+                                                <span>Total ${(payingTotal + alreadyPaidAmount).toFixed(2)} · Ya pagado ${alreadyPaidAmount.toFixed(2)}</span>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                                <button className="pay-close" aria-label="Cerrar" onClick={() => { setShowPaymentModal(false); setPayingOpenOrderId(null) }}>
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                         <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
                                     </svg>
                                 </button>
-                                <div className="payment-amount-label">{alreadyPaidAmount > 0 ? 'Restante a cobrar' : 'Total a cobrar'}</div>
-                                <div className="payment-amount">${payingTotal.toFixed(2)}</div>
-                                {payingOrder && alreadyPaidAmount > 0 && (
-                                    <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.8)', marginTop: 2 }}>
-                                        Total: ${(payingTotal + alreadyPaidAmount).toFixed(2)} — Ya pagado: ${alreadyPaidAmount.toFixed(2)}
-                                    </div>
-                                )}
-                                {payingOrder && <div style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.7)', marginTop: 4 }}>Orden: {payingOrder.table_number || payingOrder.folio}</div>}
                             </div>
-                            <div className="payment-modal-body">
-                                {!payingOpenOrderId && (
-                                    <div className="pos-service-type">
-                                        <label className="service-type-label">Tipo de servicio</label>
-                                        <div className="service-type-buttons">
-                                            <button className={`service-type-btn ${serviceType === 'dine_in' ? 'active' : ''}`} onClick={() => setServiceType('dine_in')}>En local</button>
-                                            <button className={`service-type-btn ${serviceType === 'takeaway' ? 'active' : ''}`} onClick={() => setServiceType('takeaway')}>Para llevar</button>
-                                            <button className={`service-type-btn ${serviceType === 'delivery' ? 'active' : ''}`} onClick={() => setServiceType('delivery')}>Domicilio</button>
+
+                            <div className="pay-body">
+                                {/* Columna izquierda: servicio, método, descuento */}
+                                <div className="pay-col">
+                                    {!payingOpenOrderId && (
+                                        <div className="pay-section">
+                                            <div className="pay-section-title">Tipo de servicio</div>
+                                            <div className="pay-segment">
+                                                <button className={`pay-segment-btn ${serviceType === 'dine_in' ? 'active' : ''}`} onClick={() => setServiceType('dine_in')}>En local</button>
+                                                <button className={`pay-segment-btn ${serviceType === 'takeaway' ? 'active' : ''}`} onClick={() => setServiceType('takeaway')}>Para llevar</button>
+                                                <button className={`pay-segment-btn ${serviceType === 'delivery' ? 'active' : ''}`} onClick={() => setServiceType('delivery')}>Domicilio</button>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="pay-section">
+                                        <div className="pay-section-title">Método de pago</div>
+                                        <div className="pay-methods">
+                                            <button className={`pay-method ${paymentMethod === 'cash' ? 'active' : ''}`} onClick={() => setPaymentMethod('cash')}>
+                                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="3" /><path d="M6 12h.01M18 12h.01" /></svg>
+                                                <span>Efectivo</span>
+                                            </button>
+                                            <button className={`pay-method ${paymentMethod === 'card' ? 'active' : ''}`} onClick={() => setPaymentMethod('card')}>
+                                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
+                                                <span>Tarjeta</span>
+                                            </button>
+                                            <button className={`pay-method ${paymentMethod === 'transfer' ? 'active' : ''}`} onClick={() => setPaymentMethod('transfer')}>
+                                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M7 7h13l-4-4" /><path d="M17 17H4l4 4" /></svg>
+                                                <span>Transferencia</span>
+                                            </button>
                                         </div>
                                     </div>
-                                )}
-                                {!payingOpenOrderId && (
-                                    <div className="pos-discount-section">
-                                        <button className="discount-toggle-btn" onClick={() => setShowDiscountSection(!showDiscountSection)}>
-                                            <span>Descuento</span>
-                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                                                style={{ transform: showDiscountSection ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.2s' }}>
-                                                <polyline points="6 9 12 15 18 9" />
-                                            </svg>
-                                        </button>
-                                        {showDiscountSection && (
-                                            <div className="discount-content">
-                                                <div className="discount-type-toggle">
-                                                    <button className={`discount-type-btn ${discountType === 'percent' ? 'active' : ''}`} onClick={() => setDiscountType('percent')}>%</button>
-                                                    <button className={`discount-type-btn ${discountType === 'fixed' ? 'active' : ''}`} onClick={() => setDiscountType('fixed')}>$</button>
+
+                                    {!payingOpenOrderId && (
+                                        <div className={`pay-discount ${showDiscountSection ? 'open' : ''}`}>
+                                            <button className="pay-discount-toggle" onClick={() => setShowDiscountSection(!showDiscountSection)}>
+                                                <span>{discountAmount > 0 ? `Descuento: -$${discountAmount.toFixed(2)}` : 'Agregar descuento'}</span>
+                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                                                    style={{ transform: showDiscountSection ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.2s' }}>
+                                                    <polyline points="6 9 12 15 18 9" />
+                                                </svg>
+                                            </button>
+                                            {showDiscountSection && (
+                                                <div className="pay-discount-body">
+                                                    <div className="pay-discount-row">
+                                                        <div className="pay-segment pay-segment-sm">
+                                                            <button className={`pay-segment-btn ${discountType === 'percent' ? 'active' : ''}`} onClick={() => setDiscountType('percent')}>%</button>
+                                                            <button className={`pay-segment-btn ${discountType === 'fixed' ? 'active' : ''}`} onClick={() => setDiscountType('fixed')}>$</button>
+                                                        </div>
+                                                        <input type="number" inputMode="decimal" className="pay-input"
+                                                            placeholder={discountType === 'percent' ? 'Porcentaje' : 'Monto'}
+                                                            value={discountValue} onChange={e => setDiscountValue(e.target.value)}
+                                                            min="0" max={discountType === 'percent' ? '100' : subtotal.toString()} step="0.01" />
+                                                    </div>
+                                                    <input type="text" className="pay-input"
+                                                        placeholder="Motivo del descuento (obligatorio)"
+                                                        value={discountReason} onChange={e => setDiscountReason(e.target.value)} />
+                                                    {discountAmount > 0 && (
+                                                        <div className="pay-discount-preview">${subtotal.toFixed(2)} − ${discountAmount.toFixed(2)} = <strong>${total.toFixed(2)}</strong></div>
+                                                    )}
                                                 </div>
-                                                <input type="number" className="discount-value-input"
-                                                    placeholder={discountType === 'percent' ? 'Porcentaje' : 'Monto'}
-                                                    value={discountValue} onChange={e => setDiscountValue(e.target.value)}
-                                                    min="0" max={discountType === 'percent' ? '100' : subtotal.toString()} step="0.01" />
-                                                <input type="text" className="discount-reason-input"
-                                                    placeholder="Motivo del descuento (obligatorio)"
-                                                    value={discountReason} onChange={e => setDiscountReason(e.target.value)} />
-                                                {discountAmount > 0 && (
-                                                    <div className="discount-preview">Subtotal: ${subtotal.toFixed(2)} - ${discountAmount.toFixed(2)} = ${total.toFixed(2)}</div>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                                <div className="payment-methods">
-                                    <div className="payment-methods-label">Método de pago</div>
-                                    <div className="payment-methods-grid">
-                                        <button className={`payment-method-card ${paymentMethod === 'cash' ? 'active' : ''}`} onClick={() => setPaymentMethod('cash')}>
-                                            <div className="payment-method-icon">
-                                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="3" /><path d="M6 12h.01M18 12h.01" /></svg>
-                                            </div>
-                                            <span className="payment-method-name">Efectivo</span>
-                                        </button>
-                                        <button className={`payment-method-card ${paymentMethod === 'card' ? 'active' : ''}`} onClick={() => setPaymentMethod('card')}>
-                                            <div className="payment-method-icon">
-                                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
-                                            </div>
-                                            <span className="payment-method-name">Tarjeta</span>
-                                        </button>
-                                        <button className={`payment-method-card ${paymentMethod === 'transfer' ? 'active' : ''}`} onClick={() => setPaymentMethod('transfer')}>
-                                            <div className="payment-method-icon">
-                                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83" /><circle cx="12" cy="12" r="3" /></svg>
-                                            </div>
-                                            <span className="payment-method-name">Transferencia</span>
-                                        </button>
-                                    </div>
-                                </div>
-                                {paymentMethod === 'cash' && (
-                                    <div className="pos-change-calc">
-                                        <label className="change-calc-label">Efectivo recibido</label>
-                                        <input type="text" inputMode="decimal" className="change-calc-input" placeholder="0.00"
-                                            value={cashReceived} onChange={e => { const v = e.target.value.replace(/[^0-9.]/g, ''); setCashReceived(v) }} />
-                                        {parseFloat(cashReceived) >= payingTotal && (
-                                            <div className="change-calc-result">
-                                                Cambio: <span className="change-amount">${(parseFloat(cashReceived) - payingTotal).toFixed(2)}</span>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                                <button className="payment-confirm-btn" onClick={handlePayment}
-                                    disabled={processing || payingTotal <= 0 || (paymentMethod === 'cash' && (parseFloat(cashReceived) || 0) < payingTotal)}>
-                                    {processing ? (
-                                        <>
-                                            <svg className="payment-spinner" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                                <circle cx="12" cy="12" r="10" opacity="0.25" /><path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round" />
-                                            </svg>
-                                            Procesando...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                                <polyline points="20 6 9 17 4 12" />
-                                            </svg>
-                                            Confirmar pago
-                                        </>
+                                            )}
+                                        </div>
                                     )}
-                                </button>
+                                </div>
+
+                                {/* Columna derecha: efectivo / cambio / confirmar */}
+                                <div className="pay-col pay-col-main">
+                                    {paymentMethod === 'cash' ? (
+                                        <div className="pay-section">
+                                            <div className="pay-section-title">Efectivo recibido</div>
+                                            <input type="text" inputMode="decimal" className="pay-cash-input" placeholder="0.00"
+                                                value={cashReceived} onChange={e => { const v = e.target.value.replace(/[^0-9.]/g, ''); setCashReceived(v) }} />
+                                            <div className="pay-quick">
+                                                {quickCashAmounts(payingTotal).map(a => (
+                                                    <button key={a} className="pay-quick-btn" onClick={() => setCashReceived(a.toFixed(2))}>
+                                                        {Math.abs(a - payingTotal) < 0.005 ? 'Exacto' : `$${a.toFixed(0)}`}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <div className={`pay-change ${(parseFloat(cashReceived) || 0) >= payingTotal && payingTotal > 0 ? 'ok' : ''}`}>
+                                                <span>{(parseFloat(cashReceived) || 0) >= payingTotal ? 'Cambio' : 'Falta'}</span>
+                                                <strong>${Math.abs((parseFloat(cashReceived) || 0) - payingTotal).toFixed(2)}</strong>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="pay-noncash">
+                                            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
+                                            <div>Cobra <strong>${payingTotal.toFixed(2)}</strong> {paymentMethod === 'card' ? 'con tarjeta' : 'por transferencia'} y confirma el pago.</div>
+                                        </div>
+                                    )}
+
+                                    <button className="pay-confirm" onClick={handlePayment}
+                                        disabled={processing || payingTotal <= 0 || (paymentMethod === 'cash' && (parseFloat(cashReceived) || 0) < payingTotal)}>
+                                        {processing ? (
+                                            <>
+                                                <svg className="payment-spinner" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                                    <circle cx="12" cy="12" r="10" opacity="0.25" /><path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round" />
+                                                </svg>
+                                                <span>Procesando...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                                    <polyline points="20 6 9 17 4 12" />
+                                                </svg>
+                                                <span>Confirmar pago · ${payingTotal.toFixed(2)}</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1332,65 +1367,77 @@ export default function POSPage() {
             {/* Post-payment confirmation */}
             {
                 showConfirmation && completedOrder && (
-                    <div className="modal-overlay" style={{ zIndex: 9999 }}>
-                        <div className="pos-confirmation">
-                            <div className="pos-confirmation-check">
-                                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
-                                </svg>
-                            </div>
-                            <h2 className="pos-confirmation-title">Venta completada</h2>
-                            <div className="pos-confirmation-folio">{completedOrder.folio}</div>
-                            <div className="pos-confirmation-date">
-                                {new Date(completedOrder.date).toLocaleDateString('es-MX')} {new Date(completedOrder.date).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
-                            </div>
-                            <div className="pos-confirmation-summary">
-                                {completedOrder.items.map((item, idx) => (
-                                    <div key={idx} className="confirmation-item">
-                                        <span className="item-qty">{item.quantity}x</span>
-                                        <span className="item-name">{item.product.name}</span>
-                                        <span className="item-total">${(item.product.price * item.quantity).toFixed(2)}</span>
-                                    </div>
-                                ))}
-                                <div className="confirmation-divider" />
-                                <div className="confirmation-total-row"><span>Subtotal</span><span>${completedOrder.subtotal.toFixed(2)}</span></div>
-                                {completedOrder.discountAmount > 0 && (
-                                    <div className="confirmation-total-row">
-                                        <span>Descuento ({completedOrder.discountReason})</span>
-                                        <span>-${completedOrder.discountAmount.toFixed(2)}</span>
-                                    </div>
-                                )}
-                                <div className="confirmation-total-row total"><span>TOTAL</span><span>${completedOrder.total.toFixed(2)}</span></div>
-                                <div className="confirmation-payment-info">
-                                    Método: {completedOrder.paymentMethod === 'cash' ? 'Efectivo' : completedOrder.paymentMethod === 'card' ? 'Tarjeta' : 'Transferencia'}
+                    <div className="modal-overlay pay-overlay" style={{ zIndex: 9999 }}>
+                        <div className="done-modal">
+                            <div className="done-head">
+                                <div className="done-check">
+                                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
                                 </div>
-                                {completedOrder.paymentMethod === 'cash' && completedOrder.cashReceived && (
-                                    <div className="confirmation-payment-info">
-                                        Recibido: ${completedOrder.cashReceived.toFixed(2)} | Cambio: ${(completedOrder.changeAmount || 0).toFixed(2)}
+                                <div className="done-head-text">
+                                    <h2 className="done-title">Venta completada</h2>
+                                    <div className="done-meta">
+                                        <span className="done-folio">{completedOrder.folio}</span>
+                                        <span>{new Date(completedOrder.date).toLocaleDateString('es-MX')} {new Date(completedOrder.date).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</span>
                                     </div>
-                                )}
+                                </div>
                             </div>
-                            <div className="pos-confirmation-actions">
-                                <button className="btn-confirmation-print" onClick={() => {
+
+                            {completedOrder.paymentMethod === 'cash' && completedOrder.cashReceived ? (
+                                <div className="done-change">
+                                    <div className="done-change-label">Cambio a entregar</div>
+                                    <div className="done-change-amount">${(completedOrder.changeAmount || 0).toFixed(2)}</div>
+                                    <div className="done-change-sub">Recibido ${completedOrder.cashReceived.toFixed(2)} · Total ${completedOrder.total.toFixed(2)}</div>
+                                </div>
+                            ) : (
+                                <div className="done-change done-change-paid">
+                                    <div className="done-change-label">Pagado con {completedOrder.paymentMethod === 'card' ? 'tarjeta' : completedOrder.paymentMethod === 'transfer' ? 'transferencia' : 'efectivo'}</div>
+                                    <div className="done-change-amount">${completedOrder.total.toFixed(2)}</div>
+                                </div>
+                            )}
+
+                            <div className="done-summary">
+                                <div className="done-items">
+                                    {completedOrder.items.map((item, idx) => (
+                                        <div key={idx} className="done-item">
+                                            <span className="done-item-qty">{item.quantity}×</span>
+                                            <span className="done-item-name">{item.product.name}</span>
+                                            <span className="done-item-total">${(item.product.price * item.quantity).toFixed(2)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="done-totals">
+                                    <div className="done-total-row"><span>Subtotal</span><span>${completedOrder.subtotal.toFixed(2)}</span></div>
+                                    {completedOrder.discountAmount > 0 && (
+                                        <div className="done-total-row">
+                                            <span>Descuento{completedOrder.discountReason ? ` (${completedOrder.discountReason})` : ''}</span>
+                                            <span>-${completedOrder.discountAmount.toFixed(2)}</span>
+                                        </div>
+                                    )}
+                                    <div className="done-total-row done-total-main"><span>Total</span><span>${completedOrder.total.toFixed(2)}</span></div>
+                                </div>
+                            </div>
+
+                            <div className="done-actions">
+                                <button className="done-btn done-btn-print" onClick={() => {
                                     if (printAgentConfigured && completedOrder) {
                                         void sendTicketToPrinter(completedOrder.orderId,
                                             completedOrder.cashReceived ? { received: completedOrder.cashReceived, change: completedOrder.changeAmount } : undefined,
                                             () => window.print())
                                     } else window.print()
                                 }}>
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                         <polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" />
                                     </svg>
-                                    Imprimir ticket
+                                    <span>Imprimir ticket</span>
                                 </button>
-                                <button className="btn-confirmation-new" onClick={() => { setShowConfirmation(false); setCompletedOrder(null) }}>
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <button className="done-btn done-btn-new" onClick={() => { setShowConfirmation(false); setCompletedOrder(null) }}>
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                         <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
                                     </svg>
-                                    Nueva venta
+                                    <span>Nueva venta</span>
                                 </button>
                             </div>
-                            <Link href={`/dashboard/orders?open=${completedOrder.orderId}`} className="pos-confirmation-link">
+                            <Link href={`/dashboard/orders?open=${completedOrder.orderId}`} className="done-link">
                                 Ver orden en detalle
                             </Link>
                         </div>

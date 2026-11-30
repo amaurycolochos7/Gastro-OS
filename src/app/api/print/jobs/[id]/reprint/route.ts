@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { JOB_COLUMNS, jsonError, publicJob, requireMember } from '@/lib/print/server'
+import { JOB_COLUMNS, jsonError, notifyPrintJob, publicJob, requireMember } from '@/lib/print/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,5 +18,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         .insert({ ...src, business_id: member.businessId, status: 'pending', created_by: member.userId })
         .select(JOB_COLUMNS).single()
     if (error || !job) return jsonError(error?.message || 'No se pudo reimprimir', 500)
+    notifyPrintJob(member.businessId) // el agente en espera lo toma al instante
     return NextResponse.json({ job: publicJob(job) }, { status: 201 })
 }
