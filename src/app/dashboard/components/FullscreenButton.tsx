@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
+import { Icon } from '@/components/ui/Icon'
+import { Modal } from '@/components/ui/Overlay'
+import { Button } from '@/components/ui/Button'
 
 type FsDoc = Document & {
     webkitFullscreenEnabled?: boolean
@@ -31,19 +33,6 @@ function isNotInstalledApp() {
     return !(nav.standalone === true || mq('(display-mode: standalone)') || mq('(display-mode: fullscreen)'))
 }
 
-const IconExpand = (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
-        <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
-    </svg>
-)
-const IconShrink = (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
-        <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
-    </svg>
-)
-
 /**
  * Pantalla completa (oculta la barra del navegador).
  * - Con Fullscreen API (PC, Android, iPad con iOS 12+): alterna pantalla completa.
@@ -51,7 +40,7 @@ const IconShrink = (
  *   pantalla de inicio", que en iOS abre GastroOS como app sin barras.
  * - Si ya corre como app instalada, no se muestra.
  */
-export function FullscreenButton({ variant }: { variant: 'sidebar' | 'drawer' }) {
+export function FullscreenButton() {
     // En el servidor: no disponible / no fullscreen (evita desajustes de hidratación).
     const available = useSyncExternalStore(subscribeNever, isNotInstalledApp, () => false)
     const isFs = useSyncExternalStore(subscribeFullscreen, isFullscreenNow, () => false)
@@ -86,57 +75,27 @@ export function FullscreenButton({ variant }: { variant: 'sidebar' | 'drawer' })
 
     const label = isFs ? 'Salir de pantalla completa' : 'Pantalla completa'
 
-    const guide = showGuide && createPortal(
-        <div className="modal-overlay" onClick={() => setShowGuide(false)} style={{ zIndex: 1000 }}>
-            <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
-                <div className="modal-header">
-                    <h2 className="modal-title">Pantalla completa</h2>
-                    <button className="btn-close" onClick={() => setShowGuide(false)}>×</button>
-                </div>
-                <div className="modal-body">
-                    <p style={{ marginBottom: 12 }}>
-                        Este navegador no permite pantalla completa con un botón. Instala GastroOS como app
-                        y se abrirá siempre sin la barra del navegador:
-                    </p>
-                    <ol style={{ paddingLeft: 20, lineHeight: 1.7 }}>
-                        <li>Toca el botón <strong>Compartir</strong> (cuadro con flecha ↑) de Safari.</li>
-                        <li>Elige <strong>Agregar a pantalla de inicio</strong>.</li>
-                        <li>Abre GastroOS desde el nuevo icono e inicia sesión una vez.</li>
-                    </ol>
-                    <button className="btn btn-primary w-full" style={{ marginTop: 16 }} onClick={() => setShowGuide(false)}>
-                        Entendido
-                    </button>
-                </div>
-            </div>
-        </div>,
-        document.body
-    )
-
-    if (variant === 'drawer') {
-        return (
-            <>
-                <button onClick={toggle} className="mobile-drawer-link">
-                    <span className="mobile-drawer-icon">{isFs ? IconShrink : IconExpand}</span>
-                    <span className="mobile-drawer-label">{label}</span>
-                </button>
-                {guide}
-            </>
-        )
-    }
-
     return (
         <>
-            <button
-                onClick={toggle}
-                className="sidebar-link w-full"
-                style={{ border: 'none', background: 'none', cursor: 'pointer' }}
-                title={label}
-                aria-label={label}
-            >
-                <span className="sidebar-icon">{isFs ? IconShrink : IconExpand}</span>
-                <span className="sidebar-label">{label}</span>
+            <button type="button" onClick={toggle} className="app-nav__item" title={label} aria-label={label}>
+                <span className="app-nav__icon"><Icon name={isFs ? 'shrink' : 'expand'} size={20} /></span>
+                <span className="app-nav__label">{isFs ? 'Ventana' : 'Pantalla completa'}</span>
+                <span className="app-nav__short" aria-hidden="true">{isFs ? 'Ventana' : 'Pantalla'}</span>
             </button>
-            {guide}
+            <Modal
+                open={showGuide}
+                onClose={() => setShowGuide(false)}
+                title="Pantalla completa"
+                description="Este navegador no permite pantalla completa con un botón. Instala GastroOS como app y se abrirá siempre sin la barra del navegador."
+                size="sm"
+                footer={<Button variant="primary" block onClick={() => setShowGuide(false)}>Entendido</Button>}
+            >
+                <ol style={{ paddingLeft: 20, lineHeight: 1.7 }}>
+                    <li>Toca <strong>Compartir</strong> (cuadro con flecha hacia arriba) en Safari.</li>
+                    <li>Elige <strong>Agregar a pantalla de inicio</strong>.</li>
+                    <li>Abre GastroOS desde el nuevo icono e inicia sesión una vez.</li>
+                </ol>
+            </Modal>
         </>
     )
 }

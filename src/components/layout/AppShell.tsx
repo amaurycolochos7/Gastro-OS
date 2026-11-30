@@ -1,0 +1,165 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { useDialog } from '@/lib/context/DialogContext'
+import { Icon } from '@/components/ui/Icon'
+import { FullscreenButton } from '@/app/dashboard/components/FullscreenButton'
+import { RequireAccess } from './RequireAccess'
+import { ROLE_LABEL, WORKSPACE_ROUTES, visibleGroups, type NavItem } from '@/lib/navigation'
+import type { Role } from '@/lib/types'
+
+const RAIL_KEY = 'gastroos.sidebar.rail'
+
+function isActive(pathname: string, href: string) {
+    if (href === '/dashboard') return pathname === '/dashboard'
+    // /dashboard/menu no debe quedar activo en /dashboard/menu/recipes
+    if (href === '/dashboard/menu') return pathname === '/dashboard/menu'
+    return pathname === href || pathname.startsWith(href + '/')
+}
+
+/**
+ * Estructura del dashboard: barra lateral agrupada (escritorio), riel con
+ * etiquetas (tablet 769–1180 px), barra superior + cajón (móvil). Ver styles/layouts/shell.css.
+ */
+export function AppShell({
+    businessName,
+    role,
+    kitchenEnabled,
+    permissionOverrides,
+    isPlatformAdmin,
+    children,
+}: {
+    businessName: string
+    role: Role
+    kitchenEnabled: boolean
+    permissionOverrides?: Record<string, string[]> | null
+    isPlatformAdmin?: boolean
+    children: ReactNode
+}) {
+    const pathname = usePathname() || ''
+    const router = useRouter()
+    const { confirm } = useDialog()
+    const [drawerOpen, setDrawerOpen] = useState(false)
+    const [rail, setRail] = useState(false)
+
+    // Preferencia de barra contraída (solo escritorio). Lectura protegida: el almacenamiento puede fallar.
+    useEffect(() => {
+        try {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            if (localStorage.getItem(RAIL_KEY) === '1') setRail(true)
+        } catch { /* sin almacenamiento */ }
+    }, [])
+
+    const toggleRail = () => {
+        setRail((r) => {
+            try { localStorage.setItem(RAIL_KEY, r ? '0' : '1') } catch { /* ignorar */ }
+            return !r
+        })
+    }
+
+    // Heartbeat: actividad para el panel de administración (cada 60 s).
+    useEffect(() => {
+        const supabase = createClient()
+        const ping = () => { supabase.rpc('heartbeat').then(() => { }, () => { }) }
+        ping()
+        const interval = setInterval(ping, 60_000)
+        return () => clearInterval(interval)
+    }, [])
+
+    // El cajón móvil se cierra al navegar.
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setDrawerOpen(false)
+    }, [pathname])
+
+    // Esc cierra el cajón móvil.
+    useEffect(() => {
+        if (!drawerOpen) return
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpen(false) }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    }, [drawerOpen])
+
+    const handleLogout = async () => {
+        const ok = await confirm({ title: 'Cerrar sesión', message: '¿Quieres salir de GastroOS en este dispositivo?', confirmText: 'Cerrar sesión', variant: 'danger' })
+        if (!ok) return
+        await createClient().auth.signOut()
+        router.push('/login')
+    }
+
+    const groups = visibleGroups({ role, kitchenEnabled, overrides: permissionOverrides }, isPlatformAdmin)
+    const workspace = WORKSPACE_ROUTES.some((r) => pathname === r)
+    const initial = (businessName || 'G').trim().charAt(0).toUpperCase()
+
+    const navLink = (item: NavItem) => {
+        const active = isActive(pathname, item.href)
+        return (
+            <Link
+                key={item.href}
+                href={item.href}
+                className={['app-nav__item', active && 'is-active'].filter(Boolean).join(' ')}
+                aria-current={active ? 'page' : undefined}
+                title={item.label}
+            >
+                <span className="app-nav__icon"><Icon name={item.icon} size={20} /></span>
+                <span className="app-nav__label">{item.label}</span>
+                <span className="app-nav__short" aria-hidden="true">{item.short || item.label}</span>
+            </Link>
+        )
+    }
+
+    return (
+        <div className={['app-shell', rail && 'is-rail', drawerOpen && 'is-drawer-open'].filter(Boolean).join(' ')}>
+            {/* Móvil: barra superior */}
+            <header className="app-topbar">
+                <button type="button" className="ui-btn ui-btn--plain ui-btn--icon" onClick={() => setDrawerOpen(true)} aria-label="Abrir menú" aria-expanded={drawerOpen}>
+                    <Icon name="menu" size={24} />
+                </button>
+                <span className="app-topbar__title">{businessName}</span>
+            </header>
+
+            <div className="app-drawer-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+
+            <aside className="app-sidebar" aria-label="Navegación principal">
+                <Link href="/dashboard/settings/plan" className="app-sidebar__brand" title={`${businessName} · Mi cuenta y plan`}>
+                    <span className="app-sidebar__logo" aria-hidden="true">{initial}</span>
+                    <span className="app-sidebar__brand-text">
+                        <span className="app-sidebar__business">{businessName}</span>
+                        <span className="app-sidebar__product">GastroOS · {ROLE_LABEL[role]}</span>
+                    </span>
+                </Link>
+
+                <nav className="app-nav">
+                    {groups.map((g) => (
+                        <div key={g.id} className="app-nav__group" role="group" aria-label={g.label}>
+                            {g.id !== 'general' && <div className="app-nav__heading">{g.label}</div>}
+                            {g.items.map(navLink)}
+                        </div>
+                    ))}
+                </nav>
+
+                <div className="app-sidebar__footer">
+                    <div className="app-sidebar__actions">
+                        <FullscreenButton />
+                        <button type="button" className="app-nav__item app-sidebar__collapse" onClick={toggleRail} aria-pressed={rail} aria-label={rail ? 'Expandir barra lateral' : 'Contraer barra lateral'} title={rail ? 'Expandir barra lateral' : 'Contraer barra lateral'}>
+                            <span className="app-nav__icon"><Icon name="sidebar" size={20} /></span>
+                            <span className="app-nav__label">{rail ? 'Expandir' : 'Contraer'}</span>
+                        </button>
+                        <button type="button" className="app-nav__item" onClick={handleLogout} aria-label="Cerrar sesión" title="Cerrar sesión">
+                            <span className="app-nav__icon"><Icon name="logout" size={20} /></span>
+                            <span className="app-nav__label">Salir</span>
+                            <span className="app-nav__short" aria-hidden="true">Salir</span>
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            <main id="contenido" className={['app-main', workspace && 'app-main--workspace'].filter(Boolean).join(' ')}>
+                <RequireAccess>{children}</RequireAccess>
+            </main>
+        </div>
+    )
+}

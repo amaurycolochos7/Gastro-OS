@@ -1,7 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { getAuthUser } from '@/lib/supabase/auth-user'
 import { redirect } from 'next/navigation'
-import { Sidebar } from './components/Sidebar'
+import { AppShell } from '@/components/layout/AppShell'
+import { ToastProvider } from '@/components/ui/Toast'
 import { Role } from '@/lib/types'
 import { BusinessProvider } from '@/lib/context/BusinessContext'
 import { DialogProvider } from '@/lib/context/DialogContext'
@@ -19,7 +20,8 @@ interface MembershipWithBusiness {
         name: string
         deleted_at: string | null
         kitchen_enabled: boolean
-    }
+        permission_overrides: Record<string, string[]> | null
+    } | null
 }
 
 export default async function DashboardLayout({
@@ -47,7 +49,7 @@ export default async function DashboardLayout({
         // limit(1) por si tiene múltiples membresías
         supabase
             .from('business_memberships')
-            .select('role, business_id, businesses(name, deleted_at, kitchen_enabled)')
+            .select('role, business_id, businesses(name, deleted_at, kitchen_enabled, permission_overrides)')
             .eq('user_id', user.id)
             .eq('status', 'active')
             .order('created_at', { ascending: true })
@@ -68,16 +70,20 @@ export default async function DashboardLayout({
         redirect('/onboarding')
     }
 
-    // Verificar si el negocio fue eliminado (soft-delete)
+    // Verificar si el negocio fue eliminado (soft-delete). Con el negocio eliminado,
+    // RLS ya no devuelve la fila de `businesses` (llega null): antes eso provocaba
+    // un error 500 al leer su nombre; ahora también se considera eliminado.
     const typedMembership = membership as unknown as MembershipWithBusiness
-    if (typedMembership.businesses?.deleted_at) {
+    const business = typedMembership.businesses
+    if (!business || business.deleted_at) {
         redirect('/account/blocked')
     }
 
-    // Verificar subscription activa (trial válido o plan activo)
-    const { data: subStatus } = await supabase.rpc('get_subscription_status', {
-        p_business_id: typedMembership.business_id,
-    })
+    // Suscripción activa y (para mostrar el acceso al panel) si es admin de plataforma, en paralelo.
+    const [{ data: subStatus }, { data: isPlatformAdmin }] = await Promise.all([
+        supabase.rpc('get_subscription_status', { p_business_id: typedMembership.business_id }),
+        supabase.rpc('is_admin'),
+    ])
 
     if (!subStatus?.is_active) {
         if (subStatus?.status === 'suspended') {
@@ -90,25 +96,27 @@ export default async function DashboardLayout({
         <BusinessProvider
             initial={{
                 businessId: typedMembership.business_id,
-                businessName: typedMembership.businesses?.name ?? null,
+                businessName: business.name ?? null,
                 role: typedMembership.role,
                 userId: user.id,
+                permissionOverrides: business.permission_overrides ?? null,
             }}
         >
-            <DialogProvider>
-                <SubscriptionGuard businessId={typedMembership.business_id} />
-                <div>
-                    <Sidebar
-                        businessName={typedMembership.businesses.name}
+            <ToastProvider>
+                <DialogProvider>
+                    <SubscriptionGuard businessId={typedMembership.business_id} />
+                    <AppShell
+                        businessName={business.name}
                         role={typedMembership.role}
-                        kitchenEnabled={typedMembership.businesses.kitchen_enabled}
-                    />
-                    <main className="main-content">
+                        kitchenEnabled={business.kitchen_enabled}
+                        permissionOverrides={business.permission_overrides ?? null}
+                        isPlatformAdmin={!!isPlatformAdmin}
+                    >
                         {children}
-                    </main>
-                </div>
-                <UpdateFlyer />
-            </DialogProvider>
+                    </AppShell>
+                    <UpdateFlyer />
+                </DialogProvider>
+            </ToastProvider>
         </BusinessProvider>
     )
 }

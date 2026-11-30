@@ -9,6 +9,7 @@ interface BusinessContextType {
     businessName: string | null
     role: Role | null
     userId: string | null
+    permissionOverrides: Record<string, string[]> | null
     loading: boolean
 }
 
@@ -17,6 +18,7 @@ const BusinessContext = createContext<BusinessContextType>({
     businessName: null,
     role: null,
     userId: null,
+    permissionOverrides: null,
     loading: true,
 })
 
@@ -29,6 +31,7 @@ export interface BusinessInitial {
     businessName: string | null
     role: Role
     userId: string
+    permissionOverrides?: Record<string, string[]> | null
 }
 
 /**
@@ -39,8 +42,8 @@ export interface BusinessInitial {
  */
 export function BusinessProvider({ children, initial }: { children: ReactNode; initial?: BusinessInitial }) {
     const [state, setState] = useState<BusinessContextType>(() => initial
-        ? { ...initial, loading: false }
-        : { businessId: null, businessName: null, role: null, userId: null, loading: true })
+        ? { ...initial, permissionOverrides: initial.permissionOverrides ?? null, loading: false }
+        : { businessId: null, businessName: null, role: null, userId: null, permissionOverrides: null, loading: true })
 
     useEffect(() => {
         if (initial) return
@@ -66,6 +69,7 @@ export function BusinessProvider({ children, initial }: { children: ReactNode; i
                     businessName: business?.name || null,
                     role: membership.role as Role,
                     userId: user.id,
+                    permissionOverrides: null,
                     loading: false,
                 })
             } else {
