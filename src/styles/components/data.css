@@ -126,6 +126,11 @@ a.ui-stat:hover {
     padding: var(--space-4);
   }
 
+  /* Número impar de indicadores: el último ocupa la fila completa (sin hueco a la derecha). */
+  .ui-stat-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
   .ui-stat-grid .ui-stat__value {
     font-size: var(--text-xl);
   }

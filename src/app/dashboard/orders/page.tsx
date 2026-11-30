@@ -448,7 +448,7 @@ export default function OrdersPage() {
                 renderMobile={(o) => (
                     <ListRow
                         onClick={() => openOrderDetail(o)}
-                        title={<span className="tabular">#{o.folio} · {who(o)}</span>}
+                        title={<span className="tabular">#{o.folio}{(o.table_number || o.customer_name) ? ` · ${who(o)}` : ''}</span>}
                         subtitle={<>{STATUS_LABEL[o.status] || o.status} · {formatDate(o.created_at)}</>}
                         value={money(o.total_snapshot)}
                         chevron

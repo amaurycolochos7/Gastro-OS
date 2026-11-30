@@ -162,6 +162,7 @@
 
 /* --- Export button --- */
 .admin-export-btn {
+    white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 0.4rem;

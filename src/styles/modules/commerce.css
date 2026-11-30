@@ -798,7 +798,9 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-3);
+  /* Si el folio y el tiempo no caben juntos, el tiempo baja de línea (el folio nunca se parte). */
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-4) var(--space-4) var(--space-1);
 }
 
@@ -813,6 +815,7 @@
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--tracking-tight);
+  white-space: nowrap;
 }
 
 .kds-ticket__who {

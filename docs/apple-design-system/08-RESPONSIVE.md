@@ -28,5 +28,15 @@ versiona para no inflar el repositorio.
 - Fechas: "Lunes, 30 de noviembre" (antes "30 De Noviembre" por `text-transform`).
 - Menú lateral: el elemento activo se desplaza a la vista en pantallas bajas.
 
+## Revisión previa al despliegue (iPad mini 2 y teléfonos)
+Anchos útiles reales: **1024×704** y **768×954** (iPad mini 2 con la barra de Safari), **390×844**, **375×667**, **360×740**.
+175 pantallas, 0 desbordamientos, 0 errores. Ajustes:
+- Cocina: el folio ya no se parte en dos líneas; si no cabe junto al tiempo, el tiempo baja de línea.
+- Inicio (teléfono): accesos rápidos en dos columnas.
+- Caja (teléfono): estado y "Cerrar caja" en una fila; Apertura/Entradas/Salidas lado a lado.
+- Indicadores (teléfono): con número impar, el último ocupa la fila completa.
+- Órdenes (lista): sin "· —" cuando la orden no tiene mesa ni cliente.
+- Admin: "Exportar CSV" en una línea.
+
 ## Patrones por tamaño
 Ver `.claude/skills/gastroos-apple-design/references/responsive.md`.

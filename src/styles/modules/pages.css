@@ -110,6 +110,42 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Teléfono: cabecera en una fila (estado a la izquierda, cerrar a la derecha) y los tres
+   indicadores lado a lado, compactos, en lugar de tres tarjetas apiladas. */
+@media (max-width: 480px) {
+  .cash-page .cash-header {
+    flex-direction: row;
+    align-items: center;
+  }
+  .cash-page .cash-header-info {
+    align-items: flex-start;
+  }
+  .cash-page .cash-close-btn {
+    width: auto;
+    flex-shrink: 0;
+  }
+  .cash-page .cash-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-gap: var(--space-2);
+    gap: var(--space-2);
+  }
+  .cash-page .cash-stat {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-3) var(--space-2);
+    min-width: 0;
+  }
+  .cash-page .cash-stat-content {
+    text-align: center;
+    min-width: 0;
+  }
+  .cash-page .cash-stat-value {
+    font-size: var(--text-md);
+    white-space: nowrap;
+  }
+}
+
 .cash-page .cash-movement-form,
 .cash-page .cash-movements-section {
   background: var(--surface);
@@ -186,6 +222,21 @@
 
 .home-quick .ui-btn {
   justify-content: flex-start;
+}
+
+/* Teléfono: dos columnas (la acción principal ocupa toda la fila) para no empujar los indicadores. */
+@media (max-width: 560px) {
+  .home-quick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-quick > :first-child {
+    grid-column: 1 / -1;
+  }
+  .home-quick .ui-btn {
+    min-width: 0;
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
 }
 
 /* ── Reportes ────────────────────────────────────────────────────────── */
