@@ -5,7 +5,7 @@
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm); margin-top: var(--spacing-md); }
 
 .status { display: flex; align-items: center; gap: 12px; }
-.dot { width: 12px; height: 12px; flex-shrink: 0; border-radius: 50%; }
+.dot { width: 12px; height: 12px; flex-shrink: 0; border-radius: var(--radius-round); }
 .dotOn { background: var(--color-success); box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.2); }
 .dotOff { background: var(--color-warning); box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.2); }
 .dotNone { background: var(--text-muted); }
@@ -36,7 +36,7 @@
 
 .paper {
     align-self: start; justify-self: center; padding: 14px 12px 22px; background: #fff; color: #111;
-    box-shadow: var(--shadow-lg); border-radius: 2px; overflow-x: auto; max-width: 100%;
+    box-shadow: var(--shadow-lg); border-radius: var(--radius-xs); overflow-x: auto; max-width: 100%;
     background-image: linear-gradient(135deg, transparent 75%, var(--bg-primary) 75%), linear-gradient(225deg, transparent 75%, var(--bg-primary) 75%);
     background-size: 10px 10px; background-position: bottom left; background-repeat: repeat-x;
 }
@@ -46,14 +46,14 @@
 .table th { text-align: left; font-weight: 600; color: var(--text-muted); font-size: var(--font-size-xs); padding: 6px 8px; border-bottom: 1px solid var(--border-color); }
 .table td { padding: 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; color: var(--text-secondary); }
 .tableWrap { overflow-x: auto; margin-top: var(--spacing-sm); }
-.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
 .pill_printed { background: rgba(22, 163, 74, 0.14); color: var(--color-success); }
 .pill_pending, .pill_printing { background: rgba(217, 119, 6, 0.14); color: var(--color-warning); }
 .pill_failed { background: rgba(220, 38, 38, 0.12); color: var(--color-danger); }
 .pill_cancelled { background: var(--bg-tertiary); color: var(--text-muted); }
-.errText { display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+.errText { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--text-muted); }
 .linkBtn {
-    background: none; border: 0; padding: 4px 6px; border-radius: 999px; cursor: pointer;
+    background: none; border: 0; padding: 4px 6px; border-radius: var(--radius-pill); cursor: pointer;
     color: var(--color-primary); font-weight: 600; font-size: var(--font-size-sm);
 }
 .linkBtn:hover { background: rgba(79, 70, 229, 0.09); }
