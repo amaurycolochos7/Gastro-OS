@@ -33,6 +33,10 @@ autorización del usuario. Sin migraciones de base de datos.
 | `AlertDialog`: Esc confirmaba en lugar de cancelar (encontrado por pruebas) | Sistema |
 | Doble carga al abrir (dos efectos llamaban a la misma consulta) | Admin · Negocios |
 | Tras una acción, el detalle volvía a la primera pestaña | Admin · Negocios |
+| El corte de caja no mostraba confirmación ni permitía imprimir el ticket | Caja |
+| Ticket de corte con "GastroOS Business" / "Cajero Actual" (S3) | Caja |
+| Movimientos de inventario no atómicos (S2) | Inventario |
+| Endpoint de pruebas publicado (S1) | API |
 | "1 productos" | POS |
 
 ## Verificado (con evidencia)
@@ -52,12 +56,11 @@ autorización del usuario. Sin migraciones de base de datos.
 - Prueba en iPad mini 2 físico (iOS 12), impresión física, WhatsApp real, cierre de caja completo,
   lector de pantalla (V1–V6).
 - Reducir el CSS heredado del POS/Caja en `globals.css`.
-- 14 errores de ESLint preexistentes (orden de declaración en cargas iniciales de Caja, POS, Inicio y estados de cuenta).
+- 13 errores de ESLint preexistentes (orden de declaración en cargas iniciales de Caja, POS, Inicio y estados de cuenta).
 
 ## Bloqueado / requiere autorización
-- Hallazgos S1 (endpoint `/api/test-inventory`), S2 (inventario no atómico desde la pantalla), S3
-  (corte de caja impreso con nombre fijo) y S4 (la RPC de inventario confía en el usuario que manda el
-  cliente): fuera del alcance permitido (backend, inventario, impresión, base de datos).
+- S4 (la RPC de inventario confiaba en el usuario que manda el cliente): migración lista y probada en
+  local; falta aplicarla en la base de producción (requiere acceso al servidor). S1–S3 resueltos.
 
 ## Criterios de aceptación (§42)
 | # | Criterio | Estado | Evidencia |

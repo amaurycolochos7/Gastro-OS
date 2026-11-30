@@ -394,34 +394,23 @@ function MovementModal({
         const delta = getDelta()
         const movType = getMovementType()
 
-        // 1. Actualizar stock directamente (deuda técnica documentada: no es atómico)
-        const { error: updateError } = await supabase
-            .from('inventory_items')
-            .update({ stock_current: item.stock_current + delta })
-            .eq('id', item.id)
+        // Una sola transacción en la base de datos: bloquea el artículo, suma el delta sobre la
+        // existencia ACTUAL (no la que se leyó al abrir la pantalla), registra el movimiento y la
+        // auditoría. Con dos personas a la vez ya no se pierde ningún movimiento.
+        const { error: rpcError } = await supabase.rpc('apply_inventory_movement', {
+            p_item_id: item.id,
+            p_business_id: businessId,
+            p_type: movType,
+            p_delta: delta,
+            p_reason: reason || null,
+            p_actor_user_id: user.user.id,
+        })
 
-        if (updateError) {
-            setError('No se pudo actualizar el stock. Inténtalo de nuevo.')
-            console.error('[Inventario] Error al actualizar stock:', updateError)
+        if (rpcError) {
+            setError('No se pudo registrar el movimiento. Inténtalo de nuevo.')
+            console.error('[Inventario] Error al registrar movimiento:', rpcError)
             setSaving(false)
             return
-        }
-
-        // 2. Registrar movimiento
-        const { error: movError } = await supabase
-            .from('inventory_movements')
-            .insert({
-                item_id: item.id,
-                business_id: businessId,
-                type: movType,
-                delta: delta,
-                reason: reason || null,
-                created_by: user.user.id,
-            })
-
-        if (movError) {
-            console.error('[Inventario] Error al registrar movimiento:', movError)
-            // No bloquear - el stock ya se actualizó
         }
 
         onSaved()

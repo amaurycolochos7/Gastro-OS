@@ -554,6 +554,13 @@ BEGIN
     RAISE EXCEPTION 'Item no encontrado: %', p_item_id;
   END IF;
 
+  -- Seguridad: el actor debe ser quien llama. Sin esto, un usuario podía mandar el UUID de otra
+  -- persona y mover inventario de un negocio ajeno. auth.uid() es NULL solo para service_role /
+  -- triggers internos (anon no tiene EXECUTE), que siguen funcionando.
+  IF auth.uid() IS NOT NULL AND p_actor_user_id IS DISTINCT FROM auth.uid() THEN
+    RAISE EXCEPTION 'El usuario del movimiento no coincide con la sesión';
+  END IF;
+
   IF v_item_business_id != p_business_id THEN
     RAISE EXCEPTION 'Item no pertenece al negocio especificado';
   END IF;

@@ -66,7 +66,7 @@ export default function CashClosingPreview({
                     </div>
                     <div style={{ marginBottom: '4px' }}>
                         <strong>Cierre:</strong><br />
-                        {formatDate(closedAt)} by {closedBy}
+                        {formatDate(closedAt)} · {closedBy}
                     </div>
                 </div>
 

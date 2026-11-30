@@ -13,7 +13,7 @@ import { KeyValue } from '@/components/ui/Data'
 import { Icon } from '@/components/ui/Icon'
 
 export default function CashPage() {
-    const { businessId, userId, loading: businessLoading } = useBusiness()
+    const { businessId, businessName, userId, loading: businessLoading } = useBusiness()
     const [register, setRegister] = useState<CashRegister | null>(null)
     const [movements, setMovements] = useState<CashMovement[]>([])
     const [saleMovements, setSaleMovements] = useState<CashMovement[]>([])
@@ -51,23 +51,40 @@ export default function CashPage() {
     const toast = useToast()
     const { alert: showAlert } = useDialog()
 
+    // Nombre de quien cierra, para el ticket de corte (sesión local, sin consulta al servidor).
+    const [closerName, setCloserName] = useState('')
+    useEffect(() => {
+        let alive = true
+        createClient().auth.getSession().then(({ data }) => {
+            const u = data.session?.user
+            const meta = (u?.user_metadata || {}) as { full_name?: string; name?: string }
+            if (alive) setCloserName(meta.full_name || meta.name || u?.email || '')
+        })
+        return () => { alive = false }
+    }, [userId])
+
     useEffect(() => {
         if (businessLoading || !userId || !businessId) return
         loadCashRegister()
         loadBusinessConfig()
     }, [businessLoading, userId, businessId])
 
-    // Resetear wizard al cerrar modal
+    // El asistente se reinicia al ABRIRLO. Al cerrarlo tras un corte exitoso se conservan el
+    // resumen, el arqueo y las notas: los usan la pantalla "Corte realizado" y el ticket de corte.
+    // (Antes se borraban al cerrar y el corte quedaba hecho sin confirmación ni ticket.)
     useEffect(() => {
-        if (!showCloseModal) {
+        if (showCloseModal) {
             setCloseStep(1)
             setCountedCash('')
             setClosingNotes('')
             setClosingSummary(null)
             setDifference(0)
-        } else if (register) {
-            loadClosingSummary()
-            setKeepFloat(config.defaultKeepFloat.toString())
+            if (register) {
+                loadClosingSummary()
+                setKeepFloat(config.defaultKeepFloat.toString())
+            }
+        } else if (!closureSuccess) {
+            setClosingSummary(null)
         }
     }, [showCloseModal])
 
@@ -801,11 +818,11 @@ export default function CashPage() {
             {/* Hidden Print Preview Component */}
             {closureSuccess && register && closingSummary && (
                 <CashClosingPreview
-                    businessName="GastroOS Business" // TODO: Get from regex/context
+                    businessName={businessName || 'GastroOS'}
                     registerId={register.id}
                     openedAt={register.opened_at}
                     closedAt={new Date().toISOString()}
-                    closedBy="Cajero Actual" // TODO: Get name
+                    closedBy={closerName || 'Usuario'}
                     summary={closingSummary}
                     countedCash={parseFloat(countedCash) || 0}
                     calculatedDifference={difference}

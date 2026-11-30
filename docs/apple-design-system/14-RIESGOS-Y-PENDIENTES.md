@@ -1,6 +1,20 @@
 # 14 · Riesgos y pendientes
 
-## Hallazgos de seguridad y datos (documentados, NO modificados por alcance)
+## Hallazgos de seguridad y datos
+Estado al 30-nov-2026 (autorizados por el usuario):
+- **S1 resuelto**: `/api/test-inventory` eliminado (404).
+- **S2 resuelto**: la pantalla usa `apply_inventory_movement` (una transacción con bloqueo de fila).
+  Prueba local: 5 entradas simultáneas de +1 → +5 exacto y 5 movimientos registrados.
+- **S3 resuelto**: el ticket de corte muestra el negocio y quien cierra (sin "GastroOS Business",
+  "Cajero Actual" ni "by").
+- **S4**: código listo (`supabase/schema.sql` + `supabase/inventory-actor-guard.sql`), aplicado y
+  probado en local (un actor distinto a la sesión se rechaza). **Falta aplicarlo en la base de
+  producción** (requiere acceso al servidor).
+- **Defecto adicional encontrado y corregido**: al finalizar un corte de caja, el asistente borraba el
+  resumen al cerrarse, así que no aparecía "Corte realizado", no se podía imprimir el ticket y la
+  pantalla seguía mostrando el turno como activo. Prueba `cash-close`: corte completo con ticket.
+
+Detalle original:
 | ID | Hallazgo | Impacto | Recomendación |
 |---|---|---|---|
 | S1 | `GET /api/test-inventory` sigue publicado: cualquier usuario autenticado puede invocarlo. Crea un artículo "Test Item …" en su negocio, le aplica movimientos con la RPC `apply_inventory_movement` y al final lo borra. | Endpoint de depuración expuesto en producción; si falla a mitad deja datos de prueba. | Eliminarlo o restringirlo a desarrollo / rol de plataforma. |
@@ -24,10 +38,10 @@
 | V3 | WhatsApp real (vincular, enviar) | Sin servicio de bot en el entorno local; la pantalla muestra "no disponible" correctamente. |
 | V4 | Realtime en local | El contenedor local de Realtime no acepta la conexión (error de WebSocket en consola solo en local); Cocina y POS usan además sondeo. |
 | V5 | Lector de pantalla (VoiceOver/NVDA) | Revisión manual pendiente. |
-| V6 | Asistente de cierre de caja completo con arqueo real | Se verificó la carga de Caja; el cierre completo modifica datos de turno y no se ejecutó de punta a punta. |
+| V6 | Asistente de cierre de caja completo con arqueo real | **Verificado en local** (`cash-close.cjs`): corte, pantalla de confirmación y ticket. Falta la impresión física. |
 
 ## Deuda técnica de interfaz
-- 14 errores y 14 avisos de ESLint, todos preexistentes (base: 34 errores y 22 avisos). Principalmente `react-hooks/set-state-in-effect` y
+- 13 errores y 14 avisos de ESLint, todos preexistentes (base: 34 errores y 22 avisos). Principalmente `react-hooks/set-state-in-effect` y
   "variable antes de declarar" en cargas iniciales heredadas (Caja, POS, Inicio, estados de cuenta).
 - ~~`admin/businesses` con marcado propio~~ **Resuelto**: migrado a `Page`/`DataTable`/`Drawer`/`Tabs`/
   `Modal`/`useToast` (0 estilos en línea, `admin.css` 1 690 → 420 líneas). Prueba `admin-flow`: 29/29.
