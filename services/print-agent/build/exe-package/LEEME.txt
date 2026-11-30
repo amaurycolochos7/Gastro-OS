@@ -1,0 +1,81 @@
+GASTROOS - IMPRESION AUTOMATICA DE TICKETS
+============================================
+
+Este programa se queda en la computadora del negocio, conectado a la impresora de tickets.
+Cuando en GastroOS mandan a imprimir un ticket, sale solo en la impresora.
+Nadie tiene que apretar nada en la laptop.
+
+No hay que instalar nada mas: solo copiar la carpeta y abrir el programa.
+
+
+ANTES DE EMPEZAR
+----------------
+- Laptop o PC con Windows 10 u 11, con internet, que se quede PRENDIDA en horario de trabajo.
+- Impresora de tickets conectada por USB, encendida y con papel de 80 mm.
+
+
+PASO A PASO (unos 10 minutos, una sola vez)
+-------------------------------------------
+
+1) COPIA LA CARPETA
+   Copia esta carpeta (GastroOS-Impresion) a la laptop, por ejemplo a  C:\GastroOS
+   Despues no la borres ni la cambies de lugar.
+
+2) REVISA QUE WINDOWS VEA LA IMPRESORA
+   Configuracion > Bluetooth y dispositivos > Impresoras y escaneres.
+   Debe aparecer con algun nombre (por ejemplo "POS-80" o "Hostech").
+   Si NO aparece, agregala asi:
+     Agregar dispositivo > "Agregar manualmente" > "Agregar una impresora local"
+     Puerto: USB001 (o el USB que aparezca)  -  Fabricante: Generic  -  Impresora: Generic / Text Only
+
+3) COPIA LA CLAVE DE GASTROOS
+   En el navegador, entra a GastroOS con tu usuario de dueño:
+   menu "Impresion" > boton "Generar clave" > boton "Copiar".
+
+4) ABRE EL PROGRAMA
+   Doble clic en  GastroOS-Impresion.exe
+   Si Windows dice "Windows protegio su PC": presiona "Mas informacion" y luego "Ejecutar de todas formas".
+   (Sale porque el programa no tiene firma digital. Es normal.)
+
+   Se abre una ventana negra con 3 pasos:
+
+   PASO 1 - LA CLAVE
+     Donde dice "Clave:" PEGA la clave (clic derecho dentro de la ventana = pegar) y presiona Enter.
+     Debe decir "Clave correcta".
+
+   PASO 2 - TU IMPRESORA
+     Escribe el NUMERO de tu impresora de la lista (por ejemplo 1) y presiona Enter.
+
+   PASO 3 - PRUEBA
+     Presiona Enter para imprimir la pagina de prueba.
+     Si salio el ticket, presiona Enter otra vez (o escribe s).
+
+   Al final dice LISTO. Ya puedes cerrar la ventana: el programa sigue trabajando solo
+   y se enciende cada vez que prendes la laptop.
+
+5) COMPRUEBA EN GASTROOS
+   En "Impresion" debe decir "Conectado". Prueba con "Imprimir ticket de prueba".
+
+
+DESPUES, SI NECESITAS ALGO
+--------------------------
+Vuelve a abrir GastroOS-Impresion.exe (doble clic). Aparece un menu:
+  1) Imprimir una pagina de prueba
+  2) Cambiar la clave o la impresora
+  3) Iniciar / reiniciar el agente
+  4) Quitar el inicio automatico y detener el agente
+  5) Salir
+
+
+SI ALGO NO SALE
+---------------
+- GastroOS dice "Sin laptop" ......... La laptop esta apagada o sin internet. Prendela; el programa
+                                         se inicia solo. Si no, abre GastroOS-Impresion.exe y elige 3.
+- No sale el ticket .................... Revisa papel, que la impresora este encendida y conectada.
+                                         Luego abre el programa y elige 1 (pagina de prueba).
+- "No reconoce esa clave" .............. Genera una clave nueva en GastroOS y pegala completa.
+- Salen simbolos raros ................. En GastroOS > Impresion, deja apagada la opcion "Usar acentos".
+- Cambiaste de impresora o de clave .... Abre el programa y elige 2.
+- Registro de lo que pasa .............. Carpeta "logs" junto al programa.
+
+config.json (se crea solo) guarda tu clave: no lo compartas.

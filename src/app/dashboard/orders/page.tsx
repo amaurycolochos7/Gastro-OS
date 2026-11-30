@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { hasPermission } from '@/lib/permissions'
 import TicketPreview from '../pos/TicketPreview'
+import { printOrderTicket } from '@/lib/print/client'
 
 interface OrderItem {
     id: string
@@ -288,7 +289,12 @@ export default function OrdersPage() {
     }
 
     // Acción: Reimprimir ticket (CORREGIDO: renderiza ticket real)
-    const handleReprintTicket = () => {
+    const handleReprintTicket = async () => {
+        // Con agente de impresión: sale en la impresora del negocio. Sin agente: impresión del navegador.
+        if (selectedOrder) {
+            const r = await printOrderTicket(selectedOrder.id)
+            if (r.mode !== 'browser') { showToast(r.message); return }
+        }
         // Mostrar el TicketPreview y luego imprimir
         setShowTicketPreview(true)
 

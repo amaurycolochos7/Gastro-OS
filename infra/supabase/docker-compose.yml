@@ -215,6 +215,58 @@ services:
     - config_file=/etc/postgresql/postgresql.conf
     - -c
     - log_min_messages=fatal
+  # Realtime: el POS y la Cocina escuchan cambios de `orders`/`payments` por websocket.
+  # Kong ya enruta /realtime/v1 a `realtime-dev.supabase-realtime:4000` (volumes/api/kong.yml).
+  # Realtime saca el id del tenant ("realtime-dev") del primer segmento de ese nombre, por eso
+  # el alias es así. Se usa ALIAS de red en vez de container_name para no chocar en Dokploy.
+  # Configuración tomada del docker-compose oficial de Supabase self-hosted.
+  realtime:
+    image: supabase/realtime:v2.177.1
+    restart: unless-stopped
+    networks:
+      default:
+        aliases:
+        - realtime-dev.supabase-realtime
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - 'curl -sSfL --head -o /dev/null -H "Authorization: Bearer ${ANON_KEY}" http://localhost:4000/api/tenants/realtime-dev/health'
+      timeout: 5s
+      interval: 30s
+      retries: 3
+      start_period: 20s
+    environment:
+      PORT: 4000
+      DB_HOST: ${POSTGRES_HOST}
+      DB_PORT: ${POSTGRES_PORT}
+      DB_USER: supabase_admin
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${POSTGRES_DB}
+      DB_AFTER_CONNECT_QUERY: 'SET search_path TO _realtime'
+      DB_ENC_KEY: ${REALTIME_DB_ENC_KEY:-supabaserealtime}
+      API_JWT_SECRET: ${JWT_SECRET}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      METRICS_JWT_SECRET: ${JWT_SECRET}
+      RELEASE_COOKIE: ${RELEASE_COOKIE:-}
+      ERL_AFLAGS: -proto_dist inet_tcp
+      GEN_RPC_SOCKET_IP: 127.0.0.1
+      CLUSTER_STRATEGIES: ""
+      RLIMIT_NOFILE: "10000"
+      APP_NAME: realtime
+      SEED_SELF_HOST: "true"
+      RUN_JANITOR: "true"
+      DISABLE_HEALTHCHECK_LOGGING: "true"
+    volumes:
+    - ./volumes/realtime/docker-entrypoint.sh:/docker-entrypoint.sh:ro,z
+    # Al cambiar el entrypoint se pierde el comando por defecto de la imagen: se restaura.
+    entrypoint:
+    - /bin/sh
+    - /docker-entrypoint.sh
+    command:
+    - /app/bin/server
   minio:
     image: minio/minio:latest
     restart: unless-stopped

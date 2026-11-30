@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Bot de WhatsApp: servicio aparte (Node + whatsapp-web.js), tiene su propio Dockerfile.
+    "services/**",
   ]),
 ]);
 

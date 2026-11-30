@@ -56,3 +56,8 @@ venv/
 .wwebjs_cache/
 *.session
 *.session-journal
+
+# Herramientas para empaquetar el agente de impresión: sí van al repo (su dist/ y node_modules/ no).
+!services/print-agent/build/
+# Ejemplos de variables (sin secretos)
+!.env.example

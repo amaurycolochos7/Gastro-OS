@@ -1,0 +1,59 @@
+.headline { font-size: var(--font-size-lg); font-weight: 600; color: var(--text-primary); margin: 0; }
+.muted { font-size: var(--font-size-sm); color: var(--text-secondary); margin: 4px 0 0; line-height: 1.45; }
+.small { font-size: var(--font-size-xs); color: var(--text-muted); }
+.error { color: var(--color-danger); font-size: var(--font-size-sm); margin-top: var(--spacing-sm); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm); margin-top: var(--spacing-md); }
+
+.status { display: flex; align-items: center; gap: 12px; }
+.dot { width: 12px; height: 12px; flex-shrink: 0; border-radius: 50%; }
+.dotOn { background: var(--color-success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-success) 20%, transparent); }
+.dotOff { background: var(--color-warning); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-warning) 20%, transparent); }
+.dotNone { background: var(--text-muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: var(--spacing-sm); font-size: var(--font-size-sm); color: var(--text-secondary); }
+.facts b { color: var(--text-primary); font-weight: 600; }
+
+.steps { margin: var(--spacing-md) 0 0; padding-left: 20px; display: grid; gap: 8px; font-size: var(--font-size-sm); color: var(--text-secondary); line-height: 1.45; }
+.steps b { color: var(--text-primary); }
+
+.keyBox {
+    margin-top: var(--spacing-md); padding: 14px 16px; border-radius: var(--border-radius-lg);
+    border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
+    background: color-mix(in srgb, var(--color-warning) 7%, transparent);
+}
+.key {
+    margin: 6px 0 0; font: 600 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-primary);
+    word-break: break-all; user-select: all;
+}
+
+.grid { display: grid; gap: var(--spacing-lg); margin-top: var(--spacing-md); }
+@media (min-width: 960px) { .grid { grid-template-columns: minmax(0, 1fr) auto; } }
+.fields { display: grid; gap: var(--spacing-sm); align-content: start; }
+.two { display: grid; gap: var(--spacing-sm); }
+@media (min-width: 560px) { .two { grid-template-columns: 1fr 1fr; } }
+.check { display: flex; align-items: flex-start; gap: 10px; font-size: var(--font-size-sm); color: var(--text-primary); cursor: pointer; }
+.check input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--color-primary); }
+.check small { display: block; color: var(--text-muted); }
+
+.paper {
+    align-self: start; justify-self: center; padding: 14px 12px 22px; background: #fff; color: #111;
+    box-shadow: var(--shadow-lg); border-radius: 2px; overflow-x: auto; max-width: 100%;
+    background-image: linear-gradient(135deg, transparent 75%, var(--bg-primary) 75%), linear-gradient(225deg, transparent 75%, var(--bg-primary) 75%);
+    background-size: 10px 10px; background-position: bottom left; background-repeat: repeat-x;
+}
+.paper pre { margin: 0; font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+
+.table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
+.table th { text-align: left; font-weight: 600; color: var(--text-muted); font-size: var(--font-size-xs); padding: 6px 8px; border-bottom: 1px solid var(--border-color); }
+.table td { padding: 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; color: var(--text-secondary); }
+.tableWrap { overflow-x: auto; margin-top: var(--spacing-sm); }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill_printed { background: color-mix(in srgb, var(--color-success) 14%, transparent); color: var(--color-success); }
+.pill_pending, .pill_printing { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning); }
+.pill_failed { background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger); }
+.pill_cancelled { background: var(--bg-tertiary); color: var(--text-muted); }
+.errText { display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+.linkBtn {
+    background: none; border: 0; padding: 4px 6px; border-radius: 999px; cursor: pointer;
+    color: var(--color-primary); font-weight: 600; font-size: var(--font-size-sm);
+}
+.linkBtn:hover { background: color-mix(in srgb, var(--color-primary) 9%, transparent); }

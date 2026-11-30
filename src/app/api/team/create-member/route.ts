@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
+import { createClient as createSessionClient } from '@/lib/supabase/server'
+
+const ASSIGNABLE_ROLES = ['ADMIN', 'CASHIER', 'KITCHEN', 'INVENTORY']
 
 // Lazy-init: se crea en runtime, no en build time
 function getSupabaseAdmin() {
@@ -17,9 +20,32 @@ function getSupabaseAdmin() {
 
 export async function POST(request: NextRequest) {
     try {
-        const supabaseAdmin = getSupabaseAdmin()
         const body = await request.json()
-        const { name, email, phone, password, role, businessId, creatorUserId } = body
+        const { name, email, phone, password, role, businessId } = body
+
+        // El middleware deja pasar /api sin sesión: aquí se comprueba que quien llama es el
+        // DUEÑO activo de ese negocio. El creador sale de la sesión, nunca del cuerpo.
+        const session = await createSessionClient()
+        const { data: { user: caller } } = await session.auth.getUser()
+        if (!caller) {
+            return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+        }
+        const { data: ownerMembership } = await session
+            .from('business_memberships')
+            .select('business_id')
+            .eq('user_id', caller.id)
+            .eq('business_id', businessId)
+            .eq('role', 'OWNER')
+            .eq('status', 'active')
+            .maybeSingle()
+        if (!ownerMembership) {
+            return NextResponse.json({ error: 'Solo el dueño del negocio puede agregar empleados' }, { status: 403 })
+        }
+        if (!ASSIGNABLE_ROLES.includes(role)) {
+            return NextResponse.json({ error: 'Rol no válido' }, { status: 400 })
+        }
+        const creatorUserId = caller.id
+        const supabaseAdmin = getSupabaseAdmin()
 
         // Validaciones basicas
         if (!name || !password || !role || !businessId) {
