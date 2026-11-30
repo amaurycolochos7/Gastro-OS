@@ -27,7 +27,7 @@ const files = walk(ROOT)
 const tsx = files.filter((f) => /\.(tsx|ts)$/.test(f))
 const css = files.filter((f) => f.endsWith('.css'))
 
-// Excepciones documentadas (ver docs/apple-design-system/11-QA.md)
+// Excepciones documentadas (ver docs/apple-design-system/06-REGLAS-DE-DISENO.md)
 const COLOR_EXCEPTIONS = [
     'src/styles/tokens.css',              // definición de tokens
     'src/app/global-error.tsx',           // sin CSS global disponible
