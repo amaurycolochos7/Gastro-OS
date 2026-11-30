@@ -1,4 +1,707 @@
 /* =========================================================================
- * Componentes comerciales (POS, cobro, cocina, caja).
- * Se completa en la fase D.
+ * Módulo comercial: Punto de venta (POS).
+ * Calidad de app nativa de iPad: catálogo con búsqueda y chips, orden con
+ * importes legibles, cuentas abiertas con estado por texto + color.
+ * Selectores con `.pos-layout-v2` delante para ganar a las reglas heredadas
+ * de globals.css sin !important.
  * ====================================================================== */
+
+/* ── Estructura (área de trabajo a pantalla completa) ────────────────── */
+.app-main--workspace .pos-layout-v2 {
+  height: 100%;
+  border-radius: 0;
+  background: var(--bg);
+  grid-template-columns: minmax(0, 1fr) 380px 300px;
+  font-family: var(--font-system);
+}
+
+@media (min-width: 769px) and (max-width: 1180px) {
+  .app-main--workspace .pos-layout-v2 {
+    grid-template-columns: minmax(0, 1fr) 360px 252px;
+  }
+}
+
+.pos-layout-v2 > .pos-products {
+  background: var(--bg);
+  border-right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pos-layout-v2 > .pos-order-panel {
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+
+.pos-layout-v2 > .pos-open-sidebar {
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+/* ── Catálogo ────────────────────────────────────────────────────────── */
+.pos-layout-v2 .pos-catalog-head {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+.pos-layout-v2 .pos-cat-chips {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4) 2px;
+  scrollbar-width: none;
+}
+
+.pos-layout-v2 .pos-cat-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.pos-layout-v2 .pos-search-meta {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.pos-layout-v2 .pos-products-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--space-1) var(--space-4) var(--space-6);
+}
+
+.pos-layout-v2 .pos-product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-gap: var(--space-3);
+  gap: var(--space-3);
+}
+
+@media (min-width: 769px) and (max-width: 1180px) {
+  .pos-layout-v2 .pos-product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-gap: var(--space-2);
+    gap: var(--space-2);
+  }
+}
+
+.pos-product-tile {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--hairline);
+  transition: box-shadow var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-standard);
+}
+
+.pos-product-tile.is-in-order {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.pos-product-tile:active {
+  transform: scale(0.97);
+}
+
+.pos-product-tile__main {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 96px;
+  padding: var(--space-3) var(--space-3) var(--space-3);
+  padding-right: 40px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pos-product-tile__name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+}
+
+.pos-product-tile__price {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.pos-product-tile.is-in-order .pos-product-tile__price {
+  color: var(--accent);
+}
+
+.pos-product-tile__qty {
+  position: absolute;
+  left: var(--space-3);
+  top: -8px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.pos-product-tile__more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.pos-product-tile__more:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+/* ── Panel de orden: encabezado ──────────────────────────────────────── */
+.pos-layout-v2 .pos-order-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.pos-layout-v2 .pos-order-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.pos-layout-v2 .pos-builder-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--ink);
+}
+
+.pos-layout-v2 .pos-builder-status.status-editing {
+  color: var(--warning);
+  font-size: var(--text-md);
+}
+
+.pos-layout-v2 .pos-builder-clear-btn,
+.pos-layout-v2 .pos-builder-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.pos-layout-v2 .pos-builder-exit-btn {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.pos-layout-v2 .pos-order-fields {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.pos-layout-v2 .pos-builder-table-input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-base);
+}
+
+.pos-layout-v2 .pos-builder-table-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.pos-layout-v2 .pos-service-toggle {
+  display: flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+
+.pos-layout-v2 .pos-service-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.pos-layout-v2 .pos-service-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+.pos-layout-v2 .pos-delivery-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+/* ── Panel de orden: partidas ────────────────────────────────────────── */
+.pos-layout-v2 .pos-order-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--space-2) var(--space-4);
+}
+
+.pos-layout-v2 .pos-order-items > p.text-muted {
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-2);
+  font-size: var(--text-base);
+}
+
+.pos-layout-v2 .order-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.pos-layout-v2 .order-item:last-child {
+  border-bottom: 0;
+}
+
+.pos-layout-v2 .order-item-name {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.pos-layout-v2 .order-item-notes {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--warning);
+  font-style: normal;
+}
+
+.pos-layout-v2 .order-item-price {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-layout-v2 .order-item-qty {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+.pos-layout-v2 .order-item-qty .btn-icon {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-md);
+}
+
+.pos-layout-v2 .order-item-qty .btn-icon:hover {
+  background: var(--surface-3);
+}
+
+.pos-layout-v2 .order-item-qty span {
+  min-width: 24px;
+  text-align: center;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Panel de orden: totales y acciones ──────────────────────────────── */
+.pos-layout-v2 .pos-order-footer {
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.pos-layout-v2 .pos-total-section {
+  padding: 0;
+  border: 0;
+}
+
+.pos-layout-v2 .pos-total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.pos-layout-v2 .pos-total-items {
+  padding-bottom: 2px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.pos-layout-v2 .pos-total-label {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
+}
+
+.pos-layout-v2 .pos-total-value {
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.pos-layout-v2 .pos-footer-buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.pos-layout-v2 .pos-action-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--control-xl);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.pos-layout-v2 .pos-action-kitchen {
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 0;
+}
+
+.pos-layout-v2 .pos-action-kitchen:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.pos-layout-v2 .pos-action-pay {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.pos-layout-v2 .pos-action-pay:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.pos-layout-v2 .pos-action-btn:disabled {
+  opacity: 0.4;
+}
+
+/* ── Cuentas abiertas ────────────────────────────────────────────────── */
+.pos-layout-v2 .pos-sidebar-header {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.pos-layout-v2 .pos-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.pos-layout-v2 .pos-sidebar-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: #ffffff;
+  font-size: var(--text-xs);
+}
+
+.pos-layout-v2 .pos-sidebar-body {
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pos-layout-v2 .pos-sidebar-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--hairline);
+  animation: none;
+}
+
+.pos-layout-v2 .pos-sidebar-card.card-selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.pos-layout-v2 .pos-card-status-strip {
+  height: auto;
+  padding: 0;
+  background: transparent !important;
+}
+
+.pos-layout-v2 .pos-card-status-label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.pos-layout-v2 .pos-time-badge {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-layout-v2 .pos-card-folio {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.pos-layout-v2 .pos-card-item-row {
+  font-size: var(--text-sm);
+}
+
+.pos-layout-v2 .pos-card-total-amount {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-layout-v2 .pos-card-action-btn {
+  min-height: 36px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.pos-layout-v2 .pos-sidebar-empty-title {
+  font-size: var(--text-base);
+  color: var(--ink);
+}
+
+.pos-layout-v2 .pos-sidebar-empty-tip {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* ── Móvil: pestañas contextuales (catálogo / orden / cuentas) ───────── */
+@media (max-width: 768px) {
+  .app-main--workspace .pos-layout-v2 {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding-bottom: calc(60px + var(--safe-bottom));
+  }
+
+  .pos-layout-v2 > .pos-order-panel {
+    border: 0;
+  }
+
+  .pos-tabs-mobile {
+    height: calc(60px + var(--safe-bottom));
+    padding: 0 0 var(--safe-bottom);
+    background: rgba(255, 255, 255, 0.97);
+    border-top: 1px solid var(--line);
+    box-shadow: none;
+  }
+
+  .pos-tab {
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    color: var(--ink-2);
+  }
+
+  .pos-tab.active {
+    color: var(--accent);
+  }
+
+  .pos-tab-badge {
+    background: var(--accent);
+  }
+
+  .pos-layout-v2 .pos-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-gap: var(--space-2);
+    gap: var(--space-2);
+  }
+}
+
+/* ── Cobro y venta completada: alineados a los tokens ────────────────── */
+.pay-modal,
+.done-modal {
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-modal);
+}
+
+.pay-header {
+  background: var(--surface);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+
+.pay-header-label {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.pay-header-amount {
+  color: var(--ink);
+}
+
+.pay-header-meta {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.pay-close {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+}
+
+.pay-close:active {
+  background: var(--surface-3);
+}
+
+.pay-segment-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+.pay-method {
+  box-shadow: none;
+  border-color: var(--line-strong);
+}
+
+.pay-method.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.pay-confirm {
+  background: var(--accent);
+}
+
+.pay-confirm:active:not(:disabled) {
+  background: var(--accent-pressed);
+}
+
+.done-check {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.done-change {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.done-btn-new {
+  background: var(--accent);
+}
+
+.app-main--workspace .pos-layout-v2 > .pos-products,
+.app-main--workspace .pos-layout-v2 > .pos-order-panel,
+.app-main--workspace .pos-layout-v2 > .pos-open-sidebar {
+  border-radius: 0;
+  margin: 0;
+  box-shadow: none;
+}

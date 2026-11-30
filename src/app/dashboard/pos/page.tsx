@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { Icon } from '@/components/ui/Icon'
+import { SearchInput, normalizeSearch } from '@/components/ui/Field'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Product, Category, CashRegister, PaymentMethod } from '@/lib/types'
@@ -234,8 +236,25 @@ export default function POSPage() {
         ? Math.max(0, (parseFloat(cashReceived) || 0) - total) : 0
     const itemCount = orderItems.reduce((sum, item) => sum + item.quantity, 0)
 
-    const filteredProducts = selectedCategory
-        ? products.filter(p => p.category_id === selectedCategory) : products
+    // Catálogo: búsqueda (sin acentos, por nombre o categoría) sobre todos los productos;
+    // sin búsqueda, la categoría elegida o todos.
+    const [productSearch, setProductSearch] = useState('')
+    const searchRef = useRef<HTMLInputElement>(null)
+    const searchTerm = normalizeSearch(productSearch)
+    const categoryName = useMemo(() => {
+        const m = new Map<string, string>()
+        for (const c of categories) m.set(c.id, normalizeSearch(c.name))
+        return m
+    }, [categories])
+    const filteredProducts = searchTerm
+        ? products.filter(p => normalizeSearch(p.name).includes(searchTerm) || (p.category_id ? (categoryName.get(p.category_id) || '').includes(searchTerm) : false))
+        : selectedCategory
+            ? products.filter(p => p.category_id === selectedCategory) : products
+    const qtyInOrder = useMemo(() => {
+        const m = new Map<string, number>()
+        for (const it of orderItems) m.set(it.product.id, (m.get(it.product.id) || 0) + it.quantity)
+        return m
+    }, [orderItems])
 
     // ── Data loading ──
 
@@ -440,6 +459,47 @@ export default function POSPage() {
         setShowCustomizeModal(false)
         setMobileTab('builder')
     }
+
+    /**
+     * Agregar al primer toque (sin notas): misma regla que confirmAddProduct —
+     * suma a la línea existente sin notas o crea una nueva con cantidad 1.
+     * Ignora el doble disparo de un mismo toque (< 120 ms) para no duplicar.
+     */
+    const lastQuickAdd = useRef<{ id: string; t: number }>({ id: '', t: 0 })
+    const quickAddProduct = (product: Product) => {
+        const now = Date.now()
+        if (lastQuickAdd.current.id === product.id && now - lastQuickAdd.current.t < 120) return
+        lastQuickAdd.current = { id: product.id, t: now }
+        setOrderItems(prev => {
+            const existing = prev.find(i => i.product.id === product.id && !i.notes)
+            if (existing) return prev.map(i => i === existing ? { ...i, quantity: i.quantity + 1 } : i)
+            return [...prev, { product, quantity: 1 }]
+        })
+    }
+
+    // ── Atajos de teclado (documentados en docs/apple-design-system/11-PRUEBAS-FUNCIONALES.md) ──
+    // `/` o Ctrl/⌘+K: buscar producto · F2: abrir el cobro de la orden nueva (no confirma nada).
+    // No se activan mientras se escribe en un campo ni con un diálogo abierto.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const t = e.target as HTMLElement | null
+            const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+            const overlayOpen = !!document.querySelector('.ui-overlay, .modal-overlay, .menu-modal-overlay')
+            if (overlayOpen) return
+            if (!typing && (e.key === '/' || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')))) {
+                e.preventDefault()
+                setMobileTab('catalog')
+                searchRef.current?.focus()
+                return
+            }
+            if (e.key === 'F2' && !typing && !editingOrderId && orderItems.length > 0 && !showPaymentModal) {
+                e.preventDefault()
+                setShowPaymentModal(true)
+            }
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    }, [editingOrderId, orderItems.length, showPaymentModal])
 
     const updateQuantity = (index: number, delta: number) => {
         setOrderItems(prev => prev
@@ -945,45 +1005,85 @@ export default function POSPage() {
         <div className="pos-layout-v2">
             {/* ═══ LEFT: Catalog ═══ */}
             <div className={`pos-products ${mobileTab === 'catalog' ? 'pos-tab-active' : ''}`}>
-                {selectedCategory && (
-                    <div className="pos-nav-header">
-                        <button className="pos-back-btn" onClick={() => setSelectedCategory(null)}>‹</button>
-                        <span className="category-title">
-                            {categories.find(c => c.id === selectedCategory)?.name || 'Productos'}
-                        </span>
-                    </div>
-                )}
-                <div className="pos-products-scroll">
-                    {!selectedCategory ? (
-                        <div className="grid-categories">
+                <div className="pos-catalog-head">
+                    <SearchInput
+                        value={productSearch}
+                        onChange={setProductSearch}
+                        placeholder="Buscar producto"
+                        label="Buscar producto"
+                        inputRef={searchRef}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && searchTerm && filteredProducts.length > 0) {
+                                e.preventDefault()
+                                quickAddProduct(filteredProducts[0])
+                            } else if (e.key === 'Escape') {
+                                if (productSearch) setProductSearch('')
+                                else (e.target as HTMLInputElement).blur()
+                            }
+                        }}
+                    />
+                    {!searchTerm && categories.length > 0 && (
+                        <div className="pos-cat-chips" role="group" aria-label="Categorías">
+                            <button type="button" className="ui-chip" aria-pressed={!selectedCategory} onClick={() => setSelectedCategory(null)}>
+                                Todo <span className="ui-chip__count">{products.length}</span>
+                            </button>
                             {categories.map(cat => (
-                                <div key={cat.id} className="category-card" onClick={() => setSelectedCategory(cat.id)}>
-                                    <div className="category-icon">{cat.name.charAt(0).toUpperCase()}</div>
-                                    <div className="category-text">
-                                        <div className="category-name">{cat.name}</div>
-                                        <div className="category-count">
-                                            {products.filter(p => p.category_id === cat.id).length} productos
-                                        </div>
-                                    </div>
-                                </div>
+                                <button key={cat.id} type="button" className="ui-chip" aria-pressed={selectedCategory === cat.id} onClick={() => setSelectedCategory(cat.id)}>
+                                    {cat.name}
+                                    <span className="ui-chip__count">{products.filter(p => p.category_id === cat.id).length}</span>
+                                </button>
                             ))}
-                            {categories.length === 0 && (
-                                <div className="text-muted text-center p-lg" style={{ gridColumn: '1 / -1' }}>
-                                    No hay categorías. Agrégalas en Productos.
-                                </div>
-                            )}
+                        </div>
+                    )}
+                    {searchTerm && (
+                        <div className="pos-search-meta" aria-live="polite">
+                            {filteredProducts.length === 0
+                                ? 'Sin resultados'
+                                : `${filteredProducts.length} ${filteredProducts.length === 1 ? 'producto' : 'productos'} · Enter agrega el primero`}
+                        </div>
+                    )}
+                </div>
+                <div className="pos-products-scroll">
+                    {products.length === 0 ? (
+                        <div className="ui-state ui-state--compact">
+                            <div className="ui-state__icon"><Icon name="book" size={40} strokeWidth={1.5} /></div>
+                            <div className="ui-state__title">Aún no hay productos</div>
+                            <p className="ui-state__description">Agrega productos en Menú para empezar a vender.</p>
+                        </div>
+                    ) : filteredProducts.length === 0 ? (
+                        <div className="ui-state ui-state--compact">
+                            <div className="ui-state__icon"><Icon name="search" size={40} strokeWidth={1.5} /></div>
+                            <div className="ui-state__title">{searchTerm ? 'Sin coincidencias' : 'Categoría vacía'}</div>
+                            <p className="ui-state__description">{searchTerm ? `No hay productos que coincidan con “${productSearch}”.` : 'No hay productos en esta categoría.'}</p>
                         </div>
                     ) : (
-                        <div className="grid-products">
-                            {filteredProducts.map(product => (
-                                <div key={product.id} className="pos-product-card" onClick={() => openCustomizeModal(product)}>
-                                    <div className="product-name">{product.name}</div>
-                                    <div className="product-price">${product.price.toFixed(2)}</div>
-                                </div>
-                            ))}
-                            {filteredProducts.length === 0 && (
-                                <div className="text-muted p-md">No hay productos en esta categoría</div>
-                            )}
+                        <div className="pos-product-grid">
+                            {filteredProducts.map(product => {
+                                const inOrder = qtyInOrder.get(product.id) || 0
+                                return (
+                                    <div key={product.id} className={`pos-product-tile${inOrder ? ' is-in-order' : ''}`}>
+                                        <button
+                                            type="button"
+                                            className="pos-product-tile__main"
+                                            onClick={() => quickAddProduct(product)}
+                                            aria-label={`Agregar ${product.name}, $${product.price.toFixed(2)}${inOrder ? `, ${inOrder} en la orden` : ''}`}
+                                        >
+                                            <span className="pos-product-tile__name">{product.name}</span>
+                                            <span className="pos-product-tile__price">${product.price.toFixed(2)}</span>
+                                        </button>
+                                        {inOrder > 0 && <span className="pos-product-tile__qty" aria-hidden="true">{inOrder}</span>}
+                                        <button
+                                            type="button"
+                                            className="pos-product-tile__more"
+                                            onClick={() => openCustomizeModal(product)}
+                                            aria-label={`Cantidad y notas para ${product.name}`}
+                                            title="Cantidad y notas"
+                                        >
+                                            <Icon name="edit" size={16} />
+                                        </button>
+                                    </div>
+                                )
+                            })}
                         </div>
                     )}
                 </div>
