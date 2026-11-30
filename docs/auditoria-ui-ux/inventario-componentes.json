@@ -1,0 +1,312 @@
+{
+  "generado": "2026-11-30T05:38:32.853Z",
+  "commit": "f27d3d1",
+  "nota": "No existe una carpeta de componentes compartidos; los \"componentes\" de UI son mayormente clases CSS globales reutilizadas en JSX. Se listan componentes React y patrones CSS.",
+  "totales": {
+    "componentes_react": 18,
+    "patrones_css": 10
+  },
+  "componentes_react": [
+    {
+      "nombre": "Sidebar",
+      "archivo": "src/app/dashboard/components/Sidebar.tsx",
+      "funcion": "Navegación lateral (escritorio, 60px con expansión por hover) + header y drawer móvil + heartbeat",
+      "pantallas": [
+        "Todas /dashboard/*"
+      ],
+      "variantes": [
+        "desktop",
+        "mobile drawer"
+      ],
+      "nivel_reutilizacion": "Alto",
+      "riesgo_modificacion": "Alto",
+      "posibilidad_centralizacion": "Alta"
+    },
+    {
+      "nombre": "FullscreenButton",
+      "archivo": "src/app/dashboard/components/FullscreenButton.tsx",
+      "funcion": "Pantalla completa / guía \"Agregar a inicio\"",
+      "pantallas": [
+        "Sidebar"
+      ],
+      "variantes": [
+        "sidebar",
+        "drawer"
+      ],
+      "nivel_reutilizacion": "Medio",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Media"
+    },
+    {
+      "nombre": "SubscriptionGuard",
+      "archivo": "src/app/dashboard/components/SubscriptionGuard.tsx",
+      "funcion": "Vigila suscripción cada 60 s (invisible)",
+      "pantallas": [
+        "Layout dashboard"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Alto (global)",
+      "riesgo_modificacion": "Bajo (sin UI)",
+      "posibilidad_centralizacion": "N/A"
+    },
+    {
+      "nombre": "UpdateFlyer",
+      "archivo": "src/app/dashboard/components/UpdateFlyer.tsx",
+      "funcion": "Modal promocional de novedad (localStorage, máx. vistas)",
+      "pantallas": [
+        "Layout dashboard"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Bajo",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Media"
+    },
+    {
+      "nombre": "BusinessProvider / useBusiness",
+      "archivo": "src/lib/context/BusinessContext.tsx",
+      "funcion": "Contexto de negocio, rol y usuario",
+      "pantallas": [
+        "14 páginas del dashboard"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Muy alto",
+      "riesgo_modificacion": "Alto (lógica)",
+      "posibilidad_centralizacion": "N/A"
+    },
+    {
+      "nombre": "DialogProvider / useDialog",
+      "archivo": "src/lib/context/DialogContext.tsx",
+      "funcion": "confirm()/alert() asíncronos con modal propio (.dialog-box)",
+      "pantallas": [
+        "Sidebar, menu, inventory, team, printing, whatsapp"
+      ],
+      "variantes": [
+        "danger",
+        "warning",
+        "primary",
+        "success"
+      ],
+      "nivel_reutilizacion": "Medio (no lo usan cash ni admin, que usan window.alert/confirm)",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Alta"
+    },
+    {
+      "nombre": "AuthHeroLayout",
+      "archivo": "src/app/(auth)/components/AuthHeroLayout.tsx",
+      "funcion": "Layout split de autenticación",
+      "pantallas": [
+        "/login",
+        "/register",
+        "/forgot-password",
+        "/reset-password"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Alto",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Alta"
+    },
+    {
+      "nombre": "GoogleSignInButton",
+      "archivo": "src/app/(auth)/components/GoogleSignInButton.tsx",
+      "funcion": "Botón OAuth Google",
+      "pantallas": [
+        "/login",
+        "/register"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Medio",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Baja"
+    },
+    {
+      "nombre": "AdminLogoutButton",
+      "archivo": "src/app/admin/AdminLogoutButton.tsx",
+      "funcion": "Cerrar sesión admin (usa confirm() nativo)",
+      "pantallas": [
+        "Admin layout"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Bajo",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Media"
+    },
+    {
+      "nombre": "TicketPreview",
+      "archivo": "src/app/dashboard/pos/TicketPreview.tsx",
+      "funcion": "Plantilla de ticket para window.print (#ticket-root) incl. NO PAGADO",
+      "pantallas": [
+        "POS (venta y reimpresión)"
+      ],
+      "variantes": [
+        "pagado",
+        "no pagado/entrega"
+      ],
+      "nivel_reutilizacion": "Medio",
+      "riesgo_modificacion": "Alto (impresión)",
+      "posibilidad_centralizacion": "Baja (compartir con lib/print/ticket.ts)"
+    },
+    {
+      "nombre": "CashClosingPreview",
+      "archivo": "src/app/dashboard/cash/CashClosingPreview.tsx",
+      "funcion": "Plantilla impresa del corte de caja (#closing-ticket-root)",
+      "pantallas": [
+        "Caja"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Bajo",
+      "riesgo_modificacion": "Alto",
+      "posibilidad_centralizacion": "Baja"
+    },
+    {
+      "nombre": "NewItemModal",
+      "archivo": "src/app/dashboard/inventory/page.tsx",
+      "funcion": "Alta de ítem de inventario",
+      "pantallas": [
+        "Inventario"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Bajo (local)",
+      "riesgo_modificacion": "Medio",
+      "posibilidad_centralizacion": "Alta (modal genérico)"
+    },
+    {
+      "nombre": "MovementModal",
+      "archivo": "src/app/dashboard/inventory/page.tsx",
+      "funcion": "Entrada/salida/ajuste/merma",
+      "pantallas": [
+        "Inventario"
+      ],
+      "variantes": [
+        "in",
+        "out",
+        "adjust",
+        "waste"
+      ],
+      "nivel_reutilizacion": "Bajo (local)",
+      "riesgo_modificacion": "Alto (stock)",
+      "posibilidad_centralizacion": "Alta"
+    },
+    {
+      "nombre": "Switch",
+      "archivo": "src/app/dashboard/settings/whatsapp/page.tsx",
+      "funcion": "Interruptor accesible role=switch",
+      "pantallas": [
+        "WhatsApp"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Bajo (local)",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Alta (no existe uno global)"
+    },
+    {
+      "nombre": "WaCodeLink / PhoneGuide / PhoneScreen",
+      "archivo": "src/app/dashboard/settings/whatsapp/WaPair.tsx",
+      "funcion": "Vinculación de WhatsApp con guía animada",
+      "pantallas": [
+        "WhatsApp"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Bajo",
+      "riesgo_modificacion": "Medio",
+      "posibilidad_centralizacion": "Baja"
+    },
+    {
+      "nombre": "Iconos admin (IconUser…IconClose, 11)",
+      "archivo": "src/app/admin/businesses/page.tsx",
+      "funcion": "Iconos SVG locales",
+      "pantallas": [
+        "Admin"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Bajo",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Alta (librería de iconos)"
+    },
+    {
+      "nombre": "Icons (objeto, ~17 SVG)",
+      "archivo": "src/app/dashboard/components/Sidebar.tsx",
+      "funcion": "Iconos del menú",
+      "pantallas": [
+        "Sidebar"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Medio",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Alta"
+    },
+    {
+      "nombre": "DashboardLoading",
+      "archivo": "src/app/dashboard/loading.tsx",
+      "funcion": "Spinner de navegación",
+      "pantallas": [
+        "Todas /dashboard/*"
+      ],
+      "variantes": [],
+      "nivel_reutilizacion": "Alto",
+      "riesgo_modificacion": "Bajo",
+      "posibilidad_centralizacion": "Media"
+    }
+  ],
+  "patrones_css": [
+    {
+      "patron": "Botón",
+      "clases": ".btn .btn-primary .btn-secondary .btn-ghost .btn-danger .btn-icon .btn-sm .btn-lg .btn-close .w-full",
+      "usos": "Global; además botones propios: .pos-action-btn, .pay-confirm, .done-btn, .menu-*, .cw-*, .admin-plan-btn, .suspended-btn-secondary, linkBtn (CSS Module)",
+      "duplicados": "Sí — al menos 12 familias de botón; 6 usos de \"btn-secondary\" y 4 de \"btn-primary\" sin la clase base .btn"
+    },
+    {
+      "patron": "Modal",
+      "clases": ".modal-overlay + .modal-content/.modal-header/.modal-body/.modal-footer",
+      "usos": "25 apariciones de modal-overlay",
+      "duplicados": "Sí — variantes paralelas: .menu-modal-*, .cw-modal, .movement-detail-modal, .pay-modal, .done-modal, .dialog-box, .admin-modal, .admin-drawer; botones de cierre: .btn-close, .modal-close, .menu-modal-close, .cw-close, .pay-close, .btn-icon; .modal-overlay definido 3 veces en globals.css"
+    },
+    {
+      "patron": "Campo de formulario",
+      "clases": ".form-group .form-label .form-input .form-hint .form-helper .form-row",
+      "usos": "Global",
+      "duplicados": "Sí — .form-input definido 3 veces; inputs propios: .pos-builder-table-input, .pay-input, .pay-cash-input, .cash-open-input, .cw-input-wrap, .discount-*, .menu-form-group, .change-calc-input"
+    },
+    {
+      "patron": "Tarjeta",
+      "clases": ".card .dashboard-card .cash-stat .report-stat-card .analytics-card-summary .plan-card .inventory-card .pos-sidebar-card .admin-biz-card",
+      "usos": "Global y por módulo",
+      "duplicados": "Sí — 9+ variantes sin base común"
+    },
+    {
+      "patron": "Badge/estado",
+      "clases": ".badge .role-badge .status-badge .audit-badge .plan-badge .admin-badge .pos-time-badge .pill_* (CSS Modules)",
+      "usos": "Varias",
+      "duplicados": "Sí"
+    },
+    {
+      "patron": "Encabezado de página",
+      "clases": ".page-header .page-title .back-link .breadcrumb-link + .menu-header .cash-header .dashboard-header .analytics-header .upgrade-header",
+      "usos": "Varias",
+      "duplicados": "Sí — 2 tipos de \"volver\" (.back-link, .breadcrumb-link)"
+    },
+    {
+      "patron": "Estado vacío",
+      "clases": ".empty-state .menu-empty .pos-sidebar-empty .analytics-empty .audit-empty .cash-movements-empty .empty-recipe",
+      "usos": "Varias",
+      "duplicados": "Sí"
+    },
+    {
+      "patron": "Carga",
+      "clases": ".page-loading .menu-loading .analytics-loading .skeleton .spinner .dashboard-loading .p-lg \"Cargando...\"",
+      "usos": "Varias",
+      "duplicados": "Sí — 6 estilos de carga distintos"
+    },
+    {
+      "patron": "Toast",
+      "clases": ".toast .toast-success .toast-error .admin-toast",
+      "usos": "POS, admin",
+      "duplicados": "Sí (2)"
+    },
+    {
+      "patron": "Tabla",
+      "clases": ".analytics-table .audit-table .team-table .table (CSS Module ×2)",
+      "usos": "5 tablas",
+      "duplicados": "Sí — sin tabla base"
+    }
+  ]
+}

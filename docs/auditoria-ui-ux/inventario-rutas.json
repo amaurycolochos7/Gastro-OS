@@ -1,0 +1,1990 @@
+{
+  "generado": "2026-11-30T05:38:32.851Z",
+  "commit": "f27d3d1",
+  "nota": "Rutas de interfaz (page.tsx + redirecciones), recursos y endpoints API. \"datos\" se extrajo automáticamente del código.",
+  "totales": {
+    "rutas_interfaz": 31,
+    "page_tsx": 30,
+    "endpoints_api": 21,
+    "recursos_metadata_estaticos": 6
+  },
+  "rutas": [
+    {
+      "id": "R01",
+      "ruta": "/",
+      "pagina": "Raíz (redirección)",
+      "archivo": "src/app/page.tsx",
+      "modulo": "Núcleo",
+      "funcion": "Redirige a /dashboard con sesión o a /login sin sesión",
+      "acceso": "Público (redirige)",
+      "layout": "Root layout",
+      "componentes": [],
+      "navegacion": "Entrada directa / dominio",
+      "estado": "Funcional (verificado en ejecución: 307 → /login)",
+      "diseno": "Sin interfaz",
+      "dependencias": [
+        "supabase.auth.getUser"
+      ],
+      "tipo": "redireccion",
+      "datos": {
+        "lineas": 14,
+        "cliente": false,
+        "tablas": {},
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 0,
+          "inlineStyle": 0,
+          "useState": 0,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R02",
+      "ruta": "/login",
+      "pagina": "Iniciar sesión",
+      "archivo": "src/app/(auth)/login/page.tsx",
+      "modulo": "Autenticación",
+      "funcion": "Login con email/contraseña y Google OAuth",
+      "acceso": "Público",
+      "layout": "AuthHeroLayout (split hero + formulario)",
+      "componentes": [
+        "AuthHeroLayout",
+        "GoogleSignInButton"
+      ],
+      "navegacion": "Redirección por middleware; enlaces desde verify, forgot-password, register",
+      "estado": "Funcional (verificado visualmente)",
+      "diseno": "Split: imagen hero a la izquierda con 4 viñetas, tarjeta con botón Google, divisor, email/contraseña con iconos, mostrar/ocultar contraseña",
+      "dependencias": [
+        "supabase.auth.signInWithPassword",
+        "OAuth Google → /auth/callback"
+      ],
+      "datos": {
+        "lineas": 140,
+        "cliente": true,
+        "tablas": {},
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 1,
+          "table": 0,
+          "input": 2,
+          "select": 0,
+          "textarea": 0,
+          "button": 2,
+          "svg": 5,
+          "inlineStyle": 0,
+          "useState": 5,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R03",
+      "ruta": "/register",
+      "pagina": "Registro",
+      "archivo": "src/app/(auth)/register/page.tsx",
+      "modulo": "Autenticación",
+      "funcion": "Alta de cuenta con email, contraseña, confirmación y aceptación de términos",
+      "acceso": "Público",
+      "layout": "AuthHeroLayout (split hero + formulario)",
+      "componentes": [
+        "AuthHeroLayout",
+        "GoogleSignInButton"
+      ],
+      "navegacion": "Desde /login (\"Crear cuenta gratis\")",
+      "estado": "Funcional con defecto: el enlace a /terms redirige a /login sin sesión (verificado en ejecución)",
+      "diseno": "Mismo split que login; requisitos de contraseña en vivo; checkbox de términos",
+      "dependencias": [
+        "supabase.auth.signUp",
+        "profiles(upsert)"
+      ],
+      "datos": {
+        "lineas": 248,
+        "cliente": true,
+        "tablas": {
+          "profiles": [
+            "upsert"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 1,
+          "table": 0,
+          "input": 4,
+          "select": 0,
+          "textarea": 0,
+          "button": 3,
+          "svg": 8,
+          "inlineStyle": 6,
+          "useState": 8,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 2,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R04",
+      "ruta": "/register/verify",
+      "pagina": "Verifica tu correo",
+      "archivo": "src/app/(auth)/register/verify/page.tsx",
+      "modulo": "Autenticación",
+      "funcion": "Aviso para confirmar correo",
+      "acceso": "Público",
+      "layout": "Tarjeta centrada (auth-page)",
+      "componentes": [],
+      "navegacion": "router.push tras registro",
+      "estado": "Funcional (verificado visualmente)",
+      "diseno": "Tarjeta centrada con estilos en línea (5 style={{}})",
+      "dependencias": [],
+      "datos": {
+        "lineas": 40,
+        "cliente": false,
+        "tablas": {},
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 1,
+          "inlineStyle": 5,
+          "useState": 0,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R05",
+      "ruta": "/forgot-password",
+      "pagina": "Recuperar contraseña",
+      "archivo": "src/app/(auth)/forgot-password/page.tsx",
+      "modulo": "Autenticación",
+      "funcion": "Envía correo de restablecimiento",
+      "acceso": "Público",
+      "layout": "AuthHeroLayout (split hero + formulario)",
+      "componentes": [
+        "AuthHeroLayout"
+      ],
+      "navegacion": "Enlace en /login",
+      "estado": "Funcional (verificado visualmente)",
+      "diseno": "Split; formulario de un campo; estado \"Revisa tu correo\"",
+      "dependencias": [
+        "supabase.auth.resetPasswordForEmail → /auth/callback?next=/reset-password"
+      ],
+      "datos": {
+        "lineas": 109,
+        "cliente": true,
+        "tablas": {},
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 1,
+          "table": 0,
+          "input": 1,
+          "select": 0,
+          "textarea": 0,
+          "button": 1,
+          "svg": 2,
+          "inlineStyle": 2,
+          "useState": 4,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R06",
+      "ruta": "/reset-password",
+      "pagina": "Nueva contraseña",
+      "archivo": "src/app/(auth)/reset-password/page.tsx",
+      "modulo": "Autenticación",
+      "funcion": "Define nueva contraseña tras el enlace del correo",
+      "acceso": "Requiere sesión de recuperación (no está en publicPaths)",
+      "layout": "AuthHeroLayout (split hero + formulario)",
+      "componentes": [
+        "AuthHeroLayout"
+      ],
+      "navegacion": "Solo desde el correo (vía /auth/callback)",
+      "estado": "Sin verificar visualmente (sin sesión redirige a /login)",
+      "diseno": "Split; dos campos con requisitos; estado de éxito",
+      "dependencias": [
+        "supabase.auth.updateUser"
+      ],
+      "datos": {
+        "lineas": 176,
+        "cliente": true,
+        "tablas": {},
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 1,
+          "table": 0,
+          "input": 2,
+          "select": 0,
+          "textarea": 0,
+          "button": 2,
+          "svg": 5,
+          "inlineStyle": 2,
+          "useState": 7,
+          "useEffect": 1,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R07",
+      "ruta": "/auth/callback",
+      "pagina": "Callback OAuth/correo (route handler)",
+      "archivo": "src/app/auth/callback/route.ts",
+      "modulo": "Autenticación",
+      "funcion": "Intercambia el código por sesión y redirige a next, /admin u /onboarding",
+      "acceso": "Público",
+      "layout": "Sin interfaz",
+      "componentes": [],
+      "navegacion": "Desde Google OAuth y enlaces de correo",
+      "estado": "Funcional (sin código → /login?error=auth_callback_error, verificado)",
+      "diseno": "Sin interfaz",
+      "dependencias": [
+        "exchangeCodeForSession",
+        "rpc is_admin"
+      ],
+      "tipo": "redireccion",
+      "datos": {
+        "lineas": 44,
+        "cliente": false,
+        "tablas": {},
+        "rpc": [
+          "is_admin"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 0,
+          "inlineStyle": 0,
+          "useState": 0,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R08",
+      "ruta": "/onboarding",
+      "pagina": "Alta del negocio",
+      "archivo": "src/app/(auth)/onboarding/page.tsx",
+      "modulo": "Autenticación / Negocio",
+      "funcion": "Asistente de 3 pasos: modo de operación, nombre, tipo de comida",
+      "acceso": "Usuario autenticado sin membresía",
+      "layout": "Tarjeta centrada (auth-page / auth-card)",
+      "componentes": [],
+      "navegacion": "Redirección desde /dashboard sin membresía y desde /auth/callback",
+      "estado": "Sin verificar visualmente (requiere sesión)",
+      "diseno": "Tarjeta con pasos; 7 botones de opción; 9 estilos en línea",
+      "dependencias": [
+        "rpc is_user_blocked",
+        "rpc create_business_and_owner_membership"
+      ],
+      "datos": {
+        "lineas": 258,
+        "cliente": true,
+        "tablas": {},
+        "rpc": [
+          "is_user_blocked",
+          "create_business_and_owner_membership"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 1,
+          "select": 0,
+          "textarea": 0,
+          "button": 7,
+          "svg": 0,
+          "inlineStyle": 9,
+          "useState": 7,
+          "useEffect": 1,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R09",
+      "ruta": "/terms",
+      "pagina": "Términos y condiciones",
+      "archivo": "src/app/terms/page.tsx",
+      "modulo": "Legal",
+      "funcion": "Texto legal de 10 secciones",
+      "acceso": "En la práctica requiere sesión (middleware); debería ser público",
+      "layout": "Página independiente con estilos en línea",
+      "componentes": [],
+      "navegacion": "Enlace en /register (target _blank) y en /terms/accept",
+      "estado": "Rota para usuarios sin sesión (307 → /login, verificado en ejecución)",
+      "diseno": "Documento con estilos en línea (6) y 5 colores hex",
+      "dependencias": [],
+      "datos": {
+        "lineas": 129,
+        "cliente": false,
+        "tablas": {},
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 0,
+          "inlineStyle": 6,
+          "useState": 0,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 5,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R10",
+      "ruta": "/terms/accept",
+      "pagina": "Aceptar términos",
+      "archivo": "src/app/terms/accept/page.tsx",
+      "modulo": "Legal",
+      "funcion": "Registra aceptación de la versión vigente (v2026-02-12)",
+      "acceso": "Usuario autenticado",
+      "layout": "Página independiente con estilos en línea",
+      "componentes": [],
+      "navegacion": "Redirección desde /dashboard/layout si falta aceptación",
+      "estado": "Sin verificar visualmente (requiere sesión)",
+      "diseno": "Tarjeta con estilos en línea (8) y 10 colores hex",
+      "dependencias": [
+        "profiles(select/upsert)"
+      ],
+      "datos": {
+        "lineas": 164,
+        "cliente": true,
+        "tablas": {
+          "profiles": [
+            "select",
+            "upsert"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 1,
+          "svg": 0,
+          "inlineStyle": 8,
+          "useState": 4,
+          "useEffect": 1,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 10,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R11",
+      "ruta": "/account/blocked",
+      "pagina": "Cuenta eliminada",
+      "archivo": "src/app/account/blocked/page.tsx",
+      "modulo": "Cuenta / Suscripción",
+      "funcion": "Informa que el negocio fue eliminado",
+      "acceso": "Usuario autenticado con negocio eliminado",
+      "layout": "Pantalla completa (objeto styles en línea)",
+      "componentes": [],
+      "navegacion": "Redirección desde layout, onboarding y SubscriptionGuard",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Objeto `styles` JS con 14 colores hex",
+      "dependencias": [
+        "supabase.auth.signOut"
+      ],
+      "datos": {
+        "lineas": 135,
+        "cliente": true,
+        "tablas": {},
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 1,
+          "svg": 2,
+          "inlineStyle": 0,
+          "useState": 0,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 14,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R12",
+      "ruta": "/account/suspended",
+      "pagina": "Cuenta suspendida",
+      "archivo": "src/app/account/suspended/page.tsx",
+      "modulo": "Cuenta / Suscripción",
+      "funcion": "Informa suspensión; sondea cada N s si se reactiva",
+      "acceso": "Usuario autenticado con negocio suspendido",
+      "layout": "Pantalla completa con <style jsx>",
+      "componentes": [],
+      "navegacion": "Redirección desde layout y SubscriptionGuard",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Fondo con \"fake dashboard\" difuminado y tarjeta central; styled-jsx con 20 colores hex",
+      "dependencias": [
+        "rpc get_subscription_status",
+        "business_memberships",
+        "businesses"
+      ],
+      "datos": {
+        "lineas": 319,
+        "cliente": true,
+        "tablas": {
+          "business_memberships": [
+            "select"
+          ],
+          "businesses": [
+            "select"
+          ]
+        },
+        "rpc": [
+          "get_subscription_status"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 1,
+          "svg": 1,
+          "inlineStyle": 0,
+          "useState": 4,
+          "useEffect": 2,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 20,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 1,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R13",
+      "ruta": "/billing/upgrade",
+      "pagina": "Plan vencido / elegir plan",
+      "archivo": "src/app/billing/upgrade/page.tsx",
+      "modulo": "Cuenta / Suscripción",
+      "funcion": "Muestra planes cuando la suscripción no está activa; sondea reactivación",
+      "acceso": "Usuario autenticado sin suscripción activa",
+      "layout": "Pantalla completa con <style jsx>",
+      "componentes": [],
+      "navegacion": "Redirección desde layout y SubscriptionGuard",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Tarjetas de plan; 46 colores hex en styled-jsx; color de acento #6c5ce7 (paleta admin)",
+      "dependencias": [
+        "plans",
+        "rpc get_subscription_status"
+      ],
+      "datos": {
+        "lineas": 645,
+        "cliente": true,
+        "tablas": {
+          "plans": [
+            "select"
+          ],
+          "business_memberships": [
+            "select"
+          ],
+          "businesses": [
+            "select"
+          ]
+        },
+        "rpc": [
+          "get_subscription_status"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 1,
+          "svg": 7,
+          "inlineStyle": 2,
+          "useState": 6,
+          "useEffect": 2,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 46,
+          "loadingText": 1,
+          "emptyText": 0,
+          "setInterval": 1,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R14",
+      "ruta": "/admin",
+      "pagina": "Admin (redirección)",
+      "archivo": "src/app/admin/page.tsx",
+      "modulo": "Administración de plataforma",
+      "funcion": "Redirige a /admin/businesses",
+      "acceso": "Admin de plataforma (rpc is_admin)",
+      "layout": "Admin shell",
+      "componentes": [],
+      "navegacion": "Desde /auth/callback y /dashboard/layout para admins",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Sin interfaz",
+      "dependencias": [],
+      "tipo": "redireccion",
+      "datos": {
+        "lineas": 6,
+        "cliente": false,
+        "tablas": {},
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 0,
+          "inlineStyle": 0,
+          "useState": 0,
+          "useEffect": 0,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R15",
+      "ruta": "/admin/businesses",
+      "pagina": "Negocios (admin)",
+      "archivo": "src/app/admin/businesses/page.tsx",
+      "modulo": "Administración de plataforma",
+      "funcion": "Lista, filtra, exporta CSV y gestiona planes, trials, suspensión, borrado y restauración de negocios",
+      "acceso": "Admin de plataforma",
+      "layout": "Admin shell (header superior, admin.css)",
+      "componentes": [
+        "AdminLogoutButton",
+        "drawer de detalle (5 pestañas)",
+        "modales de acción"
+      ],
+      "navegacion": "Header admin",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Tarjetas de negocio + barra de búsqueda/filtros + drawer lateral con pestañas; paleta propia #6c5ce7",
+      "dependencias": [
+        "11 RPC admin_*",
+        "plans"
+      ],
+      "datos": {
+        "lineas": 1758,
+        "cliente": true,
+        "tablas": {
+          "plans": [
+            "select"
+          ]
+        },
+        "rpc": [
+          "admin_list_businesses",
+          "admin_get_business_detail",
+          "admin_cancel_scheduled_change",
+          "admin_assign_plan",
+          "admin_unassign_plan",
+          "admin_extend_trial",
+          "admin_suspend_business",
+          "admin_unsuspend_business",
+          "admin_schedule_plan_change",
+          "admin_delete_business",
+          "admin_restore_business"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 2,
+          "select": 5,
+          "textarea": 3,
+          "button": 25,
+          "svg": 19,
+          "inlineStyle": 28,
+          "useState": 22,
+          "useEffect": 3,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 43,
+          "loadingText": 2,
+          "emptyText": 1,
+          "setInterval": 1,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R16",
+      "ruta": "/dashboard",
+      "pagina": "Inicio",
+      "archivo": "src/app/dashboard/page.tsx",
+      "modulo": "Dashboard",
+      "funcion": "KPIs del día: ventas hoy, ventas del turno, ticket promedio, estado de caja; banner de plan (dueño)",
+      "acceso": "Todos los roles",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "Sidebar",
+        "SubscriptionGuard",
+        "UpdateFlyer"
+      ],
+      "navegacion": "Menú \"Inicio\"; destino tras login",
+      "estado": "Sin verificar visualmente",
+      "diseno": "4 tarjetas KPI con icono; banner de plan enlazado a /dashboard/settings/plan; esqueletos de carga",
+      "dependencias": [
+        "subscriptions",
+        "cash_registers",
+        "payments",
+        "orders"
+      ],
+      "datos": {
+        "lineas": 317,
+        "cliente": true,
+        "tablas": {
+          "subscriptions": [
+            "select"
+          ],
+          "cash_registers": [
+            "select"
+          ],
+          "payments": [
+            "select"
+          ],
+          "orders": [
+            "select"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 5,
+          "inlineStyle": 0,
+          "useState": 3,
+          "useEffect": 1,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R17",
+      "ruta": "/dashboard/pos",
+      "pagina": "Punto de venta",
+      "archivo": "src/app/dashboard/pos/page.tsx",
+      "modulo": "Ventas / POS",
+      "funcion": "Catálogo → orden → cuentas abiertas; cobro, cocina, entregas, reimpresión",
+      "acceso": "order:create (OWNER, ADMIN, CASHIER)",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content) + rejilla de 3 columnas",
+      "componentes": [
+        "TicketPreview",
+        "modal personalizar",
+        "modal cobro (pay-*)",
+        "modal venta completada (done-*)",
+        "modal límite",
+        "modal cancelar orden",
+        "toast",
+        "pestañas móviles"
+      ],
+      "navegacion": "Menú \"Punto de Venta\"",
+      "estado": "Sin verificar visualmente con sesión (maquetas con CSS real verificadas en sesiones previas)",
+      "diseno": "Rejilla 1fr/400/280 en tablet; categorías → productos; panel de orden con encabezado de 3 filas; tarjetas de cuentas abiertas con SLA",
+      "dependencias": [
+        "orders",
+        "order_items",
+        "payments",
+        "products",
+        "categories",
+        "cash_registers",
+        "rpc get_next_folio",
+        "/api/print/*",
+        "Realtime"
+      ],
+      "datos": {
+        "lineas": 1666,
+        "cliente": true,
+        "tablas": {
+          "business_memberships": [
+            "select"
+          ],
+          "businesses": [
+            "select"
+          ],
+          "cash_registers": [
+            "select"
+          ],
+          "categories": [
+            "select"
+          ],
+          "products": [
+            "select"
+          ],
+          "orders": [
+            "select",
+            "update",
+            "insert"
+          ],
+          "order_items": [
+            "insert",
+            "select"
+          ],
+          "payments": [
+            "select",
+            "insert"
+          ]
+        },
+        "rpc": [
+          "get_next_folio"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 5,
+          "form": 0,
+          "table": 0,
+          "input": 11,
+          "select": 0,
+          "textarea": 0,
+          "button": 43,
+          "svg": 34,
+          "inlineStyle": 23,
+          "useState": 49,
+          "useEffect": 5,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 12,
+          "loadingText": 3,
+          "emptyText": 4,
+          "setInterval": 2,
+          "realtime": 1,
+          "windowPrint": 4
+        }
+      }
+    },
+    {
+      "id": "R18",
+      "ruta": "/dashboard/orders",
+      "pagina": "Órdenes",
+      "archivo": "src/app/dashboard/orders/page.tsx",
+      "modulo": "Ventas / Órdenes",
+      "funcion": "Últimas 50 órdenes; detalle; cancelar, anular pago (void), reembolsar, reimprimir",
+      "acceso": "order:create; acciones por permiso",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "modal detalle",
+        "modal cancelar",
+        "modal void",
+        "modal refund",
+        "TicketPreview (vía impresión)"
+      ],
+      "navegacion": "Menú \"Ordenes\"; enlace \"Ver orden en detalle\" del POS (parámetro ?open= ignorado)",
+      "estado": "Funcional con defecto: deep link ?open= no se procesa (inspección de código)",
+      "diseno": "Lista que reutiliza clases de productos (.product-list/.product-info); sin búsqueda, filtros ni paginación",
+      "dependencias": [
+        "orders",
+        "order_items",
+        "payments",
+        "rpc cancel_order/void_payment/refund_payment",
+        "/api/print"
+      ],
+      "datos": {
+        "lineas": 676,
+        "cliente": true,
+        "tablas": {
+          "cash_registers": [
+            "select"
+          ],
+          "businesses": [
+            "select"
+          ],
+          "orders": [
+            "select"
+          ],
+          "order_items": [
+            "select"
+          ],
+          "payments": [
+            "select"
+          ]
+        },
+        "rpc": [
+          "cancel_order",
+          "void_payment",
+          "refund_payment"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 4,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 3,
+          "button": 14,
+          "svg": 0,
+          "inlineStyle": 26,
+          "useState": 18,
+          "useEffect": 3,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 2,
+          "emptyText": 1,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 1
+        }
+      }
+    },
+    {
+      "id": "R19",
+      "ruta": "/dashboard/analytics",
+      "pagina": "Analítica de ventas",
+      "archivo": "src/app/dashboard/analytics/page.tsx",
+      "modulo": "Reportes",
+      "funcion": "Ingresos del mes y ventas por producto",
+      "acceso": "report:sales (OWNER, ADMIN) en menú; sin guarda en la página",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [],
+      "navegacion": "Menú \"Analítica\"",
+      "estado": "Sin verificar visualmente",
+      "diseno": "3 tarjetas resumen con iconos de texto ($, #, *); tabla con medallas top 3",
+      "dependencias": [
+        "payments",
+        "order_items"
+      ],
+      "datos": {
+        "lineas": 198,
+        "cliente": true,
+        "tablas": {
+          "payments": [
+            "select"
+          ],
+          "order_items": [
+            "select"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 1,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 1,
+          "svg": 1,
+          "inlineStyle": 5,
+          "useState": 4,
+          "useEffect": 1,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 1,
+          "emptyText": 1,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R20",
+      "ruta": "/dashboard/kitchen",
+      "pagina": "Cocina (KDS)",
+      "archivo": "src/app/dashboard/kitchen/page.tsx",
+      "modulo": "Cocina",
+      "funcion": "Tablero de comandas en tiempo real con sonido",
+      "acceso": "order:change_status (OWNER, ADMIN, KITCHEN) y negocio con cocina activada",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content) (contenido a 100vh con estilos en línea)",
+      "componentes": [],
+      "navegacion": "Menú \"Cocina\" (solo si kitchen_enabled)",
+      "estado": "Rota en iPad iOS 12: new AudioContext() sin webkitAudioContext (inspección de código)",
+      "diseno": "21 estilos en línea y 22 colores hex; header propio; tarjetas de comanda",
+      "dependencias": [
+        "orders(select/update)",
+        "Realtime",
+        "setInterval polling",
+        "AudioContext"
+      ],
+      "datos": {
+        "lineas": 443,
+        "cliente": true,
+        "tablas": {
+          "orders": [
+            "select",
+            "update"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 2,
+          "svg": 0,
+          "inlineStyle": 21,
+          "useState": 5,
+          "useEffect": 3,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 22,
+          "loadingText": 1,
+          "emptyText": 0,
+          "setInterval": 1,
+          "realtime": 1,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R21",
+      "ruta": "/dashboard/cash",
+      "pagina": "Caja",
+      "archivo": "src/app/dashboard/cash/page.tsx",
+      "modulo": "Caja",
+      "funcion": "Apertura de turno, balance, entradas/salidas, historial y corte en 3 pasos",
+      "acceso": "cash_register:open (OWNER, ADMIN, CASHIER)",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "CashClosingPreview",
+        "asistente de cierre (cw-*)",
+        "modal éxito",
+        "modal detalle de movimiento"
+      ],
+      "navegacion": "Menú \"Caja\"; botón \"Ir a Caja\" del POS sin turno",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Tarjeta de apertura; balance grande; 3 KPI; formulario de movimiento; lista; asistente Resumen/Arqueo/Cierre",
+      "dependencias": [
+        "cash_registers",
+        "cash_movements",
+        "payments",
+        "rpc get_cash_register_summary",
+        "rpc close_cash_register",
+        "window.print"
+      ],
+      "datos": {
+        "lineas": 879,
+        "cliente": true,
+        "tablas": {
+          "businesses": [
+            "select"
+          ],
+          "cash_registers": [
+            "select",
+            "insert"
+          ],
+          "cash_movements": [
+            "select",
+            "insert"
+          ],
+          "payments": [
+            "select"
+          ]
+        },
+        "rpc": [
+          "get_cash_register_summary",
+          "close_cash_register"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 3,
+          "form": 0,
+          "table": 0,
+          "input": 5,
+          "select": 0,
+          "textarea": 1,
+          "button": 14,
+          "svg": 22,
+          "inlineStyle": 3,
+          "useState": 18,
+          "useEffect": 3,
+          "confirmDlg": 0,
+          "nativeAlert": 3,
+          "hexInTsx": 0,
+          "loadingText": 2,
+          "emptyText": 1,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 1
+        }
+      }
+    },
+    {
+      "id": "R22",
+      "ruta": "/dashboard/menu",
+      "pagina": "Menú (productos y categorías)",
+      "archivo": "src/app/dashboard/menu/page.tsx",
+      "modulo": "Catálogo",
+      "funcion": "CRUD de productos y alta/borrado de categorías; vínculo con inventario",
+      "acceso": "product:create (OWNER, ADMIN) en menú; sin guarda en la página",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "menu-modal producto",
+        "menu-modal categoría",
+        "modal límite"
+      ],
+      "navegacion": "Menú \"Menu\"",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Header con 2 acciones; chips de filtro por categoría; filas de producto con avatar, precio y acciones; modales propios (.menu-modal)",
+      "dependencias": [
+        "products",
+        "categories",
+        "inventory_items",
+        "lib/limits"
+      ],
+      "datos": {
+        "lineas": 640,
+        "cliente": true,
+        "tablas": {
+          "categories": [
+            "select",
+            "insert",
+            "delete"
+          ],
+          "products": [
+            "select",
+            "update",
+            "insert"
+          ],
+          "inventory_items": [
+            "select"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 3,
+          "form": 0,
+          "table": 0,
+          "input": 4,
+          "select": 2,
+          "textarea": 0,
+          "button": 19,
+          "svg": 6,
+          "inlineStyle": 1,
+          "useState": 18,
+          "useEffect": 1,
+          "confirmDlg": 2,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 1,
+          "emptyText": 1,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R23",
+      "ruta": "/dashboard/menu/recipes",
+      "pagina": "Recetas",
+      "archivo": "src/app/dashboard/menu/recipes/page.tsx",
+      "modulo": "Catálogo / Inventario",
+      "funcion": "Ingredientes por producto (?product=ID preselecciona)",
+      "acceso": "Sin guarda en la página; RLS",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "modal agregar ingrediente"
+      ],
+      "navegacion": "Ninguna: página huérfana (no hay enlaces entrantes)",
+      "estado": "Huérfana — sin verificar visualmente",
+      "diseno": "Dos columnas: lista de productos / detalle de receta",
+      "dependencias": [
+        "products",
+        "inventory_items",
+        "product_recipes"
+      ],
+      "datos": {
+        "lineas": 341,
+        "cliente": true,
+        "tablas": {
+          "products": [
+            "select"
+          ],
+          "inventory_items": [
+            "select"
+          ],
+          "product_recipes": [
+            "select",
+            "insert",
+            "delete",
+            "update"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 1,
+          "form": 0,
+          "table": 0,
+          "input": 2,
+          "select": 1,
+          "textarea": 0,
+          "button": 7,
+          "svg": 0,
+          "inlineStyle": 0,
+          "useState": 8,
+          "useEffect": 2,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 1,
+          "emptyText": 1,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R24",
+      "ruta": "/dashboard/inventory",
+      "pagina": "Inventario",
+      "archivo": "src/app/dashboard/inventory/page.tsx",
+      "modulo": "Inventario",
+      "funcion": "Ítems con stock, alta, entrada/salida/ajuste/merma",
+      "acceso": "inventory:adjust (OWNER, ADMIN, INVENTORY) en menú; sin guarda en la página",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "NewItemModal",
+        "MovementModal"
+      ],
+      "navegacion": "Menú \"Inventario\"",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Tarjetas de ítem con stock y 4 acciones; sin búsqueda ni filtros",
+      "dependencias": [
+        "inventory_items (update directo de stock desde el cliente)",
+        "inventory_movements (insert separado; no atómico)",
+        "NOTA: no usa rpc apply_inventory_movement (solo la usa /api/test-inventory)"
+      ],
+      "datos": {
+        "lineas": 511,
+        "cliente": true,
+        "tablas": {
+          "inventory_items": [
+            "select",
+            "update",
+            "insert"
+          ],
+          "inventory_movements": [
+            "insert"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 2,
+          "form": 0,
+          "table": 0,
+          "input": 7,
+          "select": 2,
+          "textarea": 0,
+          "button": 11,
+          "svg": 0,
+          "inlineStyle": 1,
+          "useState": 18,
+          "useEffect": 1,
+          "confirmDlg": 1,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 1,
+          "emptyText": 1,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R25",
+      "ruta": "/dashboard/reports",
+      "pagina": "Reportes",
+      "archivo": "src/app/dashboard/reports/page.tsx",
+      "modulo": "Reportes",
+      "funcion": "Últimos 7 días: ingresos, gastos, utilidad, ticket promedio, ventas por día, top 10",
+      "acceso": "Sin guarda en la página",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [],
+      "navegacion": "Ninguna: página huérfana (no aparece en el menú)",
+      "estado": "Huérfana; \"Gastos\" siempre vacío salvo carga directa en BD (nadie escribe en expenses)",
+      "diseno": "4 tarjetas; barras CSS por día; listas; 11 estilos en línea",
+      "dependencias": [
+        "payments",
+        "expenses",
+        "order_items",
+        "orders"
+      ],
+      "datos": {
+        "lineas": 364,
+        "cliente": true,
+        "tablas": {
+          "payments": [
+            "select"
+          ],
+          "expenses": [
+            "select"
+          ],
+          "order_items": [
+            "select"
+          ],
+          "orders": [
+            "select"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 0,
+          "inlineStyle": 11,
+          "useState": 6,
+          "useEffect": 1,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 9,
+          "loadingText": 1,
+          "emptyText": 2,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R26",
+      "ruta": "/dashboard/audit",
+      "pagina": "Registro de auditoría",
+      "archivo": "src/app/dashboard/audit/page.tsx",
+      "modulo": "Auditoría",
+      "funcion": "Bitácora paginada con filtros (acción, entidad, periodo) y detalle",
+      "acceso": "Página: OWNER y ADMIN; menú: solo OWNER (inconsistencia)",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "modal detalle de registro"
+      ],
+      "navegacion": "Menú \"Auditoría\"",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Tabla en escritorio y lista en móvil; badges de acción; paginación",
+      "dependencias": [
+        "audit_logs"
+      ],
+      "datos": {
+        "lineas": 327,
+        "cliente": true,
+        "tablas": {
+          "audit_logs": [
+            "select"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 1,
+          "form": 0,
+          "table": 1,
+          "input": 0,
+          "select": 3,
+          "textarea": 0,
+          "button": 4,
+          "svg": 2,
+          "inlineStyle": 4,
+          "useState": 9,
+          "useEffect": 2,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 1,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R27",
+      "ruta": "/dashboard/settings/team",
+      "pagina": "Mi equipo",
+      "archivo": "src/app/dashboard/settings/team/page.tsx",
+      "modulo": "Usuarios y roles",
+      "funcion": "Lista de miembros, alta de empleado, cambio de rol, activar/desactivar",
+      "acceso": "OWNER",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "modal agregar empleado",
+        "modal cambiar rol",
+        "modal límite"
+      ],
+      "navegacion": "Menú \"Equipo\"",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Tabla Persona/Rol/Estado/Acciones con avatar y badges",
+      "dependencias": [
+        "business_memberships",
+        "/api/team/create-member",
+        "lib/limits"
+      ],
+      "datos": {
+        "lineas": 559,
+        "cliente": true,
+        "tablas": {
+          "business_memberships": [
+            "select",
+            "update"
+          ]
+        },
+        "rpc": [],
+        "api": [
+          "/api/team/create-member"
+        ],
+        "conteos": {
+          "modalOverlay": 3,
+          "form": 0,
+          "table": 1,
+          "input": 4,
+          "select": 2,
+          "textarea": 0,
+          "button": 11,
+          "svg": 1,
+          "inlineStyle": 1,
+          "useState": 15,
+          "useEffect": 2,
+          "confirmDlg": 1,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 1,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R28",
+      "ruta": "/dashboard/settings/whatsapp",
+      "pagina": "WhatsApp",
+      "archivo": "src/app/dashboard/settings/whatsapp/page.tsx",
+      "modulo": "Notificaciones",
+      "funcion": "Vincular número, prueba, avisos automáticos con plantillas editables, historial",
+      "acceso": "OWNER",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "WaPair (código, guía con teléfono simulado)",
+        "Switch"
+      ],
+      "navegacion": "Menú \"WhatsApp\"",
+      "estado": "Sin verificar visualmente",
+      "diseno": "CSS Module propio; tarjetas; burbuja de vista previa; tabla de historial",
+      "dependencias": [
+        "wa_settings",
+        "wa_outbox",
+        "/api/whatsapp/*"
+      ],
+      "datos": {
+        "lineas": 398,
+        "cliente": true,
+        "tablas": {
+          "wa_settings": [
+            "select",
+            "upsert"
+          ],
+          "wa_outbox": [
+            "select"
+          ]
+        },
+        "rpc": [],
+        "api": [
+          "/api/whatsapp/status",
+          "/api/whatsapp/pair",
+          "/api/whatsapp/test",
+          "/api/whatsapp/logout",
+          "/api/whatsapp/retry"
+        ],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 1,
+          "input": 2,
+          "select": 0,
+          "textarea": 1,
+          "button": 7,
+          "svg": 0,
+          "inlineStyle": 8,
+          "useState": 9,
+          "useEffect": 2,
+          "confirmDlg": 1,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 0,
+          "emptyText": 2,
+          "setInterval": 2,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R29",
+      "ruta": "/dashboard/settings/printing",
+      "pagina": "Impresión",
+      "archivo": "src/app/dashboard/settings/printing/page.tsx",
+      "modulo": "Impresión",
+      "funcion": "Estado del agente, clave, descarga, diseño del ticket con vista previa, cola de tickets",
+      "acceso": "Menú: OWNER; edición en página: OWNER y ADMIN (inconsistencia)",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [
+        "vista previa de ticket <pre>"
+      ],
+      "navegacion": "Menú \"Impresión\"",
+      "estado": "Sin verificar visualmente",
+      "diseno": "CSS Module propio; formulario + papel simulado; tabla de trabajos",
+      "dependencias": [
+        "/api/print/settings",
+        "/api/print/jobs",
+        "/api/print/sample",
+        "/api/print/agent-key",
+        "/api/print/test"
+      ],
+      "datos": {
+        "lineas": 382,
+        "cliente": true,
+        "tablas": {},
+        "rpc": [],
+        "api": [
+          "/api/print/settings",
+          "/api/print/jobs",
+          "/api/print/sample"
+        ],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 1,
+          "input": 8,
+          "select": 2,
+          "textarea": 0,
+          "button": 9,
+          "svg": 0,
+          "inlineStyle": 8,
+          "useState": 8,
+          "useEffect": 2,
+          "confirmDlg": 2,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 1,
+          "emptyText": 0,
+          "setInterval": 1,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R30",
+      "ruta": "/dashboard/settings/business",
+      "pagina": "Configuración del negocio",
+      "archivo": "src/app/dashboard/settings/business/page.tsx",
+      "modulo": "Configuración",
+      "funcion": "Activar cocina y overrides de permisos del equipo",
+      "acceso": "OWNER",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [],
+      "navegacion": "Menú \"Configuración\"",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Dos tarjetas con toggles; reutiliza .team-page",
+      "dependencias": [
+        "businesses",
+        "rpc set_kitchen_enabled",
+        "rpc set_permission_override"
+      ],
+      "datos": {
+        "lineas": 202,
+        "cliente": true,
+        "tablas": {
+          "businesses": [
+            "select"
+          ]
+        },
+        "rpc": [
+          "set_kitchen_enabled",
+          "set_permission_override"
+        ],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 4,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 1,
+          "inlineStyle": 3,
+          "useState": 6,
+          "useEffect": 1,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 0,
+          "loadingText": 1,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    },
+    {
+      "id": "R31",
+      "ruta": "/dashboard/settings/plan",
+      "pagina": "Mi plan",
+      "archivo": "src/app/dashboard/settings/plan/page.tsx",
+      "modulo": "Cuenta / Suscripción",
+      "funcion": "Plan actual, fechas, avisos y uso de límites",
+      "acceso": "Todos los roles (sin guarda)",
+      "layout": "Dashboard shell (Sidebar 60px + main.main-content)",
+      "componentes": [],
+      "navegacion": "Cabecera de cuenta del Sidebar y banner del inicio (no está en NAV_ITEMS)",
+      "estado": "Sin verificar visualmente",
+      "diseno": "Tarjeta de plan + barras de uso",
+      "dependencias": [
+        "subscriptions",
+        "products",
+        "payments",
+        "business_memberships"
+      ],
+      "datos": {
+        "lineas": 356,
+        "cliente": true,
+        "tablas": {
+          "business_memberships": [
+            "select"
+          ],
+          "businesses": [
+            "select"
+          ],
+          "products": [
+            "select"
+          ],
+          "payments": [
+            "select"
+          ],
+          "subscriptions": [
+            "select"
+          ]
+        },
+        "rpc": [],
+        "api": [],
+        "conteos": {
+          "modalOverlay": 0,
+          "form": 0,
+          "table": 0,
+          "input": 0,
+          "select": 0,
+          "textarea": 0,
+          "button": 0,
+          "svg": 4,
+          "inlineStyle": 5,
+          "useState": 4,
+          "useEffect": 1,
+          "confirmDlg": 0,
+          "nativeAlert": 0,
+          "hexInTsx": 3,
+          "loadingText": 1,
+          "emptyText": 0,
+          "setInterval": 0,
+          "realtime": 0,
+          "windowPrint": 0
+        }
+      }
+    }
+  ],
+  "recursos": [
+    {
+      "ruta": "/manifest.webmanifest",
+      "archivo": "src/app/manifest.ts",
+      "tipo": "metadata",
+      "nota": "PWA; excluida del middleware"
+    },
+    {
+      "ruta": "/icon.png",
+      "archivo": "src/app/icon.png",
+      "tipo": "metadata"
+    },
+    {
+      "ruta": "/apple-icon.png",
+      "archivo": "src/app/apple-icon.png",
+      "tipo": "metadata"
+    },
+    {
+      "ruta": "/descargas/GastroOS-Impresion.zip",
+      "archivo": "public/descargas/GastroOS-Impresion.zip",
+      "tipo": "estático",
+      "nota": "Agente de impresión"
+    },
+    {
+      "ruta": "/login-hero.png",
+      "archivo": "public/login-hero.png",
+      "tipo": "estático"
+    },
+    {
+      "ruta": "/file.svg, /globe.svg, /next.svg, /vercel.svg, /window.svg",
+      "archivo": "public/*.svg",
+      "tipo": "estático obsoleto",
+      "nota": "Restos de la plantilla de Next; 0 referencias en src"
+    }
+  ],
+  "api": [
+    {
+      "id": "A01",
+      "metodo": "POST",
+      "ruta": "/api/print/agent-key",
+      "archivo": "src/app/api/print/agent-key/route.ts",
+      "funcion": "Genera clave del agente (dueño/admin)",
+      "autenticacion": "Sesión + requireMember + isAdmin",
+      "lineas": 34
+    },
+    {
+      "id": "A02",
+      "metodo": "DELETE",
+      "ruta": "/api/print/agent-key",
+      "archivo": "src/app/api/print/agent-key/route.ts",
+      "funcion": "Revoca agente",
+      "autenticacion": "Sesión + requireMember + isAdmin",
+      "lineas": 34
+    },
+    {
+      "id": "A03",
+      "metodo": "GET",
+      "ruta": "/api/print/jobs",
+      "archivo": "src/app/api/print/jobs/route.ts",
+      "funcion": "Últimos trabajos de impresión",
+      "autenticacion": "Sesión + requireMember",
+      "lineas": 21
+    },
+    {
+      "id": "A04",
+      "metodo": "POST",
+      "ruta": "/api/print/jobs/[id]/cancel",
+      "archivo": "src/app/api/print/jobs/[id]/cancel/route.ts",
+      "funcion": "Cancela trabajo pendiente",
+      "autenticacion": "Sesión + requireMember",
+      "lineas": 19
+    },
+    {
+      "id": "A05",
+      "metodo": "POST",
+      "ruta": "/api/print/jobs/[id]/reprint",
+      "archivo": "src/app/api/print/jobs/[id]/reprint/route.ts",
+      "funcion": "Reencola copia",
+      "autenticacion": "Sesión + requireMember",
+      "lineas": 24
+    },
+    {
+      "id": "A06",
+      "metodo": "POST",
+      "ruta": "/api/print/orders/[orderId]/ticket",
+      "archivo": "src/app/api/print/orders/[orderId]/ticket/route.ts",
+      "funcion": "Encola ticket de una orden",
+      "autenticacion": "Sesión + requireMember",
+      "lineas": 53
+    },
+    {
+      "id": "A07",
+      "metodo": "GET",
+      "ruta": "/api/print/sample",
+      "archivo": "src/app/api/print/sample/route.ts",
+      "funcion": "Vista previa de texto del ticket",
+      "autenticacion": "Sesión + requireMember",
+      "lineas": 22
+    },
+    {
+      "id": "A08",
+      "metodo": "GET",
+      "ruta": "/api/print/settings",
+      "archivo": "src/app/api/print/settings/route.ts",
+      "funcion": "Ajustes + agente + cola",
+      "autenticacion": "Sesión + requireMember",
+      "lineas": 41
+    },
+    {
+      "id": "A09",
+      "metodo": "PUT",
+      "ruta": "/api/print/settings",
+      "archivo": "src/app/api/print/settings/route.ts",
+      "funcion": "Guarda ajustes",
+      "autenticacion": "Sesión + requireMember + isAdmin",
+      "lineas": 41
+    },
+    {
+      "id": "A10",
+      "metodo": "POST",
+      "ruta": "/api/print/test",
+      "archivo": "src/app/api/print/test/route.ts",
+      "funcion": "Ticket de prueba",
+      "autenticacion": "Sesión + requireMember + isAdmin",
+      "lineas": 23
+    },
+    {
+      "id": "A11",
+      "metodo": "POST",
+      "ruta": "/api/print-agent/jobs/[id]/result",
+      "archivo": "src/app/api/print-agent/jobs/[id]/result/route.ts",
+      "funcion": "Agente reporta resultado",
+      "autenticacion": "Header x-print-key",
+      "lineas": 43
+    },
+    {
+      "id": "A12",
+      "metodo": "GET",
+      "ruta": "/api/print-agent/ping",
+      "archivo": "src/app/api/print-agent/ping/route.ts",
+      "funcion": "Latido del agente",
+      "autenticacion": "Header x-print-key",
+      "lineas": 14
+    },
+    {
+      "id": "A13",
+      "metodo": "GET",
+      "ruta": "/api/print-agent/poll",
+      "archivo": "src/app/api/print-agent/poll/route.ts",
+      "funcion": "Long-poll: reclama trabajo (hasta 10 s)",
+      "autenticacion": "Header x-print-key",
+      "lineas": 63
+    },
+    {
+      "id": "A14",
+      "metodo": "POST",
+      "ruta": "/api/team/create-member",
+      "archivo": "src/app/api/team/create-member/route.ts",
+      "funcion": "Crea usuario empleado (service role)",
+      "autenticacion": "Sesión (getUser) + dueño",
+      "lineas": 125
+    },
+    {
+      "id": "A15",
+      "metodo": "GET",
+      "ruta": "/api/test-inventory",
+      "archivo": "src/app/api/test-inventory/route.ts",
+      "funcion": "ENDPOINT DE PRUEBA: crea ítems de inventario \"Test Item\"",
+      "autenticacion": "Cualquier usuario con sesión — riesgo",
+      "lineas": 100
+    },
+    {
+      "id": "A16",
+      "metodo": "POST",
+      "ruta": "/api/whatsapp/logout",
+      "archivo": "src/app/api/whatsapp/logout/route.ts",
+      "funcion": "Desvincula WhatsApp",
+      "autenticacion": "requireOwner",
+      "lineas": 21
+    },
+    {
+      "id": "A17",
+      "metodo": "POST",
+      "ruta": "/api/whatsapp/pair",
+      "archivo": "src/app/api/whatsapp/pair/route.ts",
+      "funcion": "Pide código de vinculación",
+      "autenticacion": "requireOwner",
+      "lineas": 31
+    },
+    {
+      "id": "A18",
+      "metodo": "POST",
+      "ruta": "/api/whatsapp/retry",
+      "archivo": "src/app/api/whatsapp/retry/route.ts",
+      "funcion": "Reintenta aviso fallido",
+      "autenticacion": "requireOwner",
+      "lineas": 33
+    },
+    {
+      "id": "A19",
+      "metodo": "GET",
+      "ruta": "/api/whatsapp/status",
+      "archivo": "src/app/api/whatsapp/status/route.ts",
+      "funcion": "Estado del bot",
+      "autenticacion": "requireOwner",
+      "lineas": 40
+    },
+    {
+      "id": "A20",
+      "metodo": "POST",
+      "ruta": "/api/whatsapp/test",
+      "archivo": "src/app/api/whatsapp/test/route.ts",
+      "funcion": "Mensaje de prueba",
+      "autenticacion": "requireOwner",
+      "lineas": 32
+    },
+    {
+      "id": "A21",
+      "metodo": "GET",
+      "ruta": "/auth/callback",
+      "archivo": "src/app/auth/callback/route.ts",
+      "funcion": "Intercambio de código OAuth/correo",
+      "autenticacion": "Público",
+      "lineas": 44
+    }
+  ]
+}
