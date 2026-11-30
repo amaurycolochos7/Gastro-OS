@@ -248,6 +248,9 @@ services:
       DB_AFTER_CONNECT_QUERY: 'SET search_path TO _realtime'
       DB_ENC_KEY: ${REALTIME_DB_ENC_KEY:-supabaserealtime}
       API_JWT_SECRET: ${JWT_SECRET}
+      # GoTrue firma las sesiones con la llave EC (ES256) de JWT_KEYS: Realtime necesita el JWKS
+      # (EC pública + HS256) para validarlas, igual que PostgREST (PGRST_JWT_SECRET).
+      API_JWT_JWKS: ${JWT_JWKS}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
       METRICS_JWT_SECRET: ${JWT_SECRET}
       RELEASE_COOKIE: ${RELEASE_COOKIE:-}

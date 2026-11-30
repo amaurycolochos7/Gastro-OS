@@ -27,8 +27,10 @@ docker exec -i <contenedor-db> psql -U postgres -d postgres -v ON_ERROR_STOP=1 <
 
 Se agregó el servicio `realtime` (Kong ya lo enrutaba, pero el contenedor no existía).
 
-1. Variable nueva en el compose: `SECRET_KEY_BASE` (64+ caracteres): `openssl rand -hex 48`.
-   (`JWT_SECRET`, `ANON_KEY`, `POSTGRES_*` ya existen y Realtime los reutiliza.)
+1. Realtime reutiliza variables que ya existen: `SECRET_KEY_BASE`, `JWT_SECRET`, `JWT_JWKS`, `POSTGRES_*`.
+   **`JWT_JWKS` es obligatoria y no puede ir vacía**: GoTrue firma las sesiones con la llave EC (ES256) de
+   `JWT_KEYS`, y sin el JWKS Realtime queda "healthy" pero rechaza toda suscripción de usuarios con sesión
+   (y si va vacía, Realtime truena al arrancar: `Jason.DecodeError`). Probado en local con llaves ES256.
 2. Redeploy del compose. Debe quedar `realtime` en **healthy** (tarda ~20 s).
 3. Prueba: en el POS, crear una orden desde otro dispositivo → aparece sin esperar 10 s.
    (La primera vez tras el deploy, Realtime crea su slot de replicación: los primeros segundos pueden perderse
