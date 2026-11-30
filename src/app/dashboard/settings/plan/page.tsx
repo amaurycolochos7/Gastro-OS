@@ -131,6 +131,7 @@ export default function PlanPage() {
 
     useEffect(() => {
         if (businessLoading) return
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial
         loadPlanData()
     }, [businessLoading, loadPlanData])
 
