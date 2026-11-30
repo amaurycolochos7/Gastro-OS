@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/Icon'
 import { SearchInput, normalizeSearch, FormField, Input, QuantityControl } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { Button } from '@/components/ui/Button'
+import { useToast } from '@/components/ui/Toast'
 import { InlineAlert } from '@/components/ui/Feedback'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -215,10 +216,11 @@ export default function POSPage() {
     const [showLimitModal, setShowLimitModal] = useState(false)
 
     // Toast
-    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+    const toastApi = useToast()
+    // Avisos del sistema (mismo componente que el resto de la app).
     const showToast = (message: string, type: 'success' | 'error' = 'success') => {
-        setToast({ message, type })
-        setTimeout(() => setToast(null), 3000)
+        if (type === 'error') toastApi.error(message)
+        else toastApi.success(message)
     }
 
     // ── Computed values ──
@@ -461,7 +463,6 @@ export default function POSPage() {
             return [...prev, newItem]
         })
         setShowCustomizeModal(false)
-        setMobileTab('builder')
     }
 
     /**
@@ -775,6 +776,8 @@ export default function POSPage() {
         }
         setProcessing(false)
         loadOpenOrders()
+        // Teléfono: Productos → Orden → (enviar) → Abiertas, donde ya aparece la orden.
+        setMobileTab('open-orders')
     }
 
     // ── Payment (direct or for open order) ──
@@ -1091,10 +1094,29 @@ export default function POSPage() {
                         </div>
                     )}
                 </div>
+
+                {/* Teléfono: resumen fijo para pasar a la orden sin buscar la pestaña */}
+                {(itemCount > 0 || editingOrderId) && (
+                    <button type="button" className="pos-cart-bar" onClick={() => setMobileTab('builder')}>
+                        <span className="pos-cart-bar__count" aria-hidden="true">{itemCount}</span>
+                        <span className="pos-cart-bar__label">
+                            {editingOrderId ? `Ver ${editingOrderLabel}` : 'Ver orden'}
+                            <span className="pos-cart-bar__sub">
+                                {itemCount === 0 ? 'Sin productos nuevos' : `${itemCount} producto${itemCount === 1 ? '' : 's'}`}
+                            </span>
+                        </span>
+                        <span className="pos-cart-bar__total tabular">${total.toFixed(2)}</span>
+                        <Icon name="chevronRight" size={20} />
+                    </button>
+                )}
             </div>
 
             {/* ═══ CENTER: Order Builder ═══ */}
             <div className={`pos-order-panel ${mobileTab === 'builder' ? 'pos-tab-active' : ''}`}>
+                <button type="button" className="pos-back-to-catalog" onClick={() => setMobileTab('catalog')}>
+                    <Icon name="chevronLeft" size={20} />
+                    Agregar productos
+                </button>
                 <div className="pos-order-header">
                     {/* Fila 1: estado + acciones */}
                     <div className="pos-order-header-top">
@@ -1843,7 +1865,7 @@ export default function POSPage() {
                                     </svg>
                                     <span>Imprimir ticket</span>
                                 </button>
-                                <button className="done-btn done-btn-new" onClick={() => { setShowConfirmation(false); setCompletedOrder(null) }}>
+                                <button className="done-btn done-btn-new" onClick={() => { setShowConfirmation(false); setCompletedOrder(null); setMobileTab('catalog') }}>
                                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                         <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
                                     </svg>
@@ -1910,13 +1932,6 @@ export default function POSPage() {
                         customerName={reprintOrder.customerName} customerPhone={reprintOrder.customerPhone}
                         deliveryAddress={reprintOrder.deliveryAddress} deliveryReference={reprintOrder.deliveryReference}
                         payWith={reprintOrder.payWith} />
-                )
-            }
-
-            {/* Toast */}
-            {
-                toast && (
-                    <div className={`toast ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>{toast.message}</div>
                 )
             }
 

@@ -373,3 +373,10 @@ body.ui-scroll-locked {
   display: block;
   margin-bottom: var(--space-2);
 }
+
+/* Teléfono: los avisos quedan por encima de barras inferiores (pestañas del POS). */
+@media (max-width: 768px) {
+  .ui-toast-region {
+    bottom: calc(76px + var(--safe-bottom));
+  }
+}

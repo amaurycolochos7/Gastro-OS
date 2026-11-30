@@ -40,3 +40,15 @@ Anchos útiles reales: **1024×704** y **768×954** (iPad mini 2 con la barra de
 
 ## Patrones por tamaño
 Ver `.claude/skills/gastroos-apple-design/references/responsive.md`.
+
+## POS en teléfono (30-nov-2026)
+Flujo de una pantalla a la vez: **Productos → Ver orden → Enviar → Abiertas**.
+- Corregido: una regla base del sistema (`.pos-layout-v2 > .pos-products { display: flex }`) dejaba el
+  catálogo siempre visible, y Orden/Abiertas quedaban en la mitad inferior. Una regla heredada además
+  limitaba la Orden a `max-height: 45vh`.
+- Productos: barra fija "Ver orden · N productos · total" al pie cuando hay productos.
+- Orden: "‹ Agregar productos" arriba; botones de envío y cobro con alto real (antes se aplastaban).
+- Al enviar o guardar la orden se pasa a Abiertas, donde aparece la orden; "Nueva venta" vuelve a Productos.
+- Personalizar un producto ya no salta a la Orden: se sigue agregando desde el catálogo.
+- Avisos del POS con el componente del sistema, por encima de las pestañas.
+- Prueba `pos-mobile-flow.cjs`: 27/27 en 412×860, 375×667 y 360×740.
