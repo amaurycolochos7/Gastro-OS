@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { Icon, type IconName } from '@/components/ui/Icon'
 
 interface Business {
     id: string
@@ -137,21 +138,21 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-    trialing: '#f59e0b',
-    active: '#22c55e',
-    suspended: '#ef4444',
-    past_due: '#f97316',
-    expired: '#dc2626',
-    canceled: '#6b7280',
+    trialing: 'var(--warning-fill)',
+    active: 'var(--success-fill)',
+    suspended: 'var(--danger)',
+    past_due: 'var(--warning-fill)',
+    expired: 'var(--danger)',
+    canceled: 'var(--ink-2)',
 }
 
 // --- Usage bar color helper ---
 const getUsageColor = (used: number, limit: number): string => {
-    if (limit <= 0) return '#8b7ee0'
+    if (limit <= 0) return 'var(--accent)'
     const pct = (used / limit) * 100
-    if (pct >= 90) return '#ef4444' // Red — at limit
-    if (pct >= 70) return '#f59e0b' // Amber — getting close
-    return '#8b7ee0'               // Normal purple
+    if (pct >= 90) return 'var(--danger)' // Red — at limit
+    if (pct >= 70) return 'var(--warning-fill)' // Amber — getting close
+    return 'var(--accent)'               // Normal purple
 }
 
 // --- Upsell signal helper ---
@@ -188,24 +189,24 @@ const SUB_ACTIONS = new Set([
     'schedule_plan_change', 'cancel_scheduled_change',
 ])
 
-const TIMELINE_ICONS: Record<string, string> = {
-    assign_plan: '📋',
-    unassign_plan: '🚫',
-    extend_trial: '⏳',
-    suspend_business: '🔒',
-    unsuspend_business: '🔓',
-    schedule_plan_change: '📅',
-    cancel_scheduled_change: '❌',
+const TIMELINE_ICONS: Record<string, IconName> = {
+    assign_plan: 'note',
+    unassign_plan: 'ban',
+    extend_trial: 'clock',
+    suspend_business: 'lock',
+    unsuspend_business: 'check',
+    schedule_plan_change: 'calendar',
+    cancel_scheduled_change: 'x',
 }
 
 const TIMELINE_COLORS: Record<string, string> = {
-    assign_plan: '#6c5ce7',
-    unassign_plan: '#ef4444',
-    extend_trial: '#f59e0b',
-    suspend_business: '#ef4444',
-    unsuspend_business: '#22c55e',
-    schedule_plan_change: '#3b82f6',
-    cancel_scheduled_change: '#6b7280',
+    assign_plan: 'var(--accent)',
+    unassign_plan: 'var(--danger)',
+    extend_trial: 'var(--warning-fill)',
+    suspend_business: 'var(--danger)',
+    unsuspend_business: 'var(--success-fill)',
+    schedule_plan_change: 'var(--info-fill)',
+    cancel_scheduled_change: 'var(--ink-2)',
 }
 
 const SORT_OPTIONS: { value: SortField; label: string }[] = [
@@ -872,7 +873,7 @@ export default function AdminBusinessesPage() {
                     <button
                         className={`admin-toolbar__select ${showDeleted ? 'admin-toolbar__select--active' : ''}`}
                         onClick={() => setShowDeleted(!showDeleted)}
-                        style={{ cursor: 'pointer', padding: '0.4rem 0.8rem', borderRadius: '8px', border: '1px solid var(--admin-border)', background: showDeleted ? '#fef2f2' : 'transparent', color: showDeleted ? '#dc2626' : 'inherit', fontSize: '0.8rem', fontWeight: 500 }}
+                        style={{ cursor: 'pointer', padding: '0.4rem 0.8rem', borderRadius: '8px', border: '1px solid var(--admin-border)', background: showDeleted ? 'var(--danger-soft)' : 'transparent', color: showDeleted ? 'var(--danger)' : 'inherit', fontSize: '0.8rem', fontWeight: 500 }}
                     >
                         Papelera
                     </button>
@@ -970,7 +971,7 @@ export default function AdminBusinessesPage() {
                                 <div className="admin-biz-card__header">
                                     <h3 className="admin-biz-card__name">{biz.name}</h3>
                                     {biz.deleted_at ? (
-                                        <span className="admin-badge" style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
+                                        <span className="admin-badge" style={{ background: 'var(--danger-soft)', color: 'var(--danger)', border: '1px solid var(--danger-soft)' }}>
                                             ELIMINADO
                                         </span>
                                     ) : (
@@ -1023,7 +1024,7 @@ export default function AdminBusinessesPage() {
                                                 <span
                                                     className="admin-insight-value"
                                                     title={biz.last_activity ? formatDateTime(biz.last_activity) : ''}
-                                                    style={isOnline ? { color: '#22c55e', fontWeight: 600 } : undefined}
+                                                    style={isOnline ? { color: 'var(--success-fill)', fontWeight: 600 } : undefined}
                                                 >
                                                     {actText}
                                                 </span>
@@ -1034,7 +1035,7 @@ export default function AdminBusinessesPage() {
                                         const signal = getUpsellSignal(biz)
                                         if (signal === 'at_limit') return (
                                             <span className="admin-upsell-badge admin-upsell-badge--limit" title="Al menos un recurso al 95%+">
-                                                🔥 Al límite
+                                                <Icon name="flame" size={16} /> Al límite
                                             </span>
                                         )
                                         if (signal === 'ready_upsell') return (
@@ -1232,8 +1233,8 @@ export default function AdminBusinessesPage() {
                                                                 <div className="admin-sub-timeline">
                                                                     {subLogs.map((log, idx) => (
                                                                         <div key={idx} className="admin-timeline-item">
-                                                                            <div className="admin-timeline-dot" style={{ background: TIMELINE_COLORS[log.action] || '#6b7280' }}>
-                                                                                <span className="admin-timeline-icon">{TIMELINE_ICONS[log.action] || '•'}</span>
+                                                                            <div className="admin-timeline-dot" style={{ background: TIMELINE_COLORS[log.action] || 'var(--ink-2)' }}>
+                                                                                <span className="admin-timeline-icon">{TIMELINE_ICONS[log.action] ? <Icon name={TIMELINE_ICONS[log.action]} size={16} /> : '•'}</span>
                                                                             </div>
                                                                             <div className="admin-timeline-body">
                                                                                 <div className="admin-timeline-header">
@@ -1266,7 +1267,7 @@ export default function AdminBusinessesPage() {
                                                                                             )}
                                                                                             {notes && (
                                                                                                 <div className="admin-timeline-note">
-                                                                                                    💬 {notes}
+                                                                                                    <Icon name="message" size={16} /> {notes}
                                                                                                 </div>
                                                                                             )}
                                                                                         </>
@@ -1519,7 +1520,7 @@ export default function AdminBusinessesPage() {
                                             )}
 
                                             {/* --- ELIMINAR NEGOCIO (DANGER ZONE) --- */}
-                                            <h4 className="admin-drawer__subtitle" style={{ marginTop: '2rem', color: '#dc2626' }}>
+                                            <h4 className="admin-drawer__subtitle" style={{ marginTop: '2rem', color: 'var(--danger)' }}>
                                                 Zona de peligro
                                             </h4>
                                             {selectedBiz.deleted_at ? (
@@ -1527,7 +1528,7 @@ export default function AdminBusinessesPage() {
                                                     onClick={() => requestRestoreBusiness(selectedBiz.id, selectedBiz.name)}
                                                     disabled={actionLoading === selectedBiz.id}
                                                     className="admin-plan-btn"
-                                                    style={{ background: '#22c55e', color: '#fff', border: 'none' }}
+                                                    style={{ background: 'var(--success-fill)', color: 'var(--on-accent)', border: 'none' }}
                                                 >
                                                     Restaurar negocio
                                                 </button>
@@ -1536,7 +1537,7 @@ export default function AdminBusinessesPage() {
                                                     onClick={() => requestDeleteBusiness(selectedBiz.id, selectedBiz.name)}
                                                     disabled={actionLoading === selectedBiz.id}
                                                     className="admin-plan-btn admin-plan-btn--danger"
-                                                    style={{ background: '#dc2626', color: '#fff', border: 'none' }}
+                                                    style={{ background: 'var(--danger)', color: 'var(--on-accent)', border: 'none' }}
                                                 >
                                                     Eliminar negocio
                                                 </button>
@@ -1616,12 +1617,12 @@ export default function AdminBusinessesPage() {
                                 <path fillRule="evenodd" d="M16.5 4.478v.227a48.816 48.816 0 013.878.512.75.75 0 11-.256 1.478l-.209-.035-1.005 13.07a3 3 0 01-2.991 2.77H8.084a3 3 0 01-2.991-2.77L4.087 6.66l-.209.035a.75.75 0 01-.256-1.478A48.567 48.567 0 017.5 4.705v-.227c0-1.564 1.213-2.9 2.816-2.951a52.662 52.662 0 013.369 0c1.603.051 2.815 1.387 2.815 2.951zm-6.136-1.452a51.196 51.196 0 013.273 0C14.39 3.05 15 3.684 15 4.478v.113a49.488 49.488 0 00-6 0v-.113c0-.794.609-1.428 1.364-1.452zm-.355 5.945a.75.75 0 10-1.5.058l.347 9a.75.75 0 101.499-.058l-.346-9zm5.48.058a.75.75 0 10-1.498-.058l-.347 9a.75.75 0 001.5.058l.345-9z" clipRule="evenodd" />
                             </svg>
                         </div>
-                        <h3 className="admin-modal__title" style={{ color: '#dc2626' }}>
+                        <h3 className="admin-modal__title" style={{ color: 'var(--danger)' }}>
                             Eliminar negocio
                         </h3>
 
                         {/* Impact preview */}
-                        <div style={{ background: '#fef2f2', borderRadius: '10px', padding: '0.8rem 1rem', marginBottom: '1rem', fontSize: '0.85rem', color: '#991b1b', lineHeight: 1.6 }}>
+                        <div style={{ background: 'var(--danger-soft)', borderRadius: '10px', padding: '0.8rem 1rem', marginBottom: '1rem', fontSize: '0.85rem', color: 'var(--danger)', lineHeight: 1.6 }}>
                             <strong>Impacto:</strong>
                             <ul style={{ margin: '0.3rem 0 0 1rem', padding: 0 }}>
                                 <li>Se desactivarán <strong>{actionModal.membersCount || 0} usuarios</strong></li>
@@ -1631,7 +1632,7 @@ export default function AdminBusinessesPage() {
                         </div>
 
                         {/* Warning */}
-                        <div className="admin-modal__warning" style={{ background: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' }}>
+                        <div className="admin-modal__warning" style={{ background: 'var(--danger-soft)', borderColor: 'var(--danger-soft)', color: 'var(--danger)' }}>
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
                                 <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clipRule="evenodd" />
                             </svg>
@@ -1673,7 +1674,7 @@ export default function AdminBusinessesPage() {
                                 className="admin-modal__btn admin-modal__btn--confirm"
                                 onClick={executeAction}
                                 disabled={!actionNote.trim() || deleteConfirmName !== actionModal.businessName}
-                                style={{ background: '#dc2626' }}
+                                style={{ background: 'var(--danger)' }}
                             >
                                 Eliminar definitivamente
                             </button>
@@ -1686,16 +1687,16 @@ export default function AdminBusinessesPage() {
             {actionModal && actionModal.type === 'restore' && (
                 <div className="admin-modal-backdrop" onClick={() => setActionModal(null)}>
                     <div className="admin-modal admin-modal--wide" onClick={(e) => e.stopPropagation()}>
-                        <div className="admin-modal__icon admin-modal__icon--warning" style={{ background: '#f0fdf4', color: '#22c55e' }}>
+                        <div className="admin-modal__icon admin-modal__icon--warning" style={{ background: 'var(--success-soft)', color: 'var(--success-fill)' }}>
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
                                 <path fillRule="evenodd" d="M4.755 10.059a7.5 7.5 0 0112.548-3.364l1.903 1.903h-3.183a.75.75 0 000 1.5h4.992a.75.75 0 00.75-.75V4.356a.75.75 0 00-1.5 0v3.18l-1.9-1.9A9 9 0 003.306 9.67a.75.75 0 101.45.388zm15.408 3.352a.75.75 0 00-.919.53 7.5 7.5 0 01-12.548 3.364l-1.902-1.903h3.183a.75.75 0 000-1.5H3.984a.75.75 0 00-.75.75v4.992a.75.75 0 001.5 0v-3.18l1.9 1.9a9 9 0 0015.059-4.035.75.75 0 00-.53-.918z" clipRule="evenodd" />
                             </svg>
                         </div>
-                        <h3 className="admin-modal__title" style={{ color: '#22c55e' }}>
+                        <h3 className="admin-modal__title" style={{ color: 'var(--success-fill)' }}>
                             Restaurar negocio
                         </h3>
 
-                        <div className="admin-modal__warning" style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534' }}>
+                        <div className="admin-modal__warning" style={{ background: 'var(--success-soft)', borderColor: 'var(--success-soft)', color: 'var(--success)' }}>
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
                                 <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clipRule="evenodd" />
                             </svg>
@@ -1720,9 +1721,9 @@ export default function AdminBusinessesPage() {
                             <button
                                 className="admin-modal__btn admin-modal__btn--primary"
                                 onClick={executeAction}
-                                style={{ background: '#22c55e' }}
+                                style={{ background: 'var(--success-fill)' }}
                             >
-                                ✅ Restaurar
+                                <Icon name="check" size={16} /> Restaurar
                             </button>
                         </div>
                     </div>
