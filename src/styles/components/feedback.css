@@ -1,0 +1,271 @@
+/* =========================================================================
+ * Retroalimentación: InlineAlert, EmptyState, ErrorState, LoadingState,
+ * Skeleton, Spinner, ProgressIndicator, Badge, StatusIndicator.
+ * Los estados nunca dependen solo del color: llevan texto o icono.
+ * ====================================================================== */
+
+/* ── Spinner ─────────────────────────────────────────────────────────── */
+.ui-spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: ui-spin 0.7s linear infinite;
+  vertical-align: middle;
+}
+
+.ui-spinner--lg {
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+
+@keyframes ui-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── LoadingState ────────────────────────────────────────────────────── */
+.ui-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 240px;
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.ui-loading--inline {
+  min-height: 0;
+  flex-direction: row;
+  padding: var(--space-4);
+}
+
+/* ── Skeleton ────────────────────────────────────────────────────────── */
+.ui-skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  animation: ui-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.ui-skeleton--text { height: 14px; }
+.ui-skeleton--title { height: 22px; width: 40%; }
+.ui-skeleton--block { height: 96px; border-radius: var(--radius-md); }
+
+@keyframes ui-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* ── Empty / Error / Success states ──────────────────────────────────── */
+.ui-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+}
+
+.ui-state--compact {
+  padding: var(--space-6) var(--space-4);
+}
+
+.ui-state__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-2);
+  color: var(--ink-3);
+}
+
+.ui-state--error .ui-state__icon { color: var(--danger); }
+.ui-state--success .ui-state__icon { color: var(--success); }
+
+.ui-state__title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.ui-state__description {
+  max-width: 380px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--ink-2);
+}
+
+.ui-state__actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* ── InlineAlert ─────────────────────────────────────────────────────── */
+.ui-inline-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.ui-inline-alert__icon {
+  flex-shrink: 0;
+  display: flex;
+  margin-top: 1px;
+}
+
+.ui-inline-alert__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.ui-inline-alert__title {
+  font-weight: var(--weight-semibold);
+  margin-bottom: 2px;
+}
+
+.ui-inline-alert--danger { background: var(--danger-soft); color: var(--danger); }
+.ui-inline-alert--warning { background: var(--warning-soft); color: var(--warning); }
+.ui-inline-alert--success { background: var(--success-soft); color: var(--success); }
+.ui-inline-alert--neutral { background: var(--surface-2); color: var(--ink-2); }
+
+/* ── Badge ───────────────────────────────────────────────────────────── */
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-badge--accent { background: var(--accent-soft); color: var(--accent-ink); }
+.ui-badge--success { background: var(--success-soft); color: var(--success); }
+.ui-badge--warning { background: var(--warning-soft); color: var(--warning); }
+.ui-badge--danger { background: var(--danger-soft); color: var(--danger); }
+.ui-badge--info { background: var(--info-soft); color: var(--info); }
+.ui-badge--outline { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+.ui-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ── StatusIndicator / ConnectionStatus ──────────────────────────────── */
+.ui-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-2);
+}
+
+.ui-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.ui-status--ok .ui-status__dot { background: var(--success-fill); }
+.ui-status--warn .ui-status__dot { background: var(--warning-fill); }
+.ui-status--error .ui-status__dot { background: var(--danger-fill); }
+.ui-status--info .ui-status__dot { background: var(--info-fill); }
+
+.ui-status--pulse .ui-status__dot {
+  animation: ui-status-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ui-status-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* ── ProgressIndicator (barras de uso del plan) ──────────────────────── */
+.ui-progress {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.ui-progress__bar {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width var(--duration-panel) var(--ease-standard);
+}
+
+.ui-progress--warning .ui-progress__bar { background: var(--warning-fill); }
+.ui-progress--danger .ui-progress__bar { background: var(--danger-fill); }
+
+/* ── Steps (asistentes) ──────────────────────────────────────────────── */
+.ui-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ui-steps__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.ui-steps__num {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.ui-steps__item.is-active { color: var(--ink); }
+.ui-steps__item.is-active .ui-steps__num { background: var(--accent); color: #ffffff; }
+.ui-steps__item.is-done { color: var(--ink-2); }
+.ui-steps__item.is-done .ui-steps__num { background: var(--success-soft); color: var(--success); }
+
+.ui-steps__line {
+  flex: 1 1 auto;
+  min-width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.ui-steps__line.is-done { background: var(--success-fill); }

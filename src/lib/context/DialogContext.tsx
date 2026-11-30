@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useState, ReactNode, useCallback } from 'react'
+import { AlertDialog, type AlertTone } from '@/components/ui/Overlay'
 
 interface ConfirmOptions {
     title: string
@@ -32,6 +33,12 @@ export function useDialog() {
     return context
 }
 
+const toneOf = (v?: string): AlertTone => (v === 'danger' ? 'danger' : v === 'warning' ? 'warning' : v === 'success' ? 'success' : 'accent')
+
+/**
+ * confirm()/alert() asíncronos con el AlertDialog del sistema de diseño
+ * (foco atrapado, Esc = cancelar, restauración de foco). Misma API de siempre.
+ */
 export function DialogProvider({ children }: { children: ReactNode }) {
     const [confirmState, setConfirmState] = useState<{
         options: ConfirmOptions
@@ -55,70 +62,39 @@ export function DialogProvider({ children }: { children: ReactNode }) {
         })
     }, [])
 
-    const handleConfirm = (result: boolean) => {
-        confirmState?.resolve(result)
+    const closeConfirm = (value: boolean) => {
+        confirmState?.resolve(value)
         setConfirmState(null)
     }
 
-    const handleAlertClose = () => {
+    const closeAlert = () => {
         alertState?.resolve()
         setAlertState(null)
-    }
-
-    const getButtonClass = (variant: string = 'primary') => {
-        switch (variant) {
-            case 'danger': return 'btn btn-danger'
-            case 'warning': return 'btn btn-warning'
-            case 'success': return 'btn btn-success'
-            default: return 'btn btn-primary'
-        }
     }
 
     return (
         <DialogContext.Provider value={{ confirm, alert }}>
             {children}
 
-            {/* Confirm Modal */}
-            {confirmState && (
-                <div className="modal-overlay" style={{ zIndex: 300 }}>
-                    <div className="dialog-box">
-                        <h3 className="dialog-title">{confirmState.options.title}</h3>
-                        <p className="dialog-message">{confirmState.options.message}</p>
-                        <div className="dialog-actions">
-                            <button
-                                className="btn btn-secondary"
-                                onClick={() => handleConfirm(false)}
-                            >
-                                {confirmState.options.cancelText || 'Cancelar'}
-                            </button>
-                            <button
-                                className={getButtonClass(confirmState.options.variant)}
-                                onClick={() => handleConfirm(true)}
-                            >
-                                {confirmState.options.confirmText || 'Confirmar'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <AlertDialog
+                open={!!confirmState}
+                title={confirmState?.options.title || ''}
+                message={confirmState?.options.message}
+                tone={toneOf(confirmState?.options.variant)}
+                confirmText={confirmState?.options.confirmText || 'Confirmar'}
+                cancelText={confirmState?.options.cancelText || 'Cancelar'}
+                onConfirm={() => closeConfirm(true)}
+                onCancel={() => closeConfirm(false)}
+            />
 
-            {/* Alert Modal */}
-            {alertState && (
-                <div className="modal-overlay" style={{ zIndex: 300 }}>
-                    <div className="dialog-box">
-                        <h3 className="dialog-title">{alertState.options.title}</h3>
-                        <p className="dialog-message">{alertState.options.message}</p>
-                        <div className="dialog-actions">
-                            <button
-                                className={getButtonClass(alertState.options.variant)}
-                                onClick={handleAlertClose}
-                            >
-                                {alertState.options.buttonText || 'Aceptar'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <AlertDialog
+                open={!!alertState}
+                title={alertState?.options.title || ''}
+                message={alertState?.options.message}
+                tone={toneOf(alertState?.options.variant)}
+                confirmText={alertState?.options.buttonText || 'Entendido'}
+                onConfirm={closeAlert}
+            />
         </DialogContext.Provider>
     )
 }

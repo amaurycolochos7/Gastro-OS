@@ -1,0 +1,588 @@
+/* =========================================================================
+ * AppShell: barra lateral (escritorio), riel con etiquetas (tablet),
+ * barra superior + cajón (móvil), área principal y WorkspaceLayout.
+ *
+ *  ≥1181 px  barra lateral completa (248 px), contraíble a riel.
+ *  769–1180  riel de 76 px con iconos y etiquetas debajo (iPad horizontal).
+ *  ≤768      barra superior de 56 px + cajón con los mismos grupos.
+ * ====================================================================== */
+
+.app-shell {
+  min-height: 100vh;
+  min-height: var(--app-h, 100vh);
+  background: var(--bg);
+}
+
+/* ── Barra lateral ───────────────────────────────────────────────────── */
+.app-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: var(--z-nav);
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-w);
+  height: 100vh;
+  height: var(--app-h, 100vh);
+  padding-top: var(--safe-top);
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
+}
+
+.app-sidebar__brand {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) var(--space-3) var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.app-sidebar__brand:hover {
+  background: var(--surface-3);
+}
+
+.app-sidebar__logo {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.app-sidebar__brand-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-sidebar__business {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-sidebar__product {
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+
+.app-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--space-1) var(--space-3) var(--space-3);
+}
+
+.app-nav__group + .app-nav__group {
+  margin-top: var(--space-4);
+}
+
+.app-nav__heading {
+  padding: 0 var(--space-3) var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-2);
+}
+
+.app-nav__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+}
+
+.app-nav__item:hover {
+  background: var(--surface-3);
+}
+
+.app-nav__item.is-active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.app-nav__item.is-active .app-nav__icon {
+  color: #ffffff;
+}
+
+.app-nav__icon {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--accent);
+}
+
+.app-nav__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-sidebar__footer {
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-3) calc(var(--space-3) + var(--safe-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.app-sidebar__collapse {
+  display: flex;
+}
+
+/* ── Área principal ──────────────────────────────────────────────────── */
+.app-main {
+  margin-left: var(--sidebar-w);
+  min-height: 100vh;
+  min-height: var(--app-h, 100vh);
+  padding: var(--space-6) var(--space-8) var(--space-10);
+}
+
+.app-main--workspace {
+  padding: 0;
+  height: 100vh;
+  height: var(--app-h, 100vh);
+  overflow: hidden;
+}
+
+/* ── Riel (contraído manual en escritorio, o tablet) ─────────────────── */
+.app-shell.is-rail .app-sidebar {
+  width: var(--sidebar-w-rail);
+}
+
+.app-shell.is-rail .app-main {
+  margin-left: var(--sidebar-w-rail);
+}
+
+.app-shell.is-rail .app-sidebar__brand {
+  justify-content: center;
+  margin: var(--space-3) var(--space-2) var(--space-2);
+}
+
+.app-shell.is-rail .app-sidebar__brand-text,
+.app-shell.is-rail .app-nav__heading {
+  display: none;
+}
+
+.app-shell.is-rail .app-nav {
+  padding: var(--space-1) var(--space-2) var(--space-3);
+}
+
+.app-shell.is-rail .app-nav__group + .app-nav__group {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.app-shell.is-rail .app-nav__item {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-height: 56px;
+  padding: 6px 2px;
+  font-size: 10.5px;
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.app-shell.is-rail .app-nav__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell.is-rail .app-sidebar__footer {
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+
+.app-shell.is-rail .app-account__text {
+  display: none;
+}
+
+.app-shell.is-rail .app-account {
+  justify-content: center;
+}
+
+@media (min-width: 769px) and (max-width: 1180px) {
+  .app-shell .app-sidebar {
+    width: var(--sidebar-w-rail);
+  }
+
+  .app-shell .app-main {
+    margin-left: var(--sidebar-w-rail);
+    padding: var(--space-5) var(--space-5) var(--space-8);
+  }
+
+  .app-shell .app-main--workspace {
+    padding: 0;
+  }
+
+  .app-shell .app-sidebar__brand {
+    justify-content: center;
+    margin: var(--space-3) var(--space-2) var(--space-2);
+  }
+
+  .app-shell .app-sidebar__brand-text,
+  .app-shell .app-nav__heading,
+  .app-shell .app-sidebar__collapse,
+  .app-shell .app-account__text {
+    display: none;
+  }
+
+  .app-shell .app-nav {
+    padding: var(--space-1) var(--space-2) var(--space-3);
+  }
+
+  .app-shell .app-nav__group + .app-nav__group {
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--line);
+  }
+
+  .app-shell .app-nav__item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-height: 56px;
+    padding: 6px 2px;
+    font-size: 10.5px;
+    font-weight: var(--weight-semibold);
+    text-align: center;
+    white-space: normal;
+    line-height: 1.15;
+  }
+
+  .app-shell .app-nav__label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-shell .app-sidebar__footer {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+
+  .app-shell .app-account {
+    justify-content: center;
+  }
+}
+
+/* ── Cuenta (pie de la barra lateral) ────────────────────────────────── */
+.app-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-account:hover {
+  background: var(--surface-3);
+}
+
+.app-account__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-account__name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-account__meta {
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+
+.app-sidebar__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-1);
+}
+
+/* ── Móvil: barra superior + cajón ───────────────────────────────────── */
+.app-topbar {
+  display: none;
+}
+
+.app-drawer-backdrop {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .app-sidebar {
+    transform: translateX(-100%);
+    width: min(86vw, 320px);
+    width: 300px;
+    max-width: 86vw;
+    z-index: var(--z-drawer);
+    box-shadow: var(--shadow-modal);
+    transition: transform var(--duration-panel) var(--ease-standard);
+    visibility: hidden;
+  }
+
+  .app-shell.is-drawer-open .app-sidebar {
+    transform: none;
+    visibility: visible;
+  }
+
+  .app-shell.is-drawer-open .app-drawer-backdrop {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: calc(var(--z-drawer) - 1);
+    background: rgba(0, 0, 0, 0.35);
+  }
+
+  .app-topbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: var(--z-nav);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: calc(var(--topbar-h) + var(--safe-top));
+    padding: var(--safe-top) var(--space-2) 0;
+    background: rgba(245, 245, 247, 0.96);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .app-topbar__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .app-main,
+  .app-shell.is-rail .app-main {
+    margin-left: 0;
+    padding: calc(var(--topbar-h) + var(--safe-top) + var(--space-4)) var(--space-4) calc(var(--space-8) + var(--safe-bottom));
+  }
+
+  .app-main--workspace,
+  .app-shell.is-rail .app-main--workspace {
+    padding: calc(var(--topbar-h) + var(--safe-top)) 0 0;
+  }
+}
+
+/* ── PageLayout + PageHeader ─────────────────────────────────────────── */
+.page {
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+
+.page--narrow {
+  max-width: var(--content-narrow);
+}
+
+.page--wide {
+  max-width: none;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.page-head__main {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.page-head__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 var(--space-2) -4px;
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
+  color: var(--accent);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.page-head__back:hover {
+  background: var(--accent-soft);
+}
+
+.page-head__title {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-display);
+  line-height: 1.15;
+}
+
+.page-head__subtitle {
+  margin-top: var(--space-1);
+  font-size: var(--text-base);
+  color: var(--ink-2);
+}
+
+.page-head__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .page-head {
+    margin-bottom: var(--space-4);
+  }
+
+  .page-head__title {
+    font-size: var(--text-xl);
+  }
+
+  .page-head__actions {
+    width: 100%;
+  }
+}
+
+/* ── Rejillas de página ──────────────────────────────────────────────── */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.stack--lg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-gap: var(--space-4);
+  gap: var(--space-4);
+}
+
+.split--sidebar {
+  grid-template-columns: 320px minmax(0, 1fr);
+}
+
+@media (max-width: 960px) {
+  .split,
+  .split--sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Etiquetas cortas (riel) y pie compacto ──────────────────────────── */
+.app-nav__short {
+  display: none;
+}
+
+.app-shell.is-rail .app-nav__label {
+  display: none;
+}
+
+.app-shell.is-rail .app-nav__short {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 769px) and (max-width: 1180px) {
+  .app-shell .app-nav__label {
+    display: none;
+  }
+
+  .app-shell .app-nav__short {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Escritorio expandido: acciones del pie en una fila de iconos */
+@media (min-width: 1181px) {
+  .app-shell:not(.is-rail) .app-sidebar__actions {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .app-shell:not(.is-rail) .app-sidebar__actions .app-nav__item {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 0;
+    min-height: 40px;
+  }
+
+  .app-shell:not(.is-rail) .app-sidebar__actions .app-nav__label,
+  .app-shell:not(.is-rail) .app-sidebar__actions .app-nav__short {
+    display: none;
+  }
+}
+
+/* Móvil (cajón): etiquetas completas */
+@media (max-width: 768px) {
+  .app-sidebar__collapse {
+    display: none;
+  }
+}

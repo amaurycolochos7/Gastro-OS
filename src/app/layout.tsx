@@ -1,18 +1,27 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
+// Sistema de diseño (orden importa: tokens → fundamentos → componentes → layouts → módulos).
+import "../styles/tokens.css";
+import "../styles/foundations.css";
+import "../styles/components/controls.css";
+import "../styles/components/overlays.css";
+import "../styles/components/feedback.css";
+import "../styles/components/data.css";
+import "../styles/layouts/shell.css";
+import "../styles/layouts/auth.css";
+import "../styles/legacy.css";
+import "../styles/modules/commerce.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-sans",
-});
+// Sin descarga de fuentes: la pila del sistema usa San Francisco en iPad/Mac y
+// Segoe UI en Windows (ver --font-system en styles/tokens.css).
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  themeColor: "#4f46e5",
+  // El zoom del usuario ya no se bloquea (accesibilidad). El zoom accidental por
+  // doble toque se evita con `touch-action: manipulation` en los controles.
+  viewportFit: "cover",
+  themeColor: "#f5f5f7",
 };
 
 export const metadata: Metadata = {
@@ -56,7 +65,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>
-      <body className={inter.variable}>
+      <body>
         {children}
       </body>
     </html>

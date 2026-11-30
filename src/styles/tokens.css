@@ -1,0 +1,248 @@
+/* =========================================================================
+ * GastroOS — Design Tokens (fuente única de verdad)
+ *
+ * Referencia: lenguaje Apple de BarberSistem/DESIGN.md (análisis público
+ * awesome-design-md, no un recurso oficial de Apple) adaptado a un POS:
+ * un solo acento (el índigo de GastroOS), superficies planas con filo de 1 px,
+ * jerarquía por tamaño y peso, áreas táctiles de 44 px.
+ *
+ * Reglas:
+ *  - Ningún componente nuevo usa colores, tamaños o radios sueltos: lee esto.
+ *  - Los nombres antiguos (--color-primary, --bg-tertiary…) se mantienen como
+ *    ALIAS al final para que el código heredado adopte la nueva identidad.
+ *  - Compatibilidad Safari 12: solo variables CSS y valores simples
+ *    (nada de color-mix(), oklch() ni @property).
+ * ====================================================================== */
+
+:root {
+  /* ── Color · superficies ─────────────────────────────────────────── */
+  --bg: #f5f5f7;               /* fondo general (parchment) */
+  --surface: #ffffff;          /* superficie principal */
+  --surface-2: #f2f2f7;        /* superficie secundaria / agrupada */
+  --surface-3: #e9e9ef;        /* relleno de controles, presionado */
+  --surface-elevated: #ffffff; /* hojas, modales, menús */
+  --surface-inverse: #1d1d1f;  /* bloques oscuros (cocina, tickets en pantalla) */
+
+  /* ── Color · líneas ──────────────────────────────────────────────── */
+  --line: #e5e5ea;             /* filo de 1 px, separadores */
+  --line-strong: #d1d1d6;      /* bordes de campos */
+  --line-focus: #4f46e5;
+
+  /* ── Color · texto ───────────────────────────────────────────────── */
+  --ink: #1d1d1f;              /* principal — 16.8:1 sobre blanco */
+  --ink-2: #636366;            /* secundario — 6.0:1 sobre blanco, 5.5:1 sobre #f5f5f7 */
+  --ink-3: #8e8e93;            /* terciario: placeholders, deshabilitado (no para texto informativo pequeño) */
+  --ink-inverse: #ffffff;
+
+  /* ── Color · acento (único color de marca) ───────────────────────── */
+  --accent: #4f46e5;           /* índigo GastroOS — 6.3:1 sobre blanco */
+  --accent-hover: #4338ca;
+  --accent-pressed: #3730a3;
+  --accent-soft: #eef0ff;      /* fondos de selección */
+  --accent-ink: #3730a3;       /* texto de acento sobre fondo suave */
+  --on-accent: #ffffff;
+
+  /* ── Color · estados (texto accesible + relleno suave) ───────────── */
+  --success: #1e7e34;          /* 5.2:1 */
+  --success-fill: #34c759;     /* puntos/indicadores, nunca texto */
+  --success-soft: #e8f6ec;
+  --warning: #9a5b00;          /* 5.1:1 */
+  --warning-fill: #ff9f0a;
+  --warning-soft: #fff4e2;
+  --danger: #c9182b;           /* 5.6:1 */
+  --danger-fill: #ff3b30;
+  --danger-hover: #a61222;
+  --danger-soft: #fdecee;
+  --info: #0062c4;             /* 5.5:1 */
+  --info-fill: #0a84ff;
+  --info-soft: #e8f1fc;
+
+  /* ── Tipografía ──────────────────────────────────────────────────── */
+  --font-system: -apple-system, BlinkMacSystemFont, "Segoe UI", var(--font-inter, Inter), "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --text-2xs: 11px;  /* metadatos mínimos (badges) */
+  --text-xs: 12px;   /* metadatos secundarios */
+  --text-sm: 13px;   /* etiquetas, elementos compactos */
+  --text-base: 15px; /* contenido general */
+  --text-md: 17px;   /* textos y controles principales */
+  --text-lg: 20px;   /* encabezados de sección */
+  --text-xl: 24px;   /* encabezados de página */
+  --text-2xl: 28px;  /* encabezados de página destacados */
+  --text-3xl: 32px;  /* indicadores destacados */
+  --text-4xl: 40px;  /* cifras protagonistas (total a cobrar, cambio) */
+
+  --weight-regular: 400;
+  --weight-medium: 500;   /* solo controles compactos */
+  --weight-semibold: 600;
+  --weight-bold: 700;     /* solo cifras grandes */
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.47;
+  --tracking-tight: -0.022em; /* desde 17 px hacia arriba */
+  --tracking-display: -0.03em;
+
+  /* ── Espaciado (múltiplos de 4) ──────────────────────────────────── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ── Radios ──────────────────────────────────────────────────────── */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+  --radius-round: 50%;
+
+  /* ── Elevación (4 niveles) ───────────────────────────────────────── */
+  --shadow-none: none;
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.12);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.24);
+  --hairline: 0 0 0 1px var(--line);
+
+  /* ── Controles ───────────────────────────────────────────────────── */
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 48px;
+  --control-xl: 56px;
+  --touch-target: 44px;
+  --focus-ring: 0 0 0 3px rgba(79, 70, 229, 0.28);
+
+  /* ── Layout ──────────────────────────────────────────────────────── */
+  --sidebar-w: 248px;
+  --sidebar-w-rail: 76px;
+  --topbar-h: 56px;
+  --content-max: 1200px;
+  --content-narrow: 760px;
+  --form-max: 560px;
+  --reading-max: 720px;
+  --modal-sm: 420px;
+  --modal-md: 560px;
+  --modal-lg: 760px;
+  --modal-xl: 920px;
+
+  /* ── Capas ───────────────────────────────────────────────────────── */
+  --z-base: 1;
+  --z-sticky: 10;
+  --z-nav: 90;
+  --z-drawer: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+  --z-critical: 500;
+
+  /* ── Movimiento ──────────────────────────────────────────────────── */
+  --duration-instant: 120ms;
+  --duration-fast: 200ms;
+  --duration-panel: 280ms;
+  --ease-standard: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* ── Densidad (se redefinen por contexto: .density-compact, .density-touch) */
+  --row-h: 48px;
+  --cell-pad-y: 12px;
+  --cell-pad-x: 16px;
+
+  /* ── Áreas seguras (iPad/iPhone) ─────────────────────────────────── */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* =====================================================================
+   * ALIAS de compatibilidad (nombres del CSS heredado → tokens nuevos).
+   * No usar en código nuevo.
+   * ================================================================== */
+  --color-primary: var(--accent);
+  --color-primary-hover: var(--accent-hover);
+  --color-primary-light: var(--accent);
+  --color-primary-dark: var(--accent-pressed);
+  --color-secondary: var(--ink-2);
+  --color-success: var(--success);
+  --color-success-light: var(--success-fill);
+  --color-warning: var(--warning);
+  --color-warning-light: var(--warning-fill);
+  --color-danger: var(--danger);
+  --color-error: var(--danger);
+  --color-muted: var(--ink-2);
+  --color-text: var(--ink);
+  --color-text-muted: var(--ink-2);
+
+  --bg-primary: var(--bg);
+  --bg-secondary: var(--surface);
+  --bg-tertiary: var(--surface-2);
+  --bg-card: var(--surface);
+  --bg-input: var(--surface);
+  --bg-hover: var(--surface-2);
+  --bg-page: var(--bg);
+
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-muted: var(--ink-2);
+
+  --border-color: var(--line);
+  --border-radius: var(--radius-sm);
+  --border-radius-lg: var(--radius-md);
+  --admin-border: var(--line);
+
+  --shadow-sm: var(--shadow-raised);
+  --shadow-md: var(--shadow-raised);
+  --shadow-lg: var(--shadow-float);
+  --shadow-xl: var(--shadow-modal);
+
+  --spacing-xs: var(--space-1);
+  --spacing-sm: var(--space-2);
+  --spacing-md: var(--space-4);
+  --spacing-lg: var(--space-6);
+  --spacing-xl: var(--space-8);
+
+  --font-sans: var(--font-system);
+  --font-size-xs: var(--text-xs);
+  --font-size-sm: var(--text-sm);
+  --font-size-md: var(--text-base);
+  --font-size-base: var(--text-base);
+  --font-size-lg: var(--text-md);
+  --font-size-xl: var(--text-lg);
+  --font-size-2xl: var(--text-xl);
+  --font-size-3xl: var(--text-2xl);
+
+  --transition-fast: var(--duration-instant) var(--ease-standard);
+  --transition-base: var(--duration-fast) var(--ease-standard);
+}
+
+/* Densidades por contexto */
+.density-compact {
+  --row-h: 40px;
+  --cell-pad-y: 8px;
+  --cell-pad-x: 12px;
+}
+
+.density-touch {
+  --row-h: 56px;
+  --cell-pad-y: 14px;
+  --cell-pad-x: 16px;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --spacing-lg: var(--space-4);
+    --spacing-xl: var(--space-6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 1ms;
+    --duration-fast: 1ms;
+    --duration-panel: 1ms;
+  }
+}

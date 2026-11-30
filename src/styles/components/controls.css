@@ -1,0 +1,583 @@
+/* =========================================================================
+ * Controles: Button, IconButton, ButtonGroup, campos, Select, Checkbox,
+ * Switch, SegmentedControl, SearchInput, CurrencyInput, QuantityControl.
+ * Nota Safari 12: cada regla con `gap` declara `display:flex` en la misma regla
+ * (el plugin postcss/legacy-safari.cjs genera el respaldo con márgenes).
+ * ====================================================================== */
+
+/* ── Button ──────────────────────────────────────────────────────────── */
+.ui-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color var(--duration-instant) var(--ease-standard),
+    border-color var(--duration-instant) var(--ease-standard),
+    color var(--duration-instant) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+
+.ui-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.ui-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ui-btn:disabled,
+.ui-btn[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.ui-btn svg {
+  flex-shrink: 0;
+}
+
+.ui-btn--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ui-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.ui-btn--primary:active:not(:disabled) {
+  background: var(--accent-pressed);
+}
+
+.ui-btn--secondary {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.ui-btn--secondary:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.ui-btn--tinted {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.ui-btn--tinted:hover:not(:disabled) {
+  background: #e2e5ff;
+}
+
+.ui-btn--plain {
+  background: transparent;
+  color: var(--accent);
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+
+.ui-btn--plain:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.ui-btn--danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.ui-btn--danger:hover:not(:disabled) {
+  background: var(--danger-hover);
+}
+
+.ui-btn--danger-tinted {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ui-btn--danger-tinted:hover:not(:disabled) {
+  background: #fbdadd;
+}
+
+.ui-btn--success {
+  background: var(--success);
+  color: #ffffff;
+}
+
+.ui-btn--success:hover:not(:disabled) {
+  background: #18692b;
+}
+
+.ui-btn--sm {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  border-radius: var(--radius-xs);
+}
+
+.ui-btn--lg {
+  min-height: var(--control-lg);
+  padding: 0 var(--space-5);
+  font-size: var(--text-md);
+  border-radius: var(--radius-md);
+}
+
+.ui-btn--xl {
+  min-height: var(--control-xl);
+  padding: 0 var(--space-6);
+  font-size: var(--text-md);
+  border-radius: var(--radius-md);
+}
+
+.ui-btn--block {
+  display: flex;
+  width: 100%;
+}
+
+.ui-btn--icon {
+  width: var(--control-md);
+  min-width: var(--control-md);
+  padding: 0;
+}
+
+.ui-btn--icon.ui-btn--sm {
+  width: var(--control-sm);
+  min-width: var(--control-sm);
+}
+
+.ui-btn--icon.ui-btn--lg {
+  width: var(--control-lg);
+  min-width: var(--control-lg);
+}
+
+.ui-btn--round {
+  border-radius: var(--radius-pill);
+}
+
+.ui-btn.is-loading {
+  color: transparent !important;
+  pointer-events: none;
+}
+
+.ui-btn.is-loading .ui-btn__spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: -9px 0 0 -9px;
+}
+
+.ui-btn--primary.is-loading .ui-spinner,
+.ui-btn--danger.is-loading .ui-spinner,
+.ui-btn--success.is-loading .ui-spinner {
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+}
+
+.ui-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.ui-btn-group--end {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.ui-btn-group--stretch {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.ui-btn-group--stretch > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* ── Field ───────────────────────────────────────────────────────────── */
+.ui-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ui-field__label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.ui-field__optional {
+  font-weight: var(--weight-regular);
+  color: var(--ink-2);
+}
+
+.ui-field__hint {
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+  line-height: var(--leading-snug);
+}
+
+.ui-field__error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--danger);
+  font-weight: var(--weight-medium);
+}
+
+.ui-input,
+.ui-select,
+.ui-textarea {
+  width: 100%;
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--text-base);
+  line-height: 1.3;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color var(--duration-instant) var(--ease-standard),
+    box-shadow var(--duration-instant) var(--ease-standard);
+}
+
+.ui-textarea {
+  min-height: 88px;
+  padding: var(--space-3);
+  line-height: var(--leading-normal);
+  resize: vertical;
+}
+
+.ui-input::placeholder,
+.ui-textarea::placeholder {
+  color: var(--ink-3);
+}
+
+.ui-input:focus,
+.ui-select:focus,
+.ui-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.ui-input:disabled,
+.ui-select:disabled,
+.ui-textarea:disabled {
+  background: var(--surface-2);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.ui-input[readonly] {
+  background: var(--surface-2);
+}
+
+.ui-input[aria-invalid="true"],
+.ui-select[aria-invalid="true"],
+.ui-textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.ui-input--lg,
+.ui-select--lg {
+  min-height: var(--control-lg);
+  font-size: var(--text-md);
+  border-radius: var(--radius-md);
+}
+
+.ui-select {
+  padding-right: 36px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23636366' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+/* Campo con adorno (prefijo $, icono de búsqueda, sufijo) */
+.ui-affix {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ui-affix__start,
+.ui-affix__end {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: var(--text-base);
+  pointer-events: none;
+}
+
+.ui-affix__start {
+  left: var(--space-3);
+}
+
+.ui-affix__end {
+  right: var(--space-2);
+  pointer-events: auto;
+}
+
+.ui-affix--start .ui-input {
+  padding-left: 34px;
+}
+
+.ui-affix--end .ui-input {
+  padding-right: 40px;
+}
+
+/* Búsqueda */
+.ui-search .ui-input {
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border-color: transparent;
+}
+
+.ui-search .ui-input:focus {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+
+.ui-search__clear {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+/* Importe */
+.ui-currency .ui-input {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ui-currency--hero .ui-input {
+  min-height: 64px;
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-semibold);
+  border-radius: var(--radius-md);
+  padding-left: 40px;
+}
+
+.ui-currency--hero .ui-affix__start {
+  font-size: var(--text-xl);
+}
+
+/* ── Checkbox / Radio ────────────────────────────────────────────────── */
+.ui-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  padding: var(--space-2) 0;
+  cursor: pointer;
+  font-size: var(--text-base);
+  color: var(--ink);
+}
+
+.ui-check input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.ui-check__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-check__desc {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* ── Switch ──────────────────────────────────────────────────────────── */
+.ui-switch {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-block;
+  width: 51px;
+  height: 31px;
+  cursor: pointer;
+}
+
+.ui-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.ui-switch__track {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.ui-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.ui-switch input:checked + .ui-switch__track {
+  background: var(--success-fill);
+}
+
+.ui-switch input:checked + .ui-switch__track::after {
+  transform: translateX(20px);
+}
+
+.ui-switch input:focus + .ui-switch__track {
+  box-shadow: var(--focus-ring);
+}
+
+.ui-switch input:disabled {
+  cursor: not-allowed;
+}
+
+.ui-switch input:disabled + .ui-switch__track {
+  opacity: 0.45;
+}
+
+/* ── SegmentedControl ────────────────────────────────────────────────── */
+.ui-segmented {
+  display: flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+
+.ui-segmented__item {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-instant) var(--ease-standard);
+}
+
+.ui-segmented__item[aria-checked="true"],
+.ui-segmented__item.is-selected {
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  font-weight: var(--weight-semibold);
+}
+
+.ui-segmented--lg .ui-segmented__item {
+  min-height: 40px;
+  font-size: var(--text-base);
+}
+
+.ui-segmented__item svg {
+  flex-shrink: 0;
+}
+
+/* ── QuantityControl ─────────────────────────────────────────────────── */
+.ui-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+.ui-qty__btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ui-qty__btn:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.ui-qty__btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ui-qty__value {
+  min-width: 28px;
+  text-align: center;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-qty--lg .ui-qty__btn {
+  width: 44px;
+  height: 44px;
+}
