@@ -8,6 +8,7 @@ import { checkLimit, getLimitLabel, LimitResult } from '@/lib/limits'
 import TicketPreview from './TicketPreview'
 import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
 import { printOrderTicket, fetchAutoPrint } from '@/lib/print/client'
+import { useBusiness } from '@/lib/context/BusinessContext'
 
 // ── Types ──
 
@@ -79,6 +80,8 @@ function getTimeSince(date: string): string {
 
 export default function POSPage() {
     const supabase = createClient()
+    // Negocio y usuario ya vienen del layout (servidor): sin getUser + membresía desde el navegador.
+    const { businessId: ctxBusinessId, userId: ctxUserId } = useBusiness()
 
     // Core data
     const [categories, setCategories] = useState<Category[]>([])
@@ -86,7 +89,7 @@ export default function POSPage() {
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
     const [cashRegister, setCashRegister] = useState<CashRegister | null>(null)
     const [loading, setLoading] = useState(true)
-    const [businessId, setBusinessId] = useState<string>('')
+    const [businessId, setBusinessId] = useState<string>(ctxBusinessId ?? '')
     const [operationMode, setOperationMode] = useState<'restaurant' | 'counter'>('restaurant')
     const [kitchenEnabled, setKitchenEnabled] = useState(true)
     const [businessName, setBusinessName] = useState('')
@@ -187,68 +190,64 @@ export default function POSPage() {
 
     // ── Data loading ──
 
+    /** Id del usuario: del contexto (instantáneo); solo si faltara, se pregunta a Auth. */
+    const getUserId = useCallback(async (): Promise<string | null> => {
+        if (ctxUserId) return ctxUserId
+        const { data: { user } } = await supabase.auth.getUser()
+        return user?.id ?? null
+    }, [ctxUserId, supabase])
+
     const loadData = useCallback(async () => {
         setLoading(true)
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
-        const { data: membership } = await supabase
-            .from('business_memberships').select('business_id')
-            .eq('user_id', user.id).single()
-        if (!membership) return
-        setBusinessId(membership.business_id)
-        const { data: business } = await supabase
-            .from('businesses').select('operation_mode, kitchen_enabled, name')
-            .eq('id', membership.business_id).single()
+        let bizId = ctxBusinessId
+        const uid = await getUserId()
+        if (!uid) return
+        if (!bizId) {
+            const { data: membership } = await supabase
+                .from('business_memberships').select('business_id')
+                .eq('user_id', uid).single()
+            if (!membership) return
+            bizId = membership.business_id as string
+        }
+        setBusinessId(bizId)
+        fetchAutoPrint().then(p => { setPrintAgentConfigured(p.agentConfigured); setAutoPrint(p.autoPrint) })
+        // Las 4 consultas son independientes: en paralelo (1 viaje en vez de 4 seguidos).
+        const [{ data: business }, { data: register }, { data: cats }, { data: prods }] = await Promise.all([
+            supabase.from('businesses').select('operation_mode, kitchen_enabled, name').eq('id', bizId).single(),
+            supabase.from('cash_registers').select('*')
+                .eq('business_id', bizId).eq('opened_by', uid).eq('status', 'open')
+                .is('deleted_at', null).maybeSingle(),
+            supabase.from('categories').select('*').eq('business_id', bizId).order('position'),
+            supabase.from('products').select('*').eq('business_id', bizId).is('deleted_at', null).order('name'),
+        ])
         if (business) {
             setOperationMode((business.operation_mode as 'restaurant' | 'counter') || 'restaurant')
             setKitchenEnabled(business.kitchen_enabled ?? true)
             setBusinessName(business.name || '')
         }
-        fetchAutoPrint().then(p => { setPrintAgentConfigured(p.agentConfigured); setAutoPrint(p.autoPrint) })
-        const { data: register } = await supabase
-            .from('cash_registers').select('*')
-            .eq('business_id', membership.business_id)
-            .eq('opened_by', user.id).eq('status', 'open')
-            .is('deleted_at', null).single()
         setCashRegister(register)
-        const { data: cats } = await supabase
-            .from('categories').select('*')
-            .eq('business_id', membership.business_id).order('position')
         setCategories(cats || [])
-        const { data: prods } = await supabase
-            .from('products').select('*')
-            .eq('business_id', membership.business_id)
-            .is('deleted_at', null).order('name')
         setProducts(prods || [])
         setLoading(false)
-    }, [supabase])
+    }, [supabase, ctxBusinessId, getUserId])
 
+    // Solo la PRIMERA carga muestra "Cargando...": las recargas por realtime reemplazan la lista
+    // sin parpadear ni re-animar las tarjetas.
+    const openOrdersLoadedRef = useRef(false)
     const loadOpenOrders = useCallback(async () => {
         if (!businessId) return
-        setLoadingOpenOrders(true)
+        if (!openOrdersLoadedRef.current) setLoadingOpenOrders(true)
+        // Órdenes + sus productos en UNA consulta (order_items embebido por la FK order_id).
         const { data: orders } = await supabase
             .from('orders')
-            .select('id, folio, table_number, status, total_snapshot, created_at, service_type, customer_phone, dispatched_at')
+            .select('id, folio, table_number, status, total_snapshot, created_at, service_type, customer_phone, dispatched_at, order_items(name_snapshot, quantity, price_snapshot, notes, product_id)')
             .eq('business_id', businessId)
             .in('status', OPEN_STATUSES)
             .is('deleted_at', null)
             .order('created_at', { ascending: false })
 
-        if (orders && orders.length > 0) {
-            const orderIds = orders.map(o => o.id)
-            const { data: items } = await supabase
-                .from('order_items')
-                .select('order_id, name_snapshot, quantity, price_snapshot, notes, product_id')
-                .in('order_id', orderIds)
-
-            const ordersWithItems: OpenOrder[] = orders.map(o => ({
-                ...o,
-                items: (items || []).filter(i => i.order_id === o.id)
-            }))
-            setOpenOrders(ordersWithItems)
-        } else {
-            setOpenOrders([])
-        }
+        setOpenOrders((orders || []).map(({ order_items, ...o }) => ({ ...o, items: order_items || [] })) as OpenOrder[])
+        openOrdersLoadedRef.current = true
         setLoadingOpenOrders(false)
     }, [businessId, supabase])
 
@@ -472,8 +471,9 @@ export default function POSPage() {
     const handleSendToKitchen = async () => {
         if (orderItems.length === 0) return
         setProcessing(true)
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) { setProcessing(false); return }
+        const userId = await getUserId()
+        if (!userId) { setProcessing(false); return }
+        const user = { id: userId }
 
         if (editingOrderId) {
             // Add items to existing order
@@ -654,8 +654,9 @@ export default function POSPage() {
         // If paying an open order
         if (payingOpenOrderId) {
             setProcessing(true)
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) { setProcessing(false); return }
+            const userId = await getUserId()
+            if (!userId) { setProcessing(false); return }
+            const user = { id: userId }
             const order = openOrders.find(o => o.id === payingOpenOrderId)
             if (!order) { setProcessing(false); return }
             const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
@@ -701,8 +702,9 @@ export default function POSPage() {
         const customer = customerFields()
         if (!customer) return
         setProcessing(true)
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) { setProcessing(false); return }
+        const userId = await getUserId()
+        if (!userId) { setProcessing(false); return }
+        const user = { id: userId }
         const { data: folioData } = await supabase.rpc('get_next_folio', { p_business_id: businessId })
         const folio = folioData || `GOS-${Date.now()}`
         const initialStatus = operationMode === 'restaurant' ? 'IN_PREP' : 'READY'

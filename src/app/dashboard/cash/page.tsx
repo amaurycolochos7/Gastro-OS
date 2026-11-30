@@ -101,15 +101,17 @@ export default function CashPage() {
 
         if (openRegister) {
             setRegister(openRegister)
-            // Cargar movimientos
-            const { data: movs } = await supabase
-                .from('cash_movements')
-                .select('*')
-                .eq('cash_register_id', openRegister.id)
-                .is('deleted_at', null)
-                .order('created_at', { ascending: false })
+            // Movimientos manuales y ventas del turno: independientes, en paralelo.
+            const [{ data: movs }] = await Promise.all([
+                supabase
+                    .from('cash_movements')
+                    .select('*')
+                    .eq('cash_register_id', openRegister.id)
+                    .is('deleted_at', null)
+                    .order('created_at', { ascending: false }),
+                loadSaleMovements(openRegister.id),
+            ])
             setMovements(movs || [])
-            await loadSaleMovements(openRegister.id)
         } else {
             setRegister(null)
             setMovements([])

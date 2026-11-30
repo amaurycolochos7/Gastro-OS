@@ -404,7 +404,9 @@ function MovementModal({
         setSaving(true)
         setError(null)
 
-        const { data: user } = await supabase.auth.getUser()
+        // getSession es local (sin viaje a Auth); RLS valida el JWT en el servidor igual.
+        const { data: { session } } = await supabase.auth.getSession()
+        const user = { user: session?.user ?? null }
         if (!user.user) {
             setError('Usuario no autenticado')
             setSaving(false)

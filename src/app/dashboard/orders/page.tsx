@@ -44,7 +44,7 @@ interface CashRegister {
 }
 
 export default function OrdersPage() {
-    const { businessId, role, loading: businessLoading } = useBusiness()
+    const { businessId, role, userId, loading: businessLoading } = useBusiness()
     const [permissionOverrides, setPermissionOverrides] = useState<Record<string, string[]>>({})
     const [orders, setOrders] = useState<Order[]>([])
     const [loading, setLoading] = useState(true)
@@ -71,6 +71,13 @@ export default function OrdersPage() {
     const [showTicketPreview, setShowTicketPreview] = useState(false)
 
     const supabase = createClient()
+
+    /** Usuario del contexto (sin viaje a Auth); solo si faltara se pregunta a Auth. */
+    const currentUser = async (): Promise<{ id: string } | null> => {
+        if (userId) return { id: userId }
+        const { data: { user } } = await supabase.auth.getUser()
+        return user ? { id: user.id } : null
+    }
 
     useEffect(() => {
         if (businessLoading || !businessId) return
@@ -136,18 +143,11 @@ export default function OrdersPage() {
         setSelectedOrder(order)
         setLoadingItems(true)
 
-        // Cargar items
-        const { data: items } = await supabase
-            .from('order_items')
-            .select('*')
-            .eq('order_id', order.id)
-
-        // Cargar payments (TODOS, no single)
-        const { data: paymentList } = await supabase
-            .from('payments')
-            .select('*')
-            .eq('order_id', order.id)
-            .order('created_at', { ascending: false })
+        // Items y pagos (TODOS, no single) en paralelo: un solo viaje.
+        const [{ data: items }, { data: paymentList }] = await Promise.all([
+            supabase.from('order_items').select('*').eq('order_id', order.id),
+            supabase.from('payments').select('*').eq('order_id', order.id).order('created_at', { ascending: false }),
+        ])
 
         setOrderItems(items || [])
         setPayments(paymentList || [])
@@ -192,7 +192,7 @@ export default function OrdersPage() {
 
         setActionProcessing(true)
 
-        const { data: { user } } = await supabase.auth.getUser()
+        const user = await currentUser()
         if (!user) {
             setActionProcessing(false)
             return
@@ -227,7 +227,7 @@ export default function OrdersPage() {
 
         setActionProcessing(true)
 
-        const { data: { user } } = await supabase.auth.getUser()
+        const user = await currentUser()
         if (!user) {
             setActionProcessing(false)
             return
@@ -262,7 +262,7 @@ export default function OrdersPage() {
 
         setActionProcessing(true)
 
-        const { data: { user } } = await supabase.auth.getUser()
+        const user = await currentUser()
         if (!user) {
             setActionProcessing(false)
             return
