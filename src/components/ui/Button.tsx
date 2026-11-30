@@ -4,29 +4,10 @@ import Link from 'next/link'
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'tinted' | 'plain' | 'danger' | 'danger-tinted' | 'success' | 'neutral'
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl'
+import { buttonClass, type ButtonVariant, type ButtonSize } from './button-class'
 
-export function buttonClass({
-    variant = 'neutral',
-    size = 'md',
-    block,
-    round,
-    icon,
-    loading,
-    className,
-}: { variant?: ButtonVariant; size?: ButtonSize; block?: boolean; round?: boolean; icon?: boolean; loading?: boolean; className?: string } = {}) {
-    return [
-        'ui-btn',
-        variant !== 'neutral' && `ui-btn--${variant}`,
-        size !== 'md' && `ui-btn--${size}`,
-        block && 'ui-btn--block',
-        round && 'ui-btn--round',
-        icon && 'ui-btn--icon',
-        loading && 'is-loading',
-        className,
-    ].filter(Boolean).join(' ')
-}
+export { buttonClass }
+export type { ButtonVariant, ButtonSize }
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
     variant?: ButtonVariant

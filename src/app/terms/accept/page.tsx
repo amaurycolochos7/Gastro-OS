@@ -4,6 +4,10 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { AccountStatus } from '@/components/layout/AccountStatus'
+import { Button, buttonClass } from '@/components/ui/Button'
+import { InlineAlert } from '@/components/ui/Feedback'
+import { Icon } from '@/components/ui/Icon'
 
 const TERMS_VERSION = 'v2026-02-12'
 
@@ -55,7 +59,7 @@ export default function AcceptTermsPage() {
 
         if (upsertError) {
             console.error('[AcceptTerms] Error:', upsertError)
-            setError('Error al guardar aceptación. Intenta de nuevo.')
+            setError('No se pudo guardar tu aceptación. Inténtalo de nuevo.')
             setAccepting(false)
             return
         }
@@ -64,100 +68,26 @@ export default function AcceptTermsPage() {
     }
 
     return (
-        <div style={{
-            minHeight: '100vh',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: 'var(--bg-page, #f0f0f5)',
-            padding: '1rem',
-        }}>
-            <div style={{
-                background: 'var(--bg-card, #fff)',
-                borderRadius: '16px',
-                padding: '2.5rem',
-                maxWidth: '440px',
-                width: '100%',
-                textAlign: 'center',
-                boxShadow: '0 4px 24px rgba(0,0,0,0.08)',
-            }}>
-
-
-                <h1 style={{
-                    fontSize: '1.5rem',
-                    fontWeight: 700,
-                    marginBottom: '0.5rem',
-                    color: 'var(--color-text, #1a1a2e)',
-                }}>
-                    Términos y Condiciones
-                </h1>
-
-                <p style={{
-                    color: 'var(--color-text-muted, #888)',
-                    fontSize: '0.95rem',
-                    marginBottom: '1.5rem',
-                    lineHeight: 1.5,
-                }}>
-                    {isUpdate
-                        ? 'Hemos actualizado nuestros términos y condiciones. Por favor revísalos y confirma para continuar.'
-                        : 'Para continuar usando GastroOS, necesitas aceptar nuestros términos y condiciones.'}
-                </p>
-
-                <Link
-                    href="/terms"
-                    target="_blank"
-                    style={{
-                        display: 'inline-block',
-                        color: 'var(--color-primary, #6c5ce7)',
-                        textDecoration: 'underline',
-                        fontSize: '0.9rem',
-                        marginBottom: '1.5rem',
-                    }}
-                >
-                    Leer términos completos (versión {TERMS_VERSION})
-                </Link>
-
-                {error && (
-                    <div style={{
-                        background: '#fee',
-                        color: '#c33',
-                        padding: '0.75rem',
-                        borderRadius: '8px',
-                        fontSize: '0.85rem',
-                        marginBottom: '1rem',
-                    }}>
-                        {error}
-                    </div>
-                )}
-
-                <button
-                    onClick={handleAccept}
-                    disabled={accepting}
-                    style={{
-                        width: '100%',
-                        padding: '0.875rem',
-                        background: 'var(--color-primary, #6c5ce7)',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '10px',
-                        fontSize: '1rem',
-                        fontWeight: 600,
-                        cursor: accepting ? 'not-allowed' : 'pointer',
-                        opacity: accepting ? 0.7 : 1,
-                        transition: 'opacity 0.2s',
-                    }}
-                >
-                    {accepting ? 'Guardando...' : 'Acepto los Términos y Condiciones'}
-                </button>
-
-                <p style={{
-                    color: '#aaa',
-                    fontSize: '0.75rem',
-                    marginTop: '1rem',
-                }}>
-                    Versión {TERMS_VERSION}
-                </p>
-            </div>
-        </div>
+        <AccountStatus
+            icon="note"
+            tone="accent"
+            title={isUpdate ? 'Actualizamos los términos' : 'Términos y condiciones'}
+            actions={
+                <>
+                    {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+                    <Button variant="primary" size="lg" block onClick={handleAccept} loading={accepting}>
+                        Acepto los términos y condiciones
+                    </Button>
+                    <Link href="/terms" target="_blank" className={buttonClass({ variant: 'plain', block: true })}>
+                        Leer los términos completos <Icon name="external" size={16} />
+                    </Link>
+                </>
+            }
+            note={`Versión ${TERMS_VERSION}`}
+        >
+            {isUpdate
+                ? 'Revisa los cambios y confirma para seguir usando GastroOS.'
+                : 'Para continuar usando GastroOS, necesitas aceptar nuestros términos y condiciones.'}
+        </AccountStatus>
     )
 }

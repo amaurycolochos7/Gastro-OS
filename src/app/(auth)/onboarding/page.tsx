@@ -4,13 +4,23 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { BusinessType, OperationMode } from '@/lib/types'
+import AuthHeroLayout from '../components/AuthHeroLayout'
+import { Button } from '@/components/ui/Button'
+import { FormField, Input } from '@/components/ui/Field'
+import { InlineAlert, Steps } from '@/components/ui/Feedback'
+import { Icon, type IconName } from '@/components/ui/Icon'
 
-const BUSINESS_TYPES: { value: BusinessType; label: string; emoji: string }[] = [
-    { value: 'taqueria', label: 'Taquería', emoji: '🌮' },
-    { value: 'pizzeria', label: 'Pizzería', emoji: '🍕' },
-    { value: 'cafeteria', label: 'Cafetería', emoji: '☕' },
-    { value: 'fast_food', label: 'Comida Rápida', emoji: '🍔' },
-    { value: 'other', label: 'Otro', emoji: '🍽️' },
+const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
+    { value: 'taqueria', label: 'Taquería' },
+    { value: 'pizzeria', label: 'Pizzería' },
+    { value: 'cafeteria', label: 'Cafetería' },
+    { value: 'fast_food', label: 'Comida rápida' },
+    { value: 'other', label: 'Otro' },
+]
+
+const MODES: { value: OperationMode; title: string; desc: string; icon: IconName }[] = [
+    { value: 'counter', title: 'Mostrador, food truck o bar', desc: 'Pedidos directos, sin mesas. Configuración rápida.', icon: 'bag' },
+    { value: 'restaurant', title: 'Restaurante', desc: 'Con servicio a mesas y cocina.', icon: 'utensils' },
 ]
 
 export default function OnboardingPage() {
@@ -65,7 +75,7 @@ export default function OnboardingPage() {
 
         if (rpcError) {
             console.error('[Onboarding] RPC network error:', rpcError)
-            setError('Error de conexión. Intenta de nuevo.')
+            setError('No hay conexión. Revisa tu internet e inténtalo de nuevo.')
             setLoading(false)
             return
         }
@@ -74,7 +84,7 @@ export default function OnboardingPage() {
             console.warn('[Onboarding] RPC rejected:', data)
             const code = data?.code || 'UNKNOWN'
             if (code === 'ALREADY_HAS_BUSINESS') {
-                setError('Ya tienes un negocio registrado. Redirigiendo...')
+                setError('Ya tienes un negocio registrado. Te llevamos a tu panel…')
                 setTimeout(() => router.push('/dashboard'), 1500)
             } else if (code === 'ACCOUNT_BLOCKED') {
                 router.replace('/account/blocked')
@@ -90,168 +100,103 @@ export default function OnboardingPage() {
 
     if (checking) return null
 
-    return (
-        <div className="auth-page">
-            <div className="auth-container">
-                <div className="auth-brand">
-                    <h1 className="auth-title">GastroOS</h1>
-                    <p className="auth-subtitle">
-                        {step === 1
-                            ? 'Empecemos'
-                            : mode === 'counter'
-                                ? 'Casi listo'
-                                : 'Configurar negocio'}
-                    </p>
-                </div>
+    const stepNames = mode === 'counter' ? ['Cómo vendes', 'Nombre'] : ['Cómo vendes', 'Nombre', 'Tipo de comida']
 
-                <div className="auth-card">
-                    {/* Progress bar */}
-                    <div className="flex gap-sm mb-md">
-                        {Array.from({ length: totalSteps }, (_, i) => i + 1).map((s) => (
-                            <div
-                                key={s}
-                                style={{
-                                    flex: 1,
-                                    height: 4,
-                                    borderRadius: 2,
-                                    background: s <= step ? 'var(--color-primary)' : 'var(--border-color)',
-                                    transition: 'background 0.2s',
-                                }}
-                            />
+    return (
+        <AuthHeroLayout
+            heroTitle="Tu negocio listo en un minuto"
+            heroDescription="Responde dos o tres preguntas y empieza a vender. Todo se puede cambiar después."
+            heroFeatures={['Sin instalar nada', 'Funciona en tablet, celular y computadora', 'Tus datos se guardan en la nube']}
+            brandSubtitle={`Paso ${step} de ${totalSteps}`}
+            title={step === 1 ? 'Empecemos' : step === 2 ? (mode === 'counter' ? '¿Cómo se llama tu negocio?' : 'Nombre de tu restaurante') : '¿Qué tipo de comida?'}
+        >
+            <div className="auth__card">
+                <Steps steps={stepNames} current={step - 1} />
+
+                {/* Paso 1: ¿Cómo vendes? */}
+                {step === 1 && (
+                    <div className="choice-grid" role="radiogroup" aria-label="¿Cómo vendes?" style={{ marginTop: 'var(--space-5)' }}>
+                        {MODES.map((m) => (
+                            <button
+                                key={m.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={mode === m.value}
+                                className="choice"
+                                onClick={() => handleSelectMode(m.value)}
+                            >
+                                <span className="choice__icon" aria-hidden="true"><Icon name={m.icon} size={24} /></span>
+                                <span className="choice__text">
+                                    <span className="choice__title">{m.title}</span>
+                                    <span className="choice__desc">{m.desc}</span>
+                                </span>
+                            </button>
                         ))}
                     </div>
+                )}
 
-                    {/* Step 1: ¿Cómo vendes? */}
-                    {step === 1 && (
-                        <div className="flex flex-col gap-lg">
-                            <h2 className="auth-card-title">¿Cómo vendes?</h2>
-                            <div className="flex flex-col gap-sm">
+                {/* Paso 2: Nombre */}
+                {step === 2 && (
+                    <form
+                        className="auth__form"
+                        style={{ marginTop: 'var(--space-5)' }}
+                        onSubmit={(e) => { e.preventDefault(); if (mode === 'counter') handleCreateBusiness(); else setStep(3) }}
+                    >
+                        <FormField label="Nombre del negocio" htmlFor="ob-name" hint="Puedes cambiarlo después.">
+                            <Input
+                                id="ob-name"
+                                size="lg"
+                                placeholder={mode === 'counter' ? 'Mi negocio' : 'Nombre del restaurante'}
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                autoComplete="organization"
+                                autoFocus
+                            />
+                        </FormField>
+
+                        {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+
+                        <Button type="submit" variant="primary" size="lg" block loading={loading && mode === 'counter'}>
+                            {mode === 'counter' ? 'Empezar a vender' : 'Continuar'}
+                        </Button>
+                    </form>
+                )}
+
+                {/* Paso 3: Tipo de comida (solo restaurante) */}
+                {step === 3 && mode === 'restaurant' && (
+                    <div className="auth__form" style={{ marginTop: 'var(--space-5)' }}>
+                        <div className="choice-grid choice-grid--2" role="radiogroup" aria-label="Tipo de comida">
+                            {BUSINESS_TYPES.map((t) => (
                                 <button
-                                    className="card"
-                                    onClick={() => handleSelectMode('counter')}
-                                    style={{
-                                        cursor: 'pointer',
-                                        textAlign: 'left',
-                                        padding: '1.25rem',
-                                        fontFamily: 'inherit',
-                                    }}
+                                    key={t.value}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={type === t.value}
+                                    className="choice"
+                                    onClick={() => setType(t.value)}
                                 >
-                                    <div style={{ fontWeight: 600, fontSize: 'var(--font-size-base)', color: 'var(--text-primary)' }}>Mostrador / Food Truck / Bar</div>
-                                    <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-muted)', marginTop: '4px' }}>Pedidos directos, sin mesas · Setup rápido</div>
+                                    <span className="choice__text">
+                                        <span className="choice__title">{t.label}</span>
+                                    </span>
+                                    {type === t.value && <Icon name="checkCircle" size={20} />}
                                 </button>
-                                <button
-                                    className="card"
-                                    onClick={() => handleSelectMode('restaurant')}
-                                    style={{
-                                        cursor: 'pointer',
-                                        textAlign: 'left',
-                                        padding: '1.25rem',
-                                        fontFamily: 'inherit',
-                                    }}
-                                >
-                                    <div style={{ fontWeight: 600, fontSize: 'var(--font-size-base)', color: 'var(--text-primary)' }}>Restaurante</div>
-                                    <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-muted)', marginTop: '4px' }}>Con servicio a mesas</div>
-                                </button>
-                            </div>
+                            ))}
                         </div>
-                    )}
 
-                    {/* Step 2: Nombre (ambos paths) */}
-                    {step === 2 && (
-                        <div className="flex flex-col gap-lg">
-                            <h2 className="auth-card-title">
-                                {mode === 'counter' ? '¿Cómo se llama tu negocio?' : 'Nombre de tu restaurante'}
-                            </h2>
-                            <div className="form-group">
-                                <label className="form-label">
-                                    Nombre {mode === 'counter' && (
-                                        <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(puedes cambiarlo después)</span>
-                                    )}
-                                </label>
-                                <input
-                                    type="text"
-                                    className="form-input"
-                                    placeholder={mode === 'counter' ? 'Mi negocio' : 'Nombre del restaurante'}
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    autoFocus
-                                />
-                            </div>
+                        {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-                            {error && (
-                                <div className="form-error-box">
-                                    <span>!</span> {error}
-                                </div>
-                            )}
+                        <Button variant="primary" size="lg" block onClick={handleCreateBusiness} loading={loading}>
+                            Crear restaurante
+                        </Button>
+                    </div>
+                )}
 
-                            {mode === 'counter' ? (
-                                /* Counter: crear directo desde aquí */
-                                <button
-                                    className="btn btn-primary btn-lg w-full"
-                                    onClick={handleCreateBusiness}
-                                    disabled={loading}
-                                >
-                                    {loading ? 'Creando...' : '¡Empezar a vender!'}
-                                </button>
-                            ) : (
-                                /* Restaurant: un paso más */
-                                <button
-                                    className="btn btn-primary btn-lg w-full"
-                                    onClick={() => setStep(3)}
-                                >
-                                    Continuar
-                                </button>
-                            )}
-                        </div>
-                    )}
-
-                    {/* Step 3: Tipo de negocio (solo restaurant) */}
-                    {step === 3 && mode === 'restaurant' && (
-                        <div className="flex flex-col gap-lg">
-                            <h2 className="auth-card-title">¿Qué tipo de comida?</h2>
-                            <div className="flex flex-col gap-sm">
-                                {BUSINESS_TYPES.map((t) => (
-                                    <button
-                                        key={t.value}
-                                        className={`btn ${type === t.value ? 'btn-primary' : 'btn-secondary'} btn-lg`}
-                                        onClick={() => setType(t.value)}
-                                        style={{ textAlign: 'left' }}
-                                    >
-                                        {t.emoji} {t.label}
-                                    </button>
-                                ))}
-                            </div>
-
-                            {error && (
-                                <div className="form-error-box">
-                                    <span>!</span> {error}
-                                </div>
-                            )}
-
-                            <button
-                                className="btn btn-primary btn-lg w-full"
-                                onClick={handleCreateBusiness}
-                                disabled={loading}
-                            >
-                                {loading ? 'Creando...' : 'Crear restaurante'}
-                            </button>
-                        </div>
-                    )}
-
-                    {step > 1 && !loading && (
-                        <button
-                            className="btn btn-secondary w-full mt-md"
-                            onClick={() => setStep(step - 1)}
-                        >
-                            Atrás
-                        </button>
-                    )}
-                </div>
-
-                <p className="auth-footer">
-                    © 2026 GastroOS
-                </p>
+                {step > 1 && !loading && (
+                    <Button variant="plain" block leadingIcon="chevronLeft" onClick={() => setStep(step - 1)} style={{ marginTop: 'var(--space-3)' }}>
+                        Atrás
+                    </Button>
+                )}
             </div>
-        </div>
+        </AuthHeroLayout>
     )
 }

@@ -42,7 +42,7 @@ export default function DashboardPage() {
         if (role === 'OWNER') loadPlanData()
     }, [businessLoading, businessId, userId])
 
-    const loadPlanData = async () => {
+    async function loadPlanData() {
         const { data: sub } = await supabase
             .from('subscriptions')
             .select(`
@@ -74,7 +74,7 @@ export default function DashboardPage() {
         }
     }
 
-    const loadStats = async () => {
+    async function loadStats() {
         setLoading(true)
 
         const today = new Date()

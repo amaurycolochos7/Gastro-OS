@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Icon } from '@/components/ui/Icon'
 
 const TERMS_VERSION = 'v2026-02-12'
 
@@ -8,25 +9,15 @@ export const metadata = {
 
 export default function TermsPage() {
     return (
-        <div style={{
-            maxWidth: '720px',
-            margin: '0 auto',
-            padding: '2rem 1.5rem',
-            fontFamily: 'var(--font-sans, system-ui, sans-serif)',
-            color: 'var(--color-text, #1a1a2e)',
-            lineHeight: 1.7,
-        }}>
-            <Link href="/" style={{ color: 'var(--color-primary, #6c5ce7)', textDecoration: 'none', fontSize: '0.875rem' }}>
-                ← Volver al inicio
-            </Link>
+        <main className="reading">
+            <div className="reading__inner">
+                <Link href="/" className="page-head__back">
+                    <Icon name="chevronLeft" size={16} /> Volver
+                </Link>
+                <h1 className="page-head__title" style={{ marginTop: 'var(--space-3)' }}>Términos y condiciones de uso</h1>
+                <p className="reading__meta">Versión {TERMS_VERSION} · Última actualización: 12 de febrero de 2026</p>
 
-            <h1 style={{ fontSize: '1.75rem', marginTop: '1.5rem', marginBottom: '0.25rem' }}>
-                Términos y Condiciones de Uso
-            </h1>
-            <p style={{ color: '#888', fontSize: '0.85rem', marginBottom: '2rem' }}>
-                Versión {TERMS_VERSION} — Última actualización: 12 de febrero de 2026
-            </p>
-
+                <article className="reading__doc">
             <section>
                 <h2>1. Aceptación de los Términos</h2>
                 <p>
@@ -119,10 +110,11 @@ export default function TermsPage() {
                 </p>
             </section>
 
-            <hr style={{ margin: '2rem 0', border: 'none', borderTop: '1px solid #eee' }} />
-            <p style={{ color: '#888', fontSize: '0.8rem', textAlign: 'center' }}>
-                GastroOS — Versión de términos: {TERMS_VERSION}
-            </p>
-        </div>
+                </article>
+                <p className="reading__meta" style={{ marginTop: 'var(--space-4)', textAlign: 'center' }}>
+                    GastroOS · Versión de términos {TERMS_VERSION}
+                </p>
+            </div>
+        </main>
     )
 }

@@ -34,7 +34,10 @@ export async function updateSession(request: NextRequest) {
 
     // Rutas públicas
     const publicPaths = ['/login', '/register', '/forgot-password', '/auth/callback', '/api']
+    // /terms es pública por coincidencia EXACTA (se enlaza desde el registro);
+    // /terms/accept sigue protegida porque guarda la aceptación del usuario.
     const isPublicPath = publicPaths.some(path => request.nextUrl.pathname.startsWith(path))
+        || request.nextUrl.pathname === '/terms'
 
     if (!user && !isPublicPath && request.nextUrl.pathname !== '/') {
         const url = request.nextUrl.clone()
