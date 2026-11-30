@@ -1,4 +1,4 @@
-import { ticketItemName as t } from 'file:///C:/Users/Amaury/.gemini/antigravity/scratch/Gastro-OS-redesign/src/lib/print/item-label.ts'
+import { ticketItemName as t } from '../../../src/lib/print/item-label.ts'
 const cases: [string, string | null, string][] = [
   ['Grande', 'Hamburguesa', 'Hamb. Grande'], ['Grande', 'Hamburguesas', 'Hamb. Grande'],
   ['Gansito', 'Frappe', 'Frappe Gansito'], ['Oreo', 'Frappes', 'Frappes Oreo'],

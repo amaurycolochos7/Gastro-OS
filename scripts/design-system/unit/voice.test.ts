@@ -1,4 +1,4 @@
-import { parseVoiceOrder } from 'file:///C:/Users/Amaury/.gemini/antigravity/scratch/Gastro-OS-redesign/src/lib/pos/voice-order.ts'
+import { parseVoiceOrder } from '../../../src/lib/pos/voice-order.ts'
 
 const menu = [
   { id: 'h-grande', name: 'Grande', price: 90, categoryName: 'Hamburguesa' },
