@@ -9048,6 +9048,193 @@ select.form-input option {
   color: #DC2626;
 }
 
+/* Clientes frecuentes: sugerencias bajo nombre/teléfono */
+.pos-cust-suggest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-gap: 4px;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #C7D2FE;
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(79, 70, 229, 0.12);
+  max-height: 240px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pos-cust-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: #F8FAFF;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pos-cust-item:active,
+.pos-cust-item:hover {
+  background: #EEF2FF;
+}
+
+.pos-cust-name {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.pos-cust-meta,
+.pos-cust-addr {
+  display: block;
+  font-size: 12px;
+  color: #6B7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Direcciones guardadas del cliente (elegir con un toque) */
+.pos-addr-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-gap: 6px;
+  gap: 6px;
+}
+
+.pos-addr-choice {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  min-height: 44px;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pos-addr-choice.active {
+  border-color: #4F46E5;
+  background: #EEF2FF;
+  box-shadow: 0 0 0 1px #4F46E5;
+}
+
+.pos-addr-main {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-addr-ref {
+  display: block;
+  font-size: 12px;
+  color: #6B7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-addr-new .pos-addr-main {
+  color: #4F46E5;
+}
+
+/* Tras cobrar: ¿imprimir ticket? (decidir rápido) */
+.pos-print-prompt {
+  width: 92%;
+  max-width: 380px;
+  padding: 22px 20px 18px;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  text-align: center;
+}
+
+.pos-print-prompt-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #059669;
+}
+
+.pos-print-prompt-sub {
+  margin-top: 4px;
+  font-size: 14px;
+  color: #6B7280;
+}
+
+.pos-print-prompt-q {
+  margin-top: 16px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.pos-print-prompt-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-gap: 10px;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.pos-print-prompt-no,
+.pos-print-prompt-yes {
+  min-height: 52px;
+  border-radius: 12px;
+  font-size: 17px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.pos-print-prompt-no {
+  border: 1px solid #E5E7EB;
+  background: #F4F6FA;
+  color: #374151;
+}
+
+.pos-print-prompt-yes {
+  border: 0;
+  background: #4F46E5;
+  color: #fff;
+}
+
+.pos-print-prompt-yes svg {
+  vertical-align: -4px;
+  margin-right: 8px;
+}
+
+/* Botón "Reenviar resumen" (WhatsApp) en la tarjeta */
+.pos-card-action-wa {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+.pos-card-action-spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #A7F3D0;
+  border-top-color: #047857;
+  -webkit-animation: posSpin 0.8s linear infinite;
+  animation: posSpin 0.8s linear infinite;
+}
+
+@-webkit-keyframes posSpin { to { -webkit-transform: rotate(360deg); } }
+@keyframes posSpin { to { transform: rotate(360deg); } }
+
 /* Aviso de WhatsApp bajo el teléfono (número sin WhatsApp / sesión desconectada) */
 .pos-wa-hint {
   margin-top: 6px;
@@ -9774,8 +9961,9 @@ select.form-input option {
     font-size: 15px;
   }
 
+  /* 40 px: con 3 íconos (WhatsApp, imprimir, cancelar) "Retomar" sigue cabiendo completo */
   .pos-card-actionbar-sub {
-    grid-auto-columns: 44px;
+    grid-auto-columns: 40px;
   }
 
   .pos-sidebar-body {

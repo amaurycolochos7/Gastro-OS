@@ -10,7 +10,8 @@
 import { adminConfigured, createAdminClient } from '@/lib/supabase/admin'
 import { BotUnreachableError, botConfigured, botSendMessage, sessionKeyFor } from './bot'
 import { toWhatsApp } from './phone'
-import { DEFAULT_TEMPLATES, renderTemplate, type ServiceType, type WaKind } from './templates'
+import type { WaKind } from './templates'
+import { buildOrderMessage } from './order-message'
 
 const TICK_MS = 3_000
 const PER_TICK = 5
@@ -85,49 +86,15 @@ async function processJob(job: Job) {
         return finish({ status: 'failed', last_error: 'Caducó: no se pudo mandar a tiempo (¿WhatsApp desconectado?).' })
     }
 
-    const [{ data: order }, { data: settings }] = await Promise.all([
-        db.from('orders')
-            .select('id, folio, status, service_type, customer_name, total_snapshot, created_at, businesses(name)')
-            .eq('id', job.order_id)
-            .single(),
-        db.from('wa_settings').select('*').eq('business_id', job.business_id).maybeSingle(),
-    ])
-
-    if (!order) return finish({ status: 'skipped', last_error: 'La orden ya no existe.' })
-    if (order.status === 'CANCELLED') return finish({ status: 'skipped', last_error: 'La orden se canceló.' })
-    if (!settings?.enabled) return finish({ status: 'skipped', last_error: 'WhatsApp apagado en Ajustes.' })
-    if (!settings[`${job.kind}_enabled`]) return finish({ status: 'skipped', last_error: 'Este aviso está apagado en Ajustes.' })
-
-    const { data: items } = await db
-        .from('order_items')
-        .select('name_snapshot, quantity, price_snapshot, notes')
-        .eq('order_id', job.order_id)
-
-    if (job.kind === 'summary' && (!items || items.length === 0)) {
+    const msg = await buildOrderMessage(db, job.business_id, job.order_id, job.kind)
+    if (!msg.ok) {
         // Los productos se guardan justo después de la orden: se espera un poco antes de rendirse.
-        if (Date.now() - new Date(order.created_at).getTime() < 60_000) return retryLater(10_000, 'Esperando los productos del pedido.')
-        return finish({ status: 'skipped', last_error: 'La orden no tiene productos.' })
+        if (msg.reason === 'no-items' && msg.createdAt && Date.now() - new Date(msg.createdAt).getTime() < 60_000) {
+            return retryLater(10_000, 'Esperando los productos del pedido.')
+        }
+        return finish({ status: 'skipped', last_error: msg.message })
     }
-
-    const list = (items ?? []).map(i => ({
-        name: i.name_snapshot as string,
-        quantity: Number(i.quantity),
-        price: Number(i.price_snapshot),
-        notes: i.notes as string | null,
-    }))
-    const total = order.total_snapshot != null
-        ? Number(order.total_snapshot)
-        : list.reduce((s, i) => s + i.price * i.quantity, 0)
-    const business = order.businesses as unknown as { name: string } | null
-    const template = (settings[`${job.kind}_template`] as string | null)?.trim() || DEFAULT_TEMPLATES[job.kind]
-    const body = renderTemplate(template, {
-        customerName: order.customer_name,
-        businessName: business?.name || '',
-        folio: order.folio,
-        serviceType: (order.service_type as ServiceType) || 'dine_in',
-        total,
-        items: list,
-    })
+    const body = msg.body
 
     try {
         await botSendMessage(sessionKeyFor(job.business_id), toWhatsApp(job.phone), body)

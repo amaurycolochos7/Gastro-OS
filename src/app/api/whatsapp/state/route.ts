@@ -27,7 +27,9 @@ export async function GET(request: Request) {
     const { data: settings } = await createAdminClient()
         .from('wa_settings').select('enabled').eq('business_id', member.businessId).maybeSingle()
     const enabled = !!settings?.enabled
-    if (!enabled || !botConfigured()) return NextResponse.json({ enabled: false, connected: false, number: 'unknown' }, { headers })
+    if (!enabled) return NextResponse.json({ enabled: false, connected: false, number: 'unknown' }, { headers })
+    // Activado pero sin servicio del bot configurado: cuenta como desconectado (el POS lo avisa).
+    if (!botConfigured()) return NextResponse.json({ enabled: true, connected: false, number: 'unknown' }, { headers })
 
     const key = sessionKeyFor(member.businessId)
     let connected = false

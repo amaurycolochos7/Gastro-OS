@@ -26,6 +26,21 @@ interface OpenOrderItem {
     product_id?: string
 }
 
+interface CustomerHit {
+    id: string
+    name: string | null
+    phone: string | null
+    orders_count: number
+    customer_addresses: { address: string; reference: string | null; last_used_at: string | null }[] | null
+}
+
+/** Direcciones del cliente, la más reciente primero (máx. 3 para elegir rápido). */
+const recentAddresses = (c: CustomerHit | null) =>
+    (c?.customer_addresses ?? [])
+        .slice()
+        .sort((a, b) => String(b.last_used_at ?? '').localeCompare(String(a.last_used_at ?? '')))
+        .slice(0, 3)
+
 interface OpenOrder {
     id: string
     folio: string
@@ -111,7 +126,8 @@ export default function POSPage() {
     const [businessName, setBusinessName] = useState('')
     // Impresión por el agente (pantalla Impresión). Sin agente: window.print() como antes.
     const [printAgentConfigured, setPrintAgentConfigured] = useState(false)
-    const [autoPrint, setAutoPrint] = useState(false)
+    // Nunca se imprime solo: tras cobrar una cuenta abierta se pregunta "¿Imprimir ticket?".
+    const [printPrompt, setPrintPrompt] = useState<{ order: OpenOrder; cash?: { received?: number; change?: number } } | null>(null)
 
     // Builder state
     const [orderItems, setOrderItems] = useState<OrderItem[]>([])
@@ -126,6 +142,12 @@ export default function POSPage() {
     const [waState, setWaState] = useState<{ enabled: boolean; connected: boolean } | null>(null)
     const [waNumber, setWaNumber] = useState<{ phone: string; status: 'checking' | 'yes' | 'no' | 'unknown' } | null>(null)
     // Pedidos por teléfono (llevar / domicilio): dirección, referencia y con cuánto paga.
+    // Clientes frecuentes (tabla customers, la llena un trigger al guardar cada pedido): al escribir
+    // nombre o teléfono se sugieren; al elegir uno se llenan sus datos y sus direcciones guardadas.
+    const [custHits, setCustHits] = useState<CustomerHit[]>([])
+    const [custSearchFor, setCustSearchFor] = useState<'name' | 'phone' | null>(null)
+    const [selectedCustomer, setSelectedCustomer] = useState<CustomerHit | null>(null)
+    const [addrChoice, setAddrChoice] = useState<number | 'new'>('new')
     const [deliveryAddress, setDeliveryAddress] = useState('')
     const [deliveryReference, setDeliveryReference] = useState('')
     const [payWith, setPayWith] = useState('')
@@ -237,7 +259,7 @@ export default function POSPage() {
             bizId = membership.business_id as string
         }
         setBusinessId(bizId)
-        fetchAutoPrint().then(p => { setPrintAgentConfigured(p.agentConfigured); setAutoPrint(p.autoPrint) })
+        fetchAutoPrint().then(p => { setPrintAgentConfigured(p.agentConfigured) })
         // Las 4 consultas son independientes: en paralelo (1 viaje en vez de 4 seguidos).
         const [{ data: business }, { data: register }, { data: cats }, { data: prods }] = await Promise.all([
             supabase.from('businesses').select('operation_mode, kitchen_enabled, name').eq('id', bizId).single(),
@@ -290,6 +312,26 @@ export default function POSPage() {
         const t = setInterval(load, 120_000)
         return () => { clearTimeout(first); clearInterval(t) }
     }, [])
+
+    // Búsqueda de clientes frecuentes mientras se escribe el nombre (≥2 letras) o el teléfono (≥4 dígitos).
+    useEffect(() => {
+        if (!custSearchFor || editingOrderId || !businessId) return
+        const raw = custSearchFor === 'name' ? tableNumber.trim() : customerPhone.replace(/\D/g, '')
+        const valid = custSearchFor === 'name' ? raw.length >= 2 && !/^(mesa\s*)?#?\d+$/i.test(raw) : raw.length >= 4
+        const t = setTimeout(async () => {
+            if (!valid) { setCustHits([]); return }
+            const safe = raw.replace(/[%,()*\\:."']/g, ' ').trim()
+            let q = supabase.from('customers')
+                .select('id, name, phone, orders_count, customer_addresses(address, reference, last_used_at)')
+                .eq('business_id', businessId)
+                .order('last_order_at', { ascending: false })
+                .limit(6)
+            q = custSearchFor === 'name' ? q.ilike('name', `%${safe}%`) : q.like('phone', `%${safe}%`)
+            const { data } = await q
+            setCustHits(((data as unknown) as CustomerHit[]) ?? [])
+        }, 220)
+        return () => clearTimeout(t)
+    }, [custSearchFor, tableNumber, customerPhone, businessId, editingOrderId, supabase])
 
     // ¿El teléfono escrito tiene WhatsApp? Se pregunta 0.5 s después de dejar de escribir.
     const typedPhone = normalizePhone(customerPhone)
@@ -446,7 +488,31 @@ export default function POSPage() {
         }
     }
 
-    const resetDeliveryFields = () => { setDeliveryAddress(''); setDeliveryReference(''); setPayWith('') }
+    const resetDeliveryFields = () => {
+        setDeliveryAddress(''); setDeliveryReference(''); setPayWith('')
+        setSelectedCustomer(null); setCustHits([]); setCustSearchFor(null); setAddrChoice('new')
+    }
+
+    /** Elegir un cliente sugerido: llena nombre, teléfono y su dirección más reciente. */
+    const pickCustomer = (c: CustomerHit) => {
+        setTableNumber(c.name ?? '')
+        setCustomerPhone(c.phone ? formatPhone(c.phone) : '')
+        setSelectedCustomer(c)
+        setCustHits([]); setCustSearchFor(null)
+        const addrs = recentAddresses(c)
+        if (addrs.length) {
+            setAddrChoice(0); setDeliveryAddress(addrs[0].address); setDeliveryReference(addrs[0].reference ?? '')
+        } else {
+            setAddrChoice('new')
+        }
+    }
+
+    const chooseAddress = (i: number | 'new') => {
+        setAddrChoice(i)
+        if (i === 'new') { setDeliveryAddress(''); setDeliveryReference(''); return }
+        const a = recentAddresses(selectedCustomer)[i]
+        if (a) { setDeliveryAddress(a.address); setDeliveryReference(a.reference ?? '') }
+    }
 
     // ── Impresión por el agente ──
     // Con agente: el ticket sale en la impresora del negocio aunque se cobre desde el celular.
@@ -463,6 +529,22 @@ export default function POSPage() {
 
     // ── "Ya salió" (pedidos a domicilio) ──
     // Marca la hora de salida; si el pedido tiene teléfono, el servidor le manda "va en camino" por WhatsApp.
+    // ── Reenviar resumen por WhatsApp (p. ej. después de agregar productos a la cuenta) ──
+    const [resendingId, setResendingId] = useState<string | null>(null)
+    const handleResendSummary = async (order: OpenOrder) => {
+        setResendingId(order.id)
+        try {
+            const r = await fetch('/api/whatsapp/resend', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: order.id }),
+            })
+            const d = await r.json().catch(() => ({}))
+            showToast(d.ok ? `Resumen reenviado a ${formatPhone(order.customer_phone)}` : (d.error || 'No se pudo reenviar'), d.ok ? 'success' : 'error')
+        } catch {
+            showToast('Sin conexión: no se pudo reenviar', 'error')
+        }
+        setResendingId(null)
+    }
+
     const handleDispatch = async (order: OpenOrder) => {
         setProcessing(true)
         const { error } = await supabase
@@ -623,11 +705,8 @@ export default function POSPage() {
             showToast(kitchenEnabled
                 ? `Orden ${tableNumber.trim() || folio} enviada a cocina`
                 : `Cuenta ${tableNumber.trim() || folio} abierta`)
-            // Pedido por teléfono (llevar / domicilio): sale el ticket del repartidor de inmediato,
-            // con NO PAGADO, dirección y cambio (si hay impresora conectada y "imprimir solo" activo).
-            if ((serviceType === 'delivery' || serviceType === 'takeaway') && printAgentConfigured && autoPrint) {
-                void sendTicketToPrinter(order.id)
-            }
+            // No se imprime solo: el ticket (NO PAGADO, con dirección y cambio) sale cuando se toca
+            // el botón de imprimir de la tarjeta.
             setOrderItems([]); setTableNumber(''); setCustomerPhone(''); resetDeliveryFields(); setServiceType('dine_in')
         }
         setProcessing(false)
@@ -771,9 +850,13 @@ export default function POSPage() {
                 setProcessing(false); return
             }
             showToast(`${order.table_number || order.folio} cobrada - pendiente de entrega`)
-            if (printAgentConfigured && autoPrint) {
+            // No se imprime solo: se pregunta (Imprimir / No) para decidir rápido.
+            {
                 const received = paymentMethod === 'cash' ? parseFloat(cashReceived) || undefined : undefined
-                void sendTicketToPrinter(payingOpenOrderId, received ? { received, change: Math.max(0, received - payingTotal) } : undefined)
+                setPrintPrompt({
+                    order,
+                    cash: received ? { received, change: Math.max(0, received - payingTotal) } : undefined,
+                })
             }
             setShowPaymentModal(false)
             cancelEditingOrder()
@@ -829,11 +912,8 @@ export default function POSPage() {
             cashReceived: paymentMethod === 'cash' ? parseFloat(cashReceived) || undefined : undefined,
             changeAmount: paymentMethod === 'cash' ? changeAmount : undefined,
         })
+        // No se imprime solo: "Venta completada" pregunta (Imprimir ticket / No, nueva venta).
         setShowConfirmation(true)
-        if (printAgentConfigured && autoPrint) {
-            void sendTicketToPrinter(order.id, paymentMethod === 'cash'
-                ? { received: parseFloat(cashReceived) || undefined, change: changeAmount } : undefined)
-        }
         setOrderItems([]); setShowPaymentModal(false); setProcessing(false)
         setTableNumber(''); setCustomerPhone(''); resetDeliveryFields()
         setDiscountValue(''); setDiscountReason(''); setDiscountType('percent')
@@ -943,8 +1023,14 @@ export default function POSPage() {
                             <input
                                 type="text" className="pos-builder-table-input"
                                 placeholder={kitchenEnabled ? 'Mesa / nombre...' : 'Cliente / cuenta...'}
+                                autoComplete="off"
                                 value={tableNumber}
-                                onChange={e => setTableNumber(e.target.value)}
+                                onChange={e => {
+                                    setTableNumber(e.target.value); setCustSearchFor('name')
+                                    if (selectedCustomer && e.target.value !== (selectedCustomer.name ?? '')) setSelectedCustomer(null)
+                                }}
+                                onFocus={() => setCustSearchFor('name')}
+                                onBlur={() => setTimeout(() => setCustSearchFor(s => (s === 'name' ? null : s)), 250)}
                             />
                         )}
                         {!editingOrderId && (
@@ -955,7 +1041,12 @@ export default function POSPage() {
                                 title="Si pones el teléfono del cliente, le llega el resumen y el aviso de su pedido por WhatsApp"
                                 aria-label="Teléfono del cliente para WhatsApp (opcional)"
                                 value={customerPhone}
-                                onChange={e => setCustomerPhone(e.target.value)}
+                                onFocus={() => setCustSearchFor('phone')}
+                                onBlur={() => setTimeout(() => setCustSearchFor(s => (s === 'phone' ? null : s)), 250)}
+                                onChange={e => {
+                                    setCustomerPhone(e.target.value); setCustSearchFor('phone')
+                                    if (selectedCustomer && normalizePhone(e.target.value) !== selectedCustomer.phone) setSelectedCustomer(null)
+                                }}
                                 style={customerPhone.trim() && !normalizePhone(customerPhone)
                                     ? { borderColor: 'var(--color-warning)' }
                                     : normalizePhone(customerPhone) ? { borderColor: 'var(--color-success)' } : undefined}
@@ -982,6 +1073,31 @@ export default function POSPage() {
                             </>
                         )}
                     </div>
+
+                    {/* Clientes frecuentes sugeridos mientras se escribe el nombre o el teléfono */}
+                    {!editingOrderId && custSearchFor && custHits.length > 0 && (
+                        <div className="pos-cust-suggest" role="listbox" aria-label="Clientes que coinciden">
+                            {custHits.map(c => {
+                                const last = recentAddresses(c)[0]
+                                return (
+                                    <button key={c.id} type="button" className="pos-cust-item" role="option" aria-selected={false}
+                                        onMouseDown={e => e.preventDefault()}
+                                        onClick={() => pickCustomer(c)}>
+                                        <span className="pos-cust-name">{c.name || 'Sin nombre'}</span>
+                                        <span className="pos-cust-meta">
+                                            {c.phone ? formatPhone(c.phone) : 'sin teléfono'} · {c.orders_count} {c.orders_count === 1 ? 'pedido' : 'pedidos'}
+                                        </span>
+                                        {last && <span className="pos-cust-addr">📍 {last.address}</span>}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    )}
+                    {!editingOrderId && selectedCustomer && (
+                        <div className="pos-wa-hint ok">
+                            <span>👤 Cliente frecuente · {selectedCustomer.orders_count} {selectedCustomer.orders_count === 1 ? 'pedido anterior' : 'pedidos anteriores'}</span>
+                        </div>
+                    )}
 
                     {/* WhatsApp: número sin WhatsApp (probable error de dedo) o sesión desconectada */}
                     {waState?.enabled && !waState.connected && (
@@ -1031,7 +1147,25 @@ export default function POSPage() {
                         const change = hasPay ? pay - total : 0
                         return (
                             <div className="pos-delivery-box">
-                                {serviceType === 'delivery' && (
+                                {/* Cliente frecuente: elegir una de sus direcciones guardadas o escribir otra */}
+                                {serviceType === 'delivery' && recentAddresses(selectedCustomer).length > 0 && (
+                                    <div className="pos-addr-choices" role="radiogroup" aria-label="Dirección de entrega">
+                                        {recentAddresses(selectedCustomer).map((a, i) => (
+                                            <button key={a.address} type="button" role="radio" aria-checked={addrChoice === i}
+                                                className={`pos-addr-choice ${addrChoice === i ? 'active' : ''}`}
+                                                onClick={() => chooseAddress(i)}>
+                                                <span className="pos-addr-main">📍 {a.address}{i === 0 ? ' (última)' : ''}</span>
+                                                {a.reference && <span className="pos-addr-ref">{a.reference}</span>}
+                                            </button>
+                                        ))}
+                                        <button type="button" role="radio" aria-checked={addrChoice === 'new'}
+                                            className={`pos-addr-choice pos-addr-new ${addrChoice === 'new' ? 'active' : ''}`}
+                                            onClick={() => chooseAddress('new')}>
+                                            <span className="pos-addr-main">+ Otra dirección</span>
+                                        </button>
+                                    </div>
+                                )}
+                                {serviceType === 'delivery' && (recentAddresses(selectedCustomer).length === 0 || addrChoice === 'new') && (
                                     <>
                                         <input type="text" className="pos-builder-table-input pos-delivery-wide"
                                             placeholder="Dirección de entrega (opcional)" aria-label="Dirección de entrega"
@@ -1306,6 +1440,17 @@ export default function POSPage() {
                                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" ry="1" /></svg>
                                                         <span>Retomar</span>
                                                     </button>
+                                                    {/* Reenviar el resumen por WhatsApp con los productos actuales */}
+                                                    {order.customer_phone && waState?.enabled && (
+                                                        <button className="pos-card-action-btn pos-card-action-icon pos-card-action-wa"
+                                                            onClick={(e) => { e.stopPropagation(); void handleResendSummary(order) }}
+                                                            disabled={resendingId === order.id}
+                                                            title="Reenviar resumen por WhatsApp" aria-label="Reenviar resumen por WhatsApp">
+                                                            {resendingId === order.id
+                                                                ? <span className="pos-card-action-spin" aria-hidden />
+                                                                : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>}
+                                                        </button>
+                                                    )}
                                                     {/* Imprimir: también sin pagar (ticket del repartidor con NO PAGADO y cambio) */}
                                                     <button className="pos-card-action-btn pos-card-action-icon pos-card-action-retomar"
                                                         onClick={(e) => { e.stopPropagation(); handleReprintFromSidebar(order) }}
@@ -1590,6 +1735,8 @@ export default function POSPage() {
                                             completedOrder.cashReceived ? { received: completedOrder.cashReceived, change: completedOrder.changeAmount } : undefined,
                                             () => window.print())
                                     } else window.print()
+                                    // Decidido: se cierra (window.print bloquea hasta cerrar el diálogo).
+                                    setShowConfirmation(false); setCompletedOrder(null)
                                 }}>
                                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                         <polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" />
@@ -1600,7 +1747,7 @@ export default function POSPage() {
                                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                         <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
                                     </svg>
-                                    <span>Nueva venta</span>
+                                    <span>No, nueva venta</span>
                                 </button>
                             </div>
                             <Link href={`/dashboard/orders?open=${completedOrder.orderId}`} className="done-link">
@@ -1610,6 +1757,32 @@ export default function POSPage() {
                     </div>
                 )
             }
+
+            {/* Tras cobrar una cuenta abierta: decidir rápido si se imprime (nunca se imprime solo) */}
+            {printPrompt && (
+                <div className="modal-overlay" onClick={() => setPrintPrompt(null)}>
+                    <div className="pos-print-prompt" onClick={e => e.stopPropagation()} role="dialog" aria-label="¿Imprimir ticket?">
+                        <div className="pos-print-prompt-title">✓ Cuenta cobrada</div>
+                        <div className="pos-print-prompt-sub">
+                            {printPrompt.order.table_number || printPrompt.order.customer_name || `#${printPrompt.order.folio}`}
+                            {(printPrompt.cash?.change ?? 0) > 0.005 ? ` · cambio $${(printPrompt.cash?.change ?? 0).toFixed(2)}` : ''}
+                        </div>
+                        <div className="pos-print-prompt-q">¿Imprimir ticket?</div>
+                        <div className="pos-print-prompt-actions">
+                            <button className="pos-print-prompt-no" onClick={() => setPrintPrompt(null)}>No</button>
+                            <button className="pos-print-prompt-yes" onClick={() => {
+                                const { order, cash } = printPrompt
+                                setPrintPrompt(null)
+                                if (printAgentConfigured) void sendTicketToPrinter(order.id, cash, () => { void reprintInBrowser(order) })
+                                else void reprintInBrowser(order)
+                            }}>
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+                                <span>Imprimir</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Ticket for printing */}
             {

@@ -323,10 +323,6 @@ export default function PrintingSettingsPage() {
                             </select>
                         </div>
                         <label className={s.check}>
-                            <input type="checkbox" checked={draft.auto_print} onChange={e => set('auto_print', e.target.checked)} />
-                            <span>Imprimir solo al cobrar<small>El ticket sale en cuanto se registra el pago, sin tocar «Imprimir».</small></span>
-                        </label>
-                        <label className={s.check}>
                             <input type="checkbox" checked={draft.show_customer} onChange={e => set('show_customer', e.target.checked)} />
                             <span>Mostrar nombre y teléfono del cliente<small>El teléfono sale enmascarado (961xxxxx05).</small></span>
                         </label>
