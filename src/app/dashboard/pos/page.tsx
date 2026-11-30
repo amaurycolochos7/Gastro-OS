@@ -801,9 +801,11 @@ export default function POSPage() {
                             {categories.map(cat => (
                                 <div key={cat.id} className="category-card" onClick={() => setSelectedCategory(cat.id)}>
                                     <div className="category-icon">{cat.name.charAt(0).toUpperCase()}</div>
-                                    <div className="category-name">{cat.name}</div>
-                                    <div className="category-count">
-                                        {products.filter(p => p.category_id === cat.id).length} productos
+                                    <div className="category-text">
+                                        <div className="category-name">{cat.name}</div>
+                                        <div className="category-count">
+                                            {products.filter(p => p.category_id === cat.id).length} productos
+                                        </div>
                                     </div>
                                 </div>
                             ))}
@@ -1112,52 +1114,69 @@ export default function POSPage() {
                                         <span className="pos-card-total-amount">${orderTotal.toFixed(2)}</span>
                                     </div>
 
-                                    {/* Actions */}
-                                    <div className="pos-card-actions-row">
-                                        <button className="pos-card-action-btn pos-card-action-retomar"
-                                            onClick={(e) => { e.stopPropagation(); handleRetomar(order) }}>
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" ry="1" /></svg> Retomar
-                                        </button>
-                                        {order.service_type === 'delivery' && !order.dispatched_at && (
-                                            <button className="pos-card-action-btn pos-card-action-finalizar"
-                                                onClick={(e) => { e.stopPropagation(); handleDispatch(order) }}
-                                                disabled={processing}
-                                                title={order.customer_phone ? 'Marca que salió y avisa al cliente por WhatsApp' : 'Marca que el pedido salió'}>
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg> Ya salió
-                                            </button>
-                                        )}
-                                        {order.status === 'PAID' ? (
-                                            <>
-                                                <button className="pos-card-action-btn pos-card-action-finalizar"
-                                                    onClick={(e) => { e.stopPropagation(); handleFinalizeOrder(order) }}
-                                                    disabled={processing}>
-                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg> Finalizar
-                                                </button>
-                                                <button className="pos-card-action-btn pos-card-action-retomar"
-                                                    onClick={(e) => { e.stopPropagation(); handleReprintFromSidebar(order) }}
-                                                    title="Reimprimir ticket">
-                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <>
-                                                {operationMode === 'counter' && (
-                                                    <button className="pos-card-action-btn pos-card-action-cobrar"
-                                                        onClick={(e) => { e.stopPropagation(); handleOpenPaymentForOrder(order) }}
-                                                        disabled={processing}>
-                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg> Cobrar
-                                                    </button>
+                                    {/* Actions: fila 1 = acción principal (a lo ancho), fila 2 = Retomar + íconos.
+                                        Así nunca se desborda la columna ni se parte el texto de los botones. */}
+                                    {(() => {
+                                        const isPaid = order.status === 'PAID'
+                                        const showDispatch = order.service_type === 'delivery' && !order.dispatched_at
+                                        const showCobrar = !isPaid && operationMode === 'counter'
+                                        const showCancel = !isPaid && (order.status === 'OPEN' || order.status === 'IN_PREP' || order.status === 'READY')
+                                        const mainCount = (showDispatch ? 1 : 0) + (showCobrar || isPaid ? 1 : 0)
+                                        return (
+                                            <div className="pos-card-actionbar">
+                                                {mainCount > 0 && (
+                                                    <div className={`pos-card-actionbar-main ${mainCount === 1 ? 'single' : ''}`}>
+                                                        {showDispatch && (
+                                                            <button className="pos-card-action-btn pos-card-action-finalizar"
+                                                                onClick={(e) => { e.stopPropagation(); handleDispatch(order) }}
+                                                                disabled={processing}
+                                                                title={order.customer_phone ? 'Marca que salió y avisa al cliente por WhatsApp' : 'Marca que el pedido salió'}>
+                                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg>
+                                                                <span>Ya salió</span>
+                                                            </button>
+                                                        )}
+                                                        {isPaid && (
+                                                            <button className="pos-card-action-btn pos-card-action-finalizar"
+                                                                onClick={(e) => { e.stopPropagation(); handleFinalizeOrder(order) }}
+                                                                disabled={processing}>
+                                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
+                                                                <span>Finalizar</span>
+                                                            </button>
+                                                        )}
+                                                        {showCobrar && (
+                                                            <button className="pos-card-action-btn pos-card-action-cobrar"
+                                                                onClick={(e) => { e.stopPropagation(); handleOpenPaymentForOrder(order) }}
+                                                                disabled={processing}>
+                                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>
+                                                                <span>Cobrar</span>
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 )}
-                                            </>
-                                        )}
-                                        {order.status !== 'PAID' && (order.status === 'OPEN' || order.status === 'IN_PREP' || order.status === 'READY') && (
-                                            <button className="pos-card-action-btn pos-card-action-cancel"
-                                                onClick={(e) => { e.stopPropagation(); setCancellingOrder(order); setCancelReason('') }}
-                                                title="Cancelar orden">
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
-                                            </button>
-                                        )}
-                                    </div>
+                                                <div className="pos-card-actionbar-sub">
+                                                    <button className="pos-card-action-btn pos-card-action-retomar"
+                                                        onClick={(e) => { e.stopPropagation(); handleRetomar(order) }}>
+                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" ry="1" /></svg>
+                                                        <span>Retomar</span>
+                                                    </button>
+                                                    {isPaid && (
+                                                        <button className="pos-card-action-btn pos-card-action-icon pos-card-action-retomar"
+                                                            onClick={(e) => { e.stopPropagation(); handleReprintFromSidebar(order) }}
+                                                            title="Reimprimir ticket" aria-label="Reimprimir ticket">
+                                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+                                                        </button>
+                                                    )}
+                                                    {showCancel && (
+                                                        <button className="pos-card-action-btn pos-card-action-icon pos-card-action-cancel"
+                                                            onClick={(e) => { e.stopPropagation(); setCancellingOrder(order); setCancelReason('') }}
+                                                            title="Cancelar orden" aria-label="Cancelar orden">
+                                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )
+                                    })()}
                                 </div>
                             )
                         })

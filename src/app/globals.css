@@ -8165,6 +8165,19 @@ select.form-input option {
   color: #4F46E5;
 }
 
+/* Nombre + conteo en un bloque (en tablet se acomoda junto al ícono, ver bloque TABLET) */
+.pos-products .category-card .category-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pos-products .category-card .category-text .category-count {
+  margin-top: 4px;
+}
+
 .pos-products .category-card .category-name {
   font-size: 14px;
   font-weight: 600;
@@ -8926,6 +8939,69 @@ select.form-input option {
   background: #059669;
 }
 
+/* Acciones de la tarjeta en 2 filas: arriba la acción principal (Ya salió / Cobrar /
+   Finalizar) a lo ancho, abajo Retomar + íconos. Con grid (Safari 12 soporta grid-gap;
+   flex gap no) y texto en una sola línea: la columna nunca se desborda de lado. */
+.pos-card-actionbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-gap: 6px;
+  gap: 6px;
+}
+
+.pos-card-actionbar-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-gap: 6px;
+  gap: 6px;
+}
+
+.pos-card-actionbar-main.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pos-card-actionbar-sub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 40px;
+  grid-gap: 6px;
+  gap: 6px;
+}
+
+.pos-card-actionbar .pos-card-action-btn {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.pos-card-actionbar .pos-card-action-btn span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-card-actionbar .pos-card-action-btn svg {
+  flex-shrink: 0;
+}
+
+.pos-card-actionbar .pos-card-action-icon {
+  padding: 0;
+}
+
+/* La columna de cuentas abiertas nunca se desplaza de lado. */
+.pos-sidebar-body {
+  overflow-x: hidden;
+}
+
+.pos-sidebar-card {
+  min-width: 0;
+}
+
 /* ── Old card styles (compat) ── */
 .pos-card-top {
   display: flex;
@@ -9368,8 +9444,9 @@ select.form-input option {
   }
 
   .pos-layout-v2 {
-    /* catálogo compacto · orden 410 · cuentas abiertas 236 */
-    grid-template-columns: minmax(0, 1fr) 410px 236px;
+    /* catálogo compacto · orden 400 · cuentas abiertas 280 (en iPad mini: ~264 · 400 · 280).
+       Con 236 px las tarjetas de cuentas abiertas no cabían y se desplazaban de lado. */
+    grid-template-columns: minmax(0, 1fr) 400px 280px;
     height: calc(100vh - 20px);
     height: calc(var(--app-h, 100vh) - 20px);
     border-radius: 10px;
@@ -9395,29 +9472,60 @@ select.form-input option {
 
   .pos-products .grid-categories,
   .pos-products .grid-products {
-    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    /* 104 px: en el catálogo angosto del iPad mini caben 2 por fila */
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
     gap: 8px;
   }
 
-  .pos-products .category-card {
-    padding: 12px 8px;
+  /* Categorías como lista compacta (1 por renglón): en el catálogo angosto los mosaicos de
+     140 px de alto desperdiciaban espacio y nombres como "Hamburguesas" no cabían. */
+  .pos-products .grid-categories {
+    grid-template-columns: minmax(0, 1fr);
+    grid-gap: 6px;
     gap: 6px;
+  }
+
+  .pos-products .category-card {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 0;
+    padding: 10px 12px;
+    text-align: left;
     border-radius: 10px;
+  }
+
+  .pos-products .category-card:hover {
+    transform: none;
   }
 
   .pos-products .category-card .category-icon {
-    width: 36px;
-    height: 36px;
-    font-size: 16px;
-    border-radius: 10px;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    font-size: 15px;
+    border-radius: 9px;
+  }
+
+  .pos-products .category-card .category-text {
+    flex: 1;
+    align-items: flex-start;
   }
 
   .pos-products .category-card .category-name {
+    max-width: 100%;
     font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .pos-products .category-card .category-count {
+  .pos-products .category-card .category-text .category-count {
+    margin-top: 1px;
     font-size: 12px;
+    white-space: nowrap;
   }
 
   .pos-products .pos-product-card {
@@ -9549,8 +9657,13 @@ select.form-input option {
   }
 
   .pos-card-action-btn {
-    min-height: 40px;
-    font-size: 14px;
+    min-height: 44px;
+    height: 44px;
+    font-size: 15px;
+  }
+
+  .pos-card-actionbar-sub {
+    grid-auto-columns: 44px;
   }
 
   .pos-sidebar-body {
