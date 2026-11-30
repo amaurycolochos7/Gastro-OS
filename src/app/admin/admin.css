@@ -6,19 +6,21 @@
 .admin-shell {
     min-height: 100vh;
     background: var(--bg);
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
-/* --- Header / Topbar --- */
+/* --- Header / Topbar (misma barra translúcida que la app) --- */
 .admin-header {
-    background: var(--ink);
-    color: #fff;
-    padding: 0 1.5rem;
-    height: 56px;
+    background: var(--surface);
+    color: var(--ink);
+    padding: 0 var(--space-6);
+    padding-top: env(safe-area-inset-top, 0px);
+    min-height: 56px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    box-shadow: var(--shadow-raised);
+    gap: var(--space-3);
+    box-shadow: 0 1px 0 var(--line);
+    position: -webkit-sticky;
     position: sticky;
     top: 0;
     z-index: 100;
@@ -27,100 +29,105 @@
 .admin-header__brand {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--space-3);
+    min-width: 0;
 }
 
 .admin-header__logo {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     background: var(--accent);
     border-radius: var(--radius-sm);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     font-size: var(--text-sm);
-    color: #fff;
-    letter-spacing: -0.5px;
+    color: var(--on-accent);
     flex-shrink: 0;
 }
 
 .admin-header__title {
     font-size: var(--text-md);
-    font-weight: 700;
+    font-weight: var(--weight-semibold);
     margin: 0;
-    letter-spacing: -0.3px;
+    color: var(--ink);
+    letter-spacing: var(--tracking-tight);
+    white-space: nowrap;
 }
 
 .admin-header__nav {
     display: flex;
     align-items: center;
-    gap: 1.5rem;
+    gap: var(--space-1);
+    margin-left: var(--space-3);
 }
 
 .admin-header__link {
-    color: rgba(255, 255, 255, 0.55);
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--control-sm);
+    color: var(--ink-2);
     text-decoration: none;
     font-size: var(--text-sm);
-    font-weight: 500;
-    padding: 0.35rem 0.6rem;
-    border-radius: var(--radius-xs);
-    transition: all 0.2s ease;
+    font-weight: var(--weight-semibold);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-pill);
 }
 
 .admin-header__link:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.08);
+    color: var(--ink);
+    background: var(--surface-2);
 }
 
 .admin-header__link--active {
-    color: rgba(255, 255, 255, 0.9);
-    background: rgba(255, 255, 255, 0.1);
-}
-
-.admin-header__link--back {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-}
-
-.admin-header__link--back svg {
-    width: 14px;
-    height: 14px;
+    color: var(--accent);
+    background: var(--accent-soft);
 }
 
 /* --- Header actions group --- */
 .admin-header__actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--space-2);
+    flex-shrink: 0;
 }
 
 .admin-header__logout {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.6);
-    padding: 0.35rem 0.75rem;
-    border-radius: var(--radius-sm);
+    gap: var(--space-1);
+    min-height: var(--control-sm);
+    background: transparent;
+    border: 0;
+    color: var(--danger);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-pill);
     font-size: var(--text-sm);
-    font-weight: 500;
+    font-weight: var(--weight-semibold);
     cursor: pointer;
-    transition: all 0.2s ease;
     font-family: inherit;
 }
 
 .admin-header__logout:hover {
-    background: rgba(239, 68, 68, 0.15);
-    border-color: rgba(239, 68, 68, 0.4);
-    color: var(--danger-fill);
+    background: var(--danger-soft);
 }
 
-.admin-header__logout svg {
-    width: 15px;
-    height: 15px;
+@media (max-width: 600px) {
+    .admin-header {
+        padding-left: var(--space-4);
+        padding-right: var(--space-4);
+    }
+
+    .admin-header__title,
+    .admin-header__label {
+        display: none;
+    }
+
+    .admin-header__nav {
+        margin-left: 0;
+    }
 }
 
 /* --- Main content --- */

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Icon } from '@/components/ui/Icon'
@@ -44,6 +44,19 @@ export function AppShell({
     const { confirm } = useDialog()
     const [drawerOpen, setDrawerOpen] = useState(false)
     const [rail, setRail] = useState(false)
+    const navRef = useRef<HTMLElement>(null)
+
+    // El elemento activo siempre queda a la vista dentro del menú lateral (si el menú
+    // es más alto que la pantalla). Cálculo manual: Safari 12 no admite opciones en scrollIntoView.
+    useEffect(() => {
+        const nav = navRef.current
+        const el = nav && nav.querySelector<HTMLElement>('[aria-current="page"]')
+        if (!nav || !el) return
+        const top = el.offsetTop - nav.offsetTop
+        if (top < nav.scrollTop || top + el.offsetHeight > nav.scrollTop + nav.clientHeight) {
+            nav.scrollTop = Math.max(0, top - nav.clientHeight / 2 + el.offsetHeight / 2)
+        }
+    }, [pathname])
 
     // Preferencia de barra contraída (solo escritorio). Lectura protegida: el almacenamiento puede fallar.
     useEffect(() => {
@@ -132,7 +145,7 @@ export function AppShell({
                     </span>
                 </Link>
 
-                <nav className="app-nav">
+                <nav className="app-nav" ref={navRef} aria-label="Principal">
                     {groups.map((g) => (
                         <div key={g.id} className="app-nav__group" role="group" aria-label={g.label}>
                             {g.id !== 'general' && <div className="app-nav__heading">{g.label}</div>}

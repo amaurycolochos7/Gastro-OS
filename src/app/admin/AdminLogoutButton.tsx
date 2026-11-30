@@ -1,28 +1,40 @@
 'use client'
 
+import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
+import { AlertDialog } from '@/components/ui/Overlay'
+import { Icon } from '@/components/ui/Icon'
 
 export function AdminLogoutButton() {
     const supabase = createClient()
     const router = useRouter()
+    const [asking, setAsking] = useState(false)
+    const [leaving, setLeaving] = useState(false)
 
     const handleLogout = async () => {
-        const confirmed = window.confirm('¿Cerrar sesión del panel de administrador?')
-        if (!confirmed) return
-
+        setLeaving(true)
         await supabase.auth.signOut()
         router.push('/login')
     }
 
     return (
-        <button onClick={handleLogout} className="admin-header__logout" title="Cerrar sesión">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-            <span>Salir</span>
-        </button>
+        <>
+            <button type="button" onClick={() => setAsking(true)} className="admin-header__logout" aria-label="Cerrar sesión">
+                <Icon name="logout" size={16} />
+                <span className="admin-header__label">Salir</span>
+            </button>
+            <AlertDialog
+                open={asking}
+                title="¿Cerrar sesión?"
+                message="Saldrás del panel de administración."
+                tone="danger"
+                confirmText="Cerrar sesión"
+                confirmVariant="danger"
+                loading={leaving}
+                onConfirm={handleLogout}
+                onCancel={() => setAsking(false)}
+            />
+        </>
     )
 }
