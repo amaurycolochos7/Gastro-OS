@@ -367,3 +367,161 @@
   font-size: var(--text-md);
   color: var(--ink);
 }
+
+/* ── Equipo ──────────────────────────────────────────────────────────── */
+.team-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.team-person__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.team-person__text > span {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.team-row {
+  flex-wrap: wrap;
+}
+
+.team-row > .ui-row__main {
+  flex: 1 1 0;
+}
+
+.team-row > .team-actions {
+  width: 100%;
+}
+
+/* ── WhatsApp ────────────────────────────────────────────────────────── */
+.wa-test-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 460px;
+}
+
+.wa-test-row > .ui-affix,
+.wa-test-row > .ui-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wa-kind {
+  display: block;
+}
+
+.wa-kind__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.wa-kind__body {
+  margin-top: var(--space-3);
+}
+
+.wa-kind.is-muted .wa-kind__head {
+  opacity: 0.5;
+}
+
+.wa-save-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.wa-save-bar > span {
+  margin: 0 auto 0 0;
+}
+
+@media (max-width: 480px) {
+  .wa-test-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ── Impresión ───────────────────────────────────────────────────────── */
+.print-status > p {
+  margin-top: var(--space-2);
+}
+
+.print-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* ── Mi plan ─────────────────────────────────────────────────────────── */
+.plan-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.plan-hero__name {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  color: var(--ink);
+}
+
+.plan-hero__code {
+  margin: 2px 0 0;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+
+.plan-hero__price {
+  margin: var(--space-4) 0 var(--space-5);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  color: var(--ink);
+}
+
+.plan-hero__price span {
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+  color: var(--ink-2);
+}
+
+.plan-usage + .plan-usage {
+  margin-top: var(--space-5);
+}
+
+.plan-usage__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.plan-usage__head strong {
+  color: var(--ink);
+}

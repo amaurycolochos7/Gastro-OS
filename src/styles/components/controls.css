@@ -670,3 +670,34 @@
   color: var(--ink-2);
   line-height: var(--leading-snug);
 }
+
+/* Grupo de ajustes (lista agrupada estilo Ajustes) */
+.ui-settings {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--hairline);
+  overflow: hidden;
+}
+
+.ui-settings__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.ui-settings__row + .ui-settings__row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--space-4);
+  height: 1px;
+  background: var(--line);
+}
+
+label.ui-setting__title {
+  cursor: pointer;
+}

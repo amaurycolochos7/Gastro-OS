@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
 import s from './whatsapp.module.css'
+import { Button } from '@/components/ui/Button'
+import { FormField, Input } from '@/components/ui/Field'
+import { Icon } from '@/components/ui/Icon'
 
 /**
  * Conectar un WhatsApp SOLO con código (no se usa QR) — copia del flujo de Forbice:
@@ -77,7 +80,7 @@ export function WaCodeLink({
                     </p>
                 </div>
                 <div className={s.hint}>
-                    <span aria-hidden>🔔</span>
+                    <Icon name="bell" size={18} />
                     <p>
                         A veces WhatsApp manda a ese celular una notificación para vincular: si te llega, tócala y escribe el código.{' '}
                         <b>Casi siempre no llega, y es normal:</b> sigue estos pasos.
@@ -115,27 +118,28 @@ export function WaCodeLink({
                 Sin escanear nada: escribe el número, te damos un <b>código de 8 letras</b> y lo escribes en WhatsApp, en ese mismo celular. Toma menos de un minuto.
             </p>
             {st?.lastError && !pairMsg && <p className={s.error}>{st.lastError}</p>}
-            <div className="form-group" style={{ maxWidth: 360, marginTop: 'var(--spacing-md)' }}>
-                <label className="form-label" htmlFor="wa-pair-phone">Número del WhatsApp de tu negocio</label>
-                <input
-                    id="wa-pair-phone"
-                    className="form-input"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && digits.length >= 10 && !busy && ask()}
-                    placeholder="961 123 4567"
-                />
+            <div style={{ maxWidth: 360, marginTop: 'var(--space-4)' }}>
+                <FormField label="Número del WhatsApp de tu negocio" htmlFor="wa-pair-phone">
+                    <Input
+                        id="wa-pair-phone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        leadingIcon="phone"
+                        value={phone}
+                        onChange={e => setPhone(e.target.value)}
+                        onKeyDown={e => e.key === 'Enter' && digits.length >= 10 && !busy && ask()}
+                        placeholder="961 123 4567"
+                    />
+                </FormField>
             </div>
             {(err || pairMsg) && <div className={s.notice}>{err ?? pairMsg}</div>}
             <div className={s.row}>
-                <button className="btn btn-primary" disabled={busy || digits.length < 10} onClick={ask}>
-                    {busy ? 'Pidiendo…' : 'Pedir mi código'}
-                </button>
+                <Button variant="primary" loading={busy} disabled={digits.length < 10} onClick={ask}>
+                    Pedir mi código
+                </Button>
                 {editing && (
-                    <button type="button" className="btn btn-secondary" onClick={() => setEditing(false)}>Volver al código</button>
+                    <Button variant="secondary" onClick={() => setEditing(false)}>Volver al código</Button>
                 )}
             </div>
             <p className={s.overline}>Así se hace en el celular</p>

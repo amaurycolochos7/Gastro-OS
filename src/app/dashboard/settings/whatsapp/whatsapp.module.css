@@ -3,6 +3,9 @@
 .wa {
     --wa-green: var(--success);
     --wa-soft: rgba(79, 70, 229, 0.09);
+    /* Burbuja de vista previa: color propio de WhatsApp (excepción documentada). */
+    --wa-bubble: #dcf8c6;
+    --wa-bubble-ink: #111b21;
 }
 
 .headline { font-size: var(--font-size-lg); font-weight: 600; color: var(--text-primary); margin: 0; }
@@ -147,7 +150,7 @@
 }
 .bubble {
     align-self: start; white-space: pre-wrap; padding: 10px 12px; border-radius: 12px 12px 12px 2px;
-    background: #dcf8c6; color: #111b21; font-size: var(--text-sm); line-height: 1.45; box-shadow: var(--shadow-sm);
+    background: var(--wa-bubble); color: var(--wa-bubble-ink); font-size: var(--text-sm); line-height: 1.45; box-shadow: var(--shadow-sm);
 }
 .vars { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .varChip {

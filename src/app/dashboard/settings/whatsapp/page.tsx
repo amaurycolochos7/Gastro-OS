@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
@@ -9,6 +8,11 @@ import { DEFAULT_TEMPLATES, SAMPLE_DATA, TEMPLATE_VARS, WA_KINDS, renderTemplate
 import { formatPhone } from '@/lib/whatsapp/phone'
 import { WaCodeLink, type WaLinkStatus } from './WaPair'
 import s from './whatsapp.module.css'
+import { Page, PageHeader, Section } from '@/components/ui/Page'
+import { Button } from '@/components/ui/Button'
+import { Card, DataTable, ListRow } from '@/components/ui/Data'
+import { FormField, Input, Switch, Textarea } from '@/components/ui/Field'
+import { Badge, BadgeTone, EmptyState, LoadingState, StatusIndicator } from '@/components/ui/Feedback'
 
 type StatusResponse = {
     service: 'unconfigured' | 'down' | 'up' | 'error'
@@ -62,15 +66,6 @@ function waFormat(text: string) {
 
 /** "5219611234567" → "961 123 4567" */
 const prettyLinked = (n: string | null | undefined) => (n ? formatPhone(String(n).replace(/\D/g, '').slice(-10)) : '')
-
-function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-    return (
-        <label className={s.switch}>
-            <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
-            <span />
-        </label>
-    )
-}
 
 export default function WhatsAppSettingsPage() {
     const { businessId, businessName, role } = useBusiness()
@@ -220,178 +215,149 @@ export default function WhatsAppSettingsPage() {
     // ── Render ──
     if (!isOwner) {
         return (
-            <div className="team-page">
-                <div className="card empty-state">
-                    <p className="text-muted">Solo el dueño puede configurar WhatsApp.</p>
-                    <Link href="/dashboard" className="btn btn-primary">Volver al inicio</Link>
-                </div>
-            </div>
+            <Page>
+                <EmptyState icon="lock" title="No tienes acceso a esta sección" description="Solo el propietario puede configurar WhatsApp." />
+            </Page>
         )
     }
 
     const sample = { ...SAMPLE_DATA, businessName: businessName || SAMPLE_DATA.businessName }
+    const PILL_TONE: Record<OutboxRow['status'], BadgeTone> = { sent: 'success', pending: 'neutral', sending: 'info', failed: 'danger', skipped: 'warning' }
+    const when = (row: OutboxRow) => new Date(row.sent_at ?? row.created_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
 
     return (
-        <div className={`team-page ${s.wa}`}>
-            <div className="page-header">
-                <div>
-                    <Link href="/dashboard" className="back-link">← Volver</Link>
-                    <h1>WhatsApp</h1>
-                    <p className="text-muted">Avisos automáticos a tus clientes cuando el pedido trae su número.</p>
-                </div>
-            </div>
+        <Page width="narrow" className={s.wa}>
+            <PageHeader title="WhatsApp" subtitle="Avisos automáticos a tus clientes cuando el pedido trae su número." />
 
             {/* ── Conexión ── */}
-            <div className="card">
-                {!st ? (
-                    <p className="text-muted">Revisando tu WhatsApp…</p>
-                ) : st.service === 'unconfigured' ? (
-                    <>
-                        <p className={s.headline}>WhatsApp todavía no está disponible</p>
-                        <p className={s.muted}>Falta configurar el servicio de WhatsApp en el servidor (WHATSAPP_BOT_URL y WHATSAPP_BOT_API_KEY).</p>
-                    </>
-                ) : st.service === 'down' || st.service === 'error' ? (
-                    <>
-                        <p className={s.headline}>El servicio de WhatsApp no responde</p>
-                        <p className={s.muted}>Puede estar reiniciándose. Esta pantalla vuelve a intentar sola en unos segundos.</p>
-                    </>
-                ) : connected ? (
-                    <>
-                        <div className={s.connected}>
-                            <span className={s.dot} aria-hidden />
-                            <div>
-                                <p className={s.headline}>Conectado</p>
-                                <p className={s.muted}>
+            <Section title="Conexión" id="conexion">
+                <Card>
+                    {!st ? (
+                        <LoadingState inline label="Revisando tu WhatsApp…" />
+                    ) : st.service === 'unconfigured' ? (
+                        <EmptyState compact icon="message" title="WhatsApp todavía no está disponible" description="El servicio de WhatsApp no está activado para esta instalación. Contacta a soporte para activarlo." />
+                    ) : st.service === 'down' || st.service === 'error' ? (
+                        <EmptyState compact icon="wifiOff" title="El servicio de WhatsApp no responde" description="Puede estar reiniciándose. Esta pantalla vuelve a intentar sola en unos segundos." />
+                    ) : connected ? (
+                        <div className="stack">
+                            <div className={s.connected}>
+                                <StatusIndicator tone="ok" label="Conectado" />
+                                <span className={s.muted}>
                                     {st.status?.pushname ? `${st.status.pushname} · ` : ''}
                                     {prettyLinked(st.status?.phoneNumber) || prettyLinked(settings.linked_phone)}
-                                </p>
+                                </span>
+                            </div>
+                            <FormField label="Mandar un mensaje de prueba a" htmlFor="wa-test" error={testMsg && !testMsg.ok ? testMsg.text : undefined} hint={testMsg?.ok ? testMsg.text : undefined}>
+                                <div className="wa-test-row">
+                                    <Input id="wa-test" type="tel" inputMode="tel" placeholder="961 123 4567" value={testPhone} onChange={e => setTestPhone(e.target.value)} leadingIcon="phone" />
+                                    <Button variant="secondary" loading={testing} disabled={testPhone.replace(/\D/g, '').length < 10} onClick={sendTest} leadingIcon="send">
+                                        Enviar prueba
+                                    </Button>
+                                </div>
+                            </FormField>
+                            <div>
+                                <Button variant="danger-tinted" size="sm" onClick={logout} loading={loggingOut}>Desconectar WhatsApp</Button>
                             </div>
                         </div>
-                        <div className="form-group" style={{ maxWidth: 420, marginTop: 'var(--spacing-md)' }}>
-                            <label className="form-label" htmlFor="wa-test">Mandar un mensaje de prueba a</label>
-                            <div className={s.row} style={{ marginTop: 0 }}>
-                                <input id="wa-test" className="form-input" style={{ flex: 1, minWidth: 160 }} type="tel" inputMode="tel"
-                                    placeholder="961 123 4567" value={testPhone} onChange={e => setTestPhone(e.target.value)} />
-                                <button className="btn btn-secondary" disabled={testing || testPhone.replace(/\D/g, '').length < 10} onClick={sendTest}>
-                                    {testing ? 'Enviando…' : 'Enviar prueba'}
-                                </button>
-                            </div>
-                            {testMsg && <p className={testMsg.ok ? s.muted : s.error}>{testMsg.text}</p>}
-                        </div>
-                        <button className="btn btn-danger btn-sm" onClick={logout} disabled={loggingOut} style={{ marginTop: 'var(--spacing-sm)' }}>
-                            {loggingOut ? 'Desconectando…' : 'Desconectar WhatsApp'}
-                        </button>
-                    </>
-                ) : (
-                    <WaCodeLink
-                        st={st.status}
-                        code={st.code}
-                        codePhone={st.codePhone}
-                        pairMsg={st.pairMsg}
-                        defaultPhone={settings.linked_phone ?? ''}
-                        request={requestCode}
-                    />
-                )}
-            </div>
+                    ) : (
+                        <WaCodeLink
+                            st={st.status}
+                            code={st.code}
+                            codePhone={st.codePhone}
+                            pairMsg={st.pairMsg}
+                            defaultPhone={settings.linked_phone ?? ''}
+                            request={requestCode}
+                        />
+                    )}
+                </Card>
+            </Section>
 
             {/* ── Avisos automáticos ── */}
-            <div className="card" style={{ marginTop: 'var(--spacing-lg)' }}>
-                <div className={s.kindHead}>
-                    <div>
-                        <p className={s.headline}>Avisos automáticos</p>
-                        <p className={s.muted}>
-                            Solo se mandan cuando el pedido tiene el teléfono del cliente. Sin teléfono, no se manda nada.
-                        </p>
+            <Section title="Avisos automáticos" description="Solo se mandan cuando el pedido tiene el teléfono del cliente. Sin teléfono, no se manda nada." id="avisos">
+                <div className="ui-settings">
+                    <div className="ui-settings__row">
+                        <span className="ui-setting__text">
+                            <label className="ui-setting__title" htmlFor="wa-enabled">Activar avisos</label>
+                            <span className="ui-setting__desc">Interruptor general de todos los avisos.</span>
+                        </span>
+                        <Switch id="wa-enabled" label="Activar avisos" checked={settings.enabled} onChange={v => saveSettings({ enabled: v })} />
                     </div>
-                    <Switch label="Activar avisos" checked={settings.enabled} onChange={v => saveSettings({ enabled: v })} />
-                </div>
-
-                <div style={{ marginTop: 'var(--spacing-md)', opacity: settings.enabled ? 1 : 0.5 }}>
-                    {WA_KINDS.map(({ kind, title, when }) => {
+                    {WA_KINDS.map(({ kind, title, when: whenText }) => {
                         const on = settings[`${kind}_enabled`]
                         return (
-                            <div key={kind} className={s.kind}>
-                                <div className={s.kindHead}>
-                                    <div>
-                                        <p className={s.kindTitle}>{title}</p>
-                                        <p className={s.kindWhen}>{when}</p>
-                                    </div>
-                                    <Switch label={title} checked={on} disabled={!settings.enabled}
+                            <div key={kind} className={`ui-settings__row wa-kind${settings.enabled ? '' : ' is-muted'}`}>
+                                <div className="wa-kind__head">
+                                    <span className="ui-setting__text">
+                                        <label className="ui-setting__title" htmlFor={`wa-${kind}`}>{title}</label>
+                                        <span className="ui-setting__desc">{whenText}</span>
+                                    </span>
+                                    <Switch id={`wa-${kind}`} label={title} checked={on} disabled={!settings.enabled}
                                         onChange={v => saveSettings({ [`${kind}_enabled`]: v } as Partial<Settings>)} />
                                 </div>
                                 {on && (
-                                    <>
+                                    <div className="wa-kind__body">
                                         <div className={s.editor}>
-                                            <textarea className={s.textarea} value={drafts[kind]} aria-label={`Texto: ${title}`}
+                                            <Textarea className={s.textarea} value={drafts[kind]} aria-label={`Texto: ${title}`}
                                                 onChange={e => setDrafts(d => ({ ...d, [kind]: e.target.value }))} />
                                             <div className={s.bubble} aria-label="Vista previa">{waFormat(renderTemplate(drafts[kind] || DEFAULT_TEMPLATES[kind], sample))}</div>
                                         </div>
                                         <div className={s.vars}>
                                             {TEMPLATE_VARS.filter(v => kind === 'summary' || (v.key !== '{productos}' && v.key !== '{siguiente}' && v.key !== '{total}')).map(v => (
-                                                <button key={v.key} type="button" className={s.varChip} title={v.label}
+                                                <button key={v.key} type="button" className="ui-chip" title={v.label}
                                                     onClick={() => setDrafts(d => ({ ...d, [kind]: `${d[kind]}${d[kind].endsWith(' ') || d[kind].endsWith('\n') ? '' : ' '}${v.key}` }))}>
                                                     {v.key}
                                                 </button>
                                             ))}
                                             {drafts[kind] !== DEFAULT_TEMPLATES[kind] && (
-                                                <button type="button" className={s.linkBtn} onClick={() => setDrafts(d => ({ ...d, [kind]: DEFAULT_TEMPLATES[kind] }))}>
+                                                <button type="button" className="ui-link" onClick={() => setDrafts(d => ({ ...d, [kind]: DEFAULT_TEMPLATES[kind] }))}>
                                                     Restaurar texto original
                                                 </button>
                                             )}
                                         </div>
-                                    </>
+                                    </div>
                                 )}
                             </div>
                         )
                     })}
                 </div>
                 {templatesDirty && (
-                    <div className={s.row}>
-                        <button className="btn btn-primary" onClick={saveTemplates} disabled={savingTemplates}>
-                            {savingTemplates ? 'Guardando…' : 'Guardar textos'}
-                        </button>
-                        <button className="btn btn-secondary" onClick={loadSettings} disabled={savingTemplates}>Descartar</button>
+                    <div className="wa-save-bar">
+                        <span className={s.muted}>Tienes cambios sin guardar en los textos.</span>
+                        <Button variant="secondary" onClick={loadSettings} disabled={savingTemplates}>Descartar</Button>
+                        <Button variant="primary" onClick={saveTemplates} loading={savingTemplates}>Guardar textos</Button>
                     </div>
                 )}
-            </div>
+            </Section>
 
             {/* ── Historial ── */}
-            <div className="card" style={{ marginTop: 'var(--spacing-lg)' }}>
-                <p className={s.headline}>Últimos avisos</p>
-                {history.length === 0 ? (
-                    <p className={s.muted}>Aquí verás cada aviso que se mande a tus clientes.</p>
-                ) : (
-                    <div className={s.tableWrap} style={{ marginTop: 'var(--spacing-sm)' }}>
-                        <table className={s.table}>
-                            <thead>
-                                <tr><th>Pedido</th><th>Aviso</th><th>Cliente</th><th>Estado</th><th>Hora</th><th /></tr>
-                            </thead>
-                            <tbody>
-                                {history.map(row => (
-                                    <tr key={row.id}>
-                                        <td>{row.orders?.folio ?? '—'}</td>
-                                        <td>{KIND_LABEL[row.kind]}</td>
-                                        <td>
-                                            {row.orders?.customer_name || '—'}
-                                            <span className={s.errText}>{formatPhone(row.phone)}</span>
-                                        </td>
-                                        <td>
-                                            <span className={`${s.pill} ${s[`pill_${row.status}`]}`}>{STATUS_LABEL[row.status]}</span>
-                                            {row.last_error && row.status !== 'sent' && <span className={s.errText}>{row.last_error}</span>}
-                                        </td>
-                                        <td>{new Date(row.sent_at ?? row.created_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</td>
-                                        <td>
-                                            {(row.status === 'failed' || row.status === 'skipped') && (
-                                                <button className={s.linkBtn} onClick={() => retry(row.id)}>Reintentar</button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
-        </div>
+            <Section title="Últimos avisos" id="historial">
+                <DataTable<OutboxRow>
+                    caption="Últimos avisos enviados"
+                    rows={history}
+                    rowKey={(r) => r.id}
+                    empty={<EmptyState compact icon="message" title="Sin avisos todavía" description="Aquí verás cada aviso que se mande a tus clientes." />}
+                    columns={[
+                        { key: 'folio', header: 'Pedido', render: (r) => <strong>{r.orders?.folio ?? '—'}</strong> },
+                        { key: 'kind', header: 'Aviso', render: (r) => KIND_LABEL[r.kind] },
+                        { key: 'customer', header: 'Cliente', render: (r) => (<>{r.orders?.customer_name || '—'}<span className={s.errText}>{formatPhone(r.phone)}</span></>) },
+                        { key: 'status', header: 'Estado', render: (r) => (<><Badge tone={PILL_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>{r.last_error && r.status !== 'sent' && <span className={s.errText}>{r.last_error}</span>}</>) },
+                        { key: 'time', header: 'Hora', muted: true, render: (r) => <span className="tabular">{when(r)}</span> },
+                        {
+                            key: 'retry', header: <span className="sr-only">Acciones</span>, render: (r) => (r.status === 'failed' || r.status === 'skipped')
+                                ? <Button size="sm" variant="plain" leadingIcon="refresh" onClick={() => retry(r.id)}>Reintentar</Button> : null,
+                        },
+                    ]}
+                    renderMobile={(r) => (
+                        <ListRow
+                            title={`${r.orders?.folio ?? '—'} · ${KIND_LABEL[r.kind]}`}
+                            subtitle={`${r.orders?.customer_name || formatPhone(r.phone)} · ${when(r)}${r.last_error && r.status !== 'sent' ? ` · ${r.last_error}` : ''}`}
+                            trailing={(r.status === 'failed' || r.status === 'skipped')
+                                ? <Button size="sm" variant="plain" onClick={() => retry(r.id)}>Reintentar</Button>
+                                : <Badge tone={PILL_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>}
+                        />
+                    )}
+                />
+            </Section>
+        </Page>
     )
 }

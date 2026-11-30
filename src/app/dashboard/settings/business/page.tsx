@@ -1,15 +1,21 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
+import { Page, PageHeader, Section } from '@/components/ui/Page'
+import { Switch } from '@/components/ui/Field'
+import { EmptyState, LoadingState } from '@/components/ui/Feedback'
+import { useToast } from '@/components/ui/Toast'
 
 export default function BusinessSettingsPage() {
     const { businessId, businessName, role } = useBusiness()
     const { alert } = useDialog()
     const supabase = createClient()
+    const router = useRouter()
+    const toast = useToast()
 
     const [operationMode, setOperationMode] = useState<'counter' | 'restaurant'>('restaurant')
     const [kitchenEnabled, setKitchenEnabled] = useState(true)
@@ -36,6 +42,7 @@ export default function BusinessSettingsPage() {
         setLoading(false)
     }, [businessId, supabase])
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (patrón original)
     useEffect(() => { loadSettings() }, [loadSettings])
 
     const handleToggleKitchen = async (checked: boolean) => {
@@ -55,7 +62,10 @@ export default function BusinessSettingsPage() {
                 message: error?.message || data?.message || 'Intenta de nuevo.',
                 variant: 'warning',
             })
+            return
         }
+        toast.success(checked ? 'Cocina activada' : 'Cocina desactivada')
+        router.refresh()
     }
 
     const handleToggleCashierPermission = async (permission: string, checked: boolean) => {
@@ -77,125 +87,74 @@ export default function BusinessSettingsPage() {
                 message: error?.message || data?.message || 'Intenta de nuevo.',
                 variant: 'warning',
             })
+            return
         }
+        toast.success('Permiso actualizado')
+        router.refresh()
     }
 
     if (!isOwner) {
         return (
-            <div className="team-page">
-                <div className="card empty-state">
-                    <h3>No tienes acceso</h3>
-                    <p className="text-muted">Solo el dueño puede cambiar la configuración del negocio.</p>
-                    <Link href="/dashboard" className="btn btn-primary">
-                        Volver al inicio
-                    </Link>
-                </div>
-            </div>
+            <Page>
+                <EmptyState icon="lock" title="No tienes acceso a esta sección" description="Solo el propietario puede cambiar la configuración del negocio." />
+            </Page>
         )
     }
 
     if (loading) {
-        return (
-            <div className="team-page">
-                <div className="page-header">
-                    <h1>Configuración del negocio</h1>
-                </div>
-                <div className="card">
-                    <p className="text-muted">Cargando...</p>
-                </div>
-            </div>
-        )
+        return <Page width="narrow"><PageHeader title="Negocio" /><LoadingState label="Cargando configuración…" /></Page>
     }
 
+    const cashierCan = (permission: string) => (permissionOverrides[permission] || []).includes('CASHIER')
+
+    const permissionRows: { permission: string; title: string; desc: string }[] = [
+        { permission: 'order:cancel', title: 'Cancelar órdenes', desc: 'Solo órdenes que todavía no tienen ningún pago registrado.' },
+        { permission: 'payment:void', title: 'Anular pagos', desc: 'Solo pagos del turno de caja que sigue abierto.' },
+        { permission: 'payment:refund', title: 'Hacer reembolsos', desc: 'Solo pagos de turnos de caja ya cerrados.' },
+    ]
+
     return (
-        <div className="team-page">
-            <div className="page-header">
-                <div>
-                    <Link href="/dashboard" className="back-link">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="15 18 9 12 15 6"></polyline>
-                        </svg>
-                        Volver
-                    </Link>
-                    <h1>Configuración del negocio</h1>
-                    <p className="text-muted">{businessName}</p>
-                </div>
-            </div>
+        <Page width="narrow">
+            <PageHeader title="Negocio" subtitle={businessName || undefined} />
 
-            <div className="card">
-                <div className="form-group">
-                    <label className="toggle-label">
-                        <input
-                            type="checkbox"
-                            checked={kitchenEnabled}
-                            disabled={saving}
-                            onChange={e => handleToggleKitchen(e.target.checked)}
-                        />
-                        <span className="toggle-text">
-                            <strong>Módulo de Cocina</strong>
-                            <small>
-                                Actívalo si tu negocio prepara pedidos en cocina antes de servirlos (restaurantes,
-                                taquerías). Para ventas directas de barra o mostrador puedes dejarlo apagado — tus
-                                órdenes abiertas pasan a llamarse &quot;cuentas&quot; y el flujo de cobro es más directo.
-                                {operationMode === 'counter' && !kitchenEnabled && ' Tu negocio está en modo Mostrador/Barra, por eso viene apagado por defecto.'}
-                            </small>
+            <Section title="Operación" id="operacion">
+                <div className="ui-settings">
+                    <div className="ui-settings__row">
+                        <span className="ui-setting__text">
+                            <label className="ui-setting__title" htmlFor="kitchen-switch">Módulo de cocina</label>
+                            <span className="ui-setting__desc">
+                                Actívalo si preparas pedidos en cocina antes de servirlos. Para venta directa de barra o mostrador puedes dejarlo apagado: las órdenes abiertas se llaman “cuentas” y el cobro es más directo.
+                                {operationMode === 'counter' && !kitchenEnabled && ' Tu negocio está en modo mostrador/barra; por eso viene apagado.'}
+                            </span>
                         </span>
-                    </label>
+                        <Switch id="kitchen-switch" label="Módulo de cocina" checked={kitchenEnabled} disabled={saving} onChange={handleToggleKitchen} />
+                    </div>
                 </div>
-            </div>
+            </Section>
 
-            <div className="card" style={{ marginTop: 'var(--spacing-lg)' }}>
-                <h3 style={{ marginBottom: 'var(--spacing-xs)' }}>Permisos del equipo</h3>
-                <p className="text-muted" style={{ marginBottom: 'var(--spacing-md)', fontSize: 'var(--font-size-sm)' }}>
-                    Por defecto, solo el Dueño y los Administradores pueden cancelar órdenes, anular pagos o hacer
-                    reembolsos. Actívalo aquí si quieres que tus Cajeros también puedan hacerlo.
-                </p>
-
-                <div className="form-group">
-                    <label className="toggle-label">
-                        <input
-                            type="checkbox"
-                            checked={(permissionOverrides['order:cancel'] || []).includes('CASHIER')}
-                            disabled={savingPermission === 'order:cancel'}
-                            onChange={e => handleToggleCashierPermission('order:cancel', e.target.checked)}
-                        />
-                        <span className="toggle-text">
-                            <strong>El Cajero puede cancelar órdenes</strong>
-                            <small>Solo aplica a órdenes que todavía no tienen ningún pago registrado.</small>
-                        </span>
-                    </label>
+            <Section
+                title="Permisos del cajero"
+                description="Por defecto, solo el propietario y los administradores pueden hacer estas acciones."
+                id="permisos"
+            >
+                <div className="ui-settings">
+                    {permissionRows.map(row => (
+                        <div key={row.permission} className="ui-settings__row">
+                            <span className="ui-setting__text">
+                                <label className="ui-setting__title" htmlFor={`perm-${row.permission}`}>{row.title}</label>
+                                <span className="ui-setting__desc">{row.desc}</span>
+                            </span>
+                            <Switch
+                                id={`perm-${row.permission}`}
+                                label={`El cajero puede: ${row.title.toLowerCase()}`}
+                                checked={cashierCan(row.permission)}
+                                disabled={savingPermission === row.permission}
+                                onChange={(v) => handleToggleCashierPermission(row.permission, v)}
+                            />
+                        </div>
+                    ))}
                 </div>
-
-                <div className="form-group">
-                    <label className="toggle-label">
-                        <input
-                            type="checkbox"
-                            checked={(permissionOverrides['payment:void'] || []).includes('CASHIER')}
-                            disabled={savingPermission === 'payment:void'}
-                            onChange={e => handleToggleCashierPermission('payment:void', e.target.checked)}
-                        />
-                        <span className="toggle-text">
-                            <strong>El Cajero puede anular pagos (void)</strong>
-                            <small>Solo pagos del turno de caja que sigue abierto ahora mismo.</small>
-                        </span>
-                    </label>
-                </div>
-
-                <div className="form-group">
-                    <label className="toggle-label">
-                        <input
-                            type="checkbox"
-                            checked={(permissionOverrides['payment:refund'] || []).includes('CASHIER')}
-                            disabled={savingPermission === 'payment:refund'}
-                            onChange={e => handleToggleCashierPermission('payment:refund', e.target.checked)}
-                        />
-                        <span className="toggle-text">
-                            <strong>El Cajero puede hacer reembolsos</strong>
-                            <small>Solo pagos de turnos de caja ya cerrados.</small>
-                        </span>
-                    </label>
-                </div>
-            </div>
-        </div>
+            </Section>
+        </Page>
     )
 }

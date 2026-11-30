@@ -1,11 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
 import type { PrintSettings } from '@/lib/print/ticket'
 import s from './printing.module.css'
+import { Page, PageHeader, Section } from '@/components/ui/Page'
+import { Button, buttonClass } from '@/components/ui/Button'
+import { Card, DataTable, KeyValue, ListRow } from '@/components/ui/Data'
+import { FormField, Input, Select, SegmentedControl, Switch } from '@/components/ui/Field'
+import { Badge, BadgeTone, EmptyState, InlineAlert, LoadingState, StatusIndicator } from '@/components/ui/Feedback'
+import { Icon } from '@/components/ui/Icon'
 
 type Agent = {
     id: string
@@ -191,187 +196,193 @@ export default function PrintingSettingsPage() {
     }
 
     if (!data || !draft) {
-        return <div className="team-page"><div className="card"><p className="text-muted">Cargando…</p></div></div>
+        return <Page width="narrow"><PageHeader title="Impresión" /><LoadingState label="Cargando impresión…" /></Page>
     }
 
     const agent = data.agent
     const state = !agent ? 'none' : agent.connected ? 'on' : 'off'
+    const queued = data.queue.pending + data.queue.printing
+    const JOB_TONE: Record<Job['status'], BadgeTone> = { pending: 'neutral', printing: 'info', printed: 'success', failed: 'danger', cancelled: 'outline' }
+    const jobTime = (j: Job) => new Date(j.printed_at ?? j.created_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
+    const jobTitle = (j: Job) => `${j.title || (j.kind === 'test' ? 'Ticket de prueba' : 'Ticket')}${j.copies > 1 ? ` ×${j.copies}` : ''}`
+    const jobButtons = (j: Job) => (
+        <>
+            {j.status === 'pending' && <Button size="sm" variant="plain" onClick={() => jobAction(j.id, 'cancel')}>Cancelar</Button>}
+            {(j.status === 'printed' || j.status === 'failed' || j.status === 'cancelled') &&
+                <Button size="sm" variant="plain" leadingIcon="printer" onClick={() => jobAction(j.id, 'reprint')}>Reimprimir</Button>}
+        </>
+    )
 
     return (
-        <div className="team-page">
-            <div className="page-header">
-                <div>
-                    <Link href="/dashboard" className="back-link">← Volver</Link>
-                    <h1>Impresión</h1>
-                    <p className="text-muted">Los tickets salen solos en la impresora del negocio, aunque cobres desde el celular.</p>
-                </div>
-            </div>
+        <Page width="narrow">
+            <PageHeader title="Impresión" subtitle="Los tickets salen solos en la impresora del negocio, aunque cobres desde el celular." />
 
             {/* ── Estado ── */}
-            <div className="card">
-                <div className={s.status}>
-                    <span className={`${s.dot} ${state === 'on' ? s.dotOn : state === 'off' ? s.dotOff : s.dotNone}`} aria-hidden />
-                    <div>
-                        <p className={s.headline}>
-                            {state === 'on' ? 'Impresora conectada' : state === 'off' ? 'Impresora desconectada' : 'Impresora sin configurar'}
-                        </p>
+            <Section title="Estado" id="estado">
+                <Card>
+                    <div className="print-status">
+                        <StatusIndicator
+                            tone={state === 'on' ? 'ok' : state === 'off' ? 'warn' : 'neutral'}
+                            label={state === 'on' ? 'Impresora conectada' : state === 'off' ? 'Impresora desconectada' : 'Impresora sin configurar'}
+                        />
                         <p className={s.muted}>
                             {state === 'on' && 'Todo listo: al cobrar, el ticket sale en la impresora.'}
                             {state === 'off' && 'La computadora de la impresora está apagada o sin internet. Los tickets esperan en cola y salen cuando se conecte.'}
-                            {state === 'none' && 'Mientras no la configures, los tickets se imprimen desde el navegador (como hasta ahora).'}
+                            {state === 'none' && 'Mientras no la configures, los tickets se imprimen desde el navegador.'}
                         </p>
                     </div>
-                </div>
-                {agent && (
-                    <div className={s.facts}>
-                        <span>Impresora: <b>{agent.printer_name || '—'}</b></span>
-                        <span>Último contacto: <b>{timeAgo(agent.last_seen_at)}</b></span>
-                        <span>Clave: <b>{agent.key_prefix}…</b></span>
-                        {agent.agent_version && <span>Versión: <b>{agent.agent_version}</b></span>}
-                        {(data.queue.pending + data.queue.printing) > 0 && <span>En cola: <b>{data.queue.pending + data.queue.printing}</b></span>}
-                        {data.queue.failed > 0 && <span style={{ color: 'var(--color-danger)' }}>Fallidos (48 h): <b>{data.queue.failed}</b></span>}
-                    </div>
-                )}
-                {canManage && agent && (
-                    <div className={s.row}>
-                        <button className="btn btn-secondary" onClick={testPrint} disabled={busy === 'test'}>
-                            {busy === 'test' ? 'Enviando…' : 'Imprimir prueba'}
-                        </button>
-                        <button className="btn btn-danger btn-sm" onClick={revokeKey} disabled={busy === 'revoke'}>Desconectar</button>
-                    </div>
-                )}
-                {msg && !dirty && <p className={msg.ok ? s.muted : s.error}>{msg.text}</p>}
-            </div>
+                    {agent && (
+                        <div style={{ marginTop: 'var(--space-4)' }}>
+                            <KeyValue items={[
+                                { label: 'Impresora', value: agent.printer_name || '—' },
+                                { label: 'Último contacto', value: timeAgo(agent.last_seen_at) },
+                                { label: 'Clave', value: <code className="ui-code">{agent.key_prefix}…</code> },
+                                ...(agent.agent_version ? [{ label: 'Versión', value: agent.agent_version }] : []),
+                                ...(queued > 0 ? [{ label: 'En cola', value: String(queued) }] : []),
+                                ...(data.queue.failed > 0 ? [{ label: 'Fallidos (48 h)', value: <span style={{ color: 'var(--danger)' }}>{data.queue.failed}</span> }] : []),
+                            ]} />
+                        </div>
+                    )}
+                    {canManage && agent && (
+                        <div className="print-actions">
+                            <Button variant="secondary" leadingIcon="printer" onClick={testPrint} loading={busy === 'test'}>Imprimir prueba</Button>
+                            <Button variant="danger-tinted" size="sm" onClick={revokeKey} loading={busy === 'revoke'}>Desconectar</Button>
+                        </div>
+                    )}
+                    {msg && !dirty && (
+                        <div style={{ marginTop: 'var(--space-3)' }}>
+                            <InlineAlert tone={msg.ok ? 'success' : 'warning'}>{msg.text}</InlineAlert>
+                        </div>
+                    )}
+                </Card>
+            </Section>
 
             {/* ── Instalación ── */}
             {canManage && (
-                <div className="card" style={{ marginTop: 'var(--spacing-lg)' }}>
-                    <p className={s.headline}>{agent ? 'Instalar en otra computadora o cambiar la clave' : 'Conectar la impresora (una sola vez, ~10 min)'}</p>
-                    <ol className={s.steps}>
-                        <li>En la computadora <b>Windows 10 u 11</b> que tiene la impresora de tickets conectada por USB: descarga el programa y descomprímelo en una carpeta fija (por ejemplo <b>C:\GastroOS</b>).</li>
-                        <li>Revisa que Windows vea la impresora: <b>Configuración → Bluetooth y dispositivos → Impresoras y escáneres</b>. Si no aparece, agrégala como <b>Generic / Text Only</b> en el puerto <b>USB001</b>.</li>
-                        <li>Genera la clave aquí abajo y cópiala.</li>
-                        <li>Abre <b>GastroOS-Impresion.exe</b>. Si Windows dice «Windows protegió su PC», toca <b>Más información → Ejecutar de todas formas</b>. Pega la clave, elige tu impresora por su número e imprime la prueba.</li>
-                        <li>Listo: el programa arranca solo cada vez que se prende la computadora. Aquí arriba dirá <b>Impresora conectada</b>.</li>
-                    </ol>
-                    <div className={s.row}>
-                        <a className="btn btn-secondary" href={DOWNLOAD_URL} download>Descargar programa (.zip)</a>
-                        <button className="btn btn-primary" onClick={generateKey} disabled={busy === 'key'}>
-                            {busy === 'key' ? 'Generando…' : agent ? 'Generar clave nueva' : 'Generar clave'}
-                        </button>
-                    </div>
-                    {newKey && (
-                        <div className={s.keyBox}>
-                            <p className={s.small}>Tu clave. <b>Cópiala ahora: no se vuelve a mostrar.</b></p>
-                            <p className={s.key}>{newKey}</p>
-                            <div className={s.row} style={{ marginTop: 'var(--spacing-sm)' }}>
-                                <button className="btn btn-primary btn-sm" onClick={() => navigator.clipboard?.writeText(newKey).then(() => setCopied(true), () => undefined)}>
-                                    {copied ? '¡Copiada!' : 'Copiar clave'}
-                                </button>
-                                <button className={s.linkBtn} onClick={() => setNewKey(null)}>Ya la copié</button>
-                            </div>
+                <Section
+                    title={agent ? 'Otra computadora o clave nueva' : 'Conectar la impresora'}
+                    description={agent ? undefined : 'Se hace una sola vez y toma unos 10 minutos.'}
+                    id="instalacion"
+                >
+                    <Card>
+                        <ol className={s.steps}>
+                            <li>En la computadora <b>Windows 10 u 11</b> que tiene la impresora de tickets conectada por USB: descarga el programa y descomprímelo en una carpeta fija (por ejemplo <b>C:\GastroOS</b>).</li>
+                            <li>Revisa que Windows vea la impresora: <b>Configuración → Bluetooth y dispositivos → Impresoras y escáneres</b>. Si no aparece, agrégala como <b>Generic / Text Only</b> en el puerto <b>USB001</b>.</li>
+                            <li>Genera la clave aquí abajo y cópiala.</li>
+                            <li>Abre <b>GastroOS-Impresion.exe</b>. Si Windows dice «Windows protegió su PC», toca <b>Más información → Ejecutar de todas formas</b>. Pega la clave, elige tu impresora por su número e imprime la prueba.</li>
+                            <li>Listo: el programa arranca solo cada vez que se prende la computadora. Aquí arriba dirá <b>Impresora conectada</b>.</li>
+                        </ol>
+                        <div className="print-actions">
+                            <a className={buttonClass({ variant: 'secondary' })} href={DOWNLOAD_URL} download>
+                                <Icon name="download" size={18} /> Descargar programa (.zip)
+                            </a>
+                            <Button variant="primary" onClick={generateKey} loading={busy === 'key'} leadingIcon="lock">
+                                {agent ? 'Generar clave nueva' : 'Generar clave'}
+                            </Button>
                         </div>
-                    )}
-                </div>
+                        {newKey && (
+                            <div className={s.keyBox}>
+                                <InlineAlert tone="warning" title="Cópiala ahora">No se vuelve a mostrar.</InlineAlert>
+                                <p className={s.key}>{newKey}</p>
+                                <div className="print-actions">
+                                    <Button size="sm" variant="primary" leadingIcon={copied ? 'check' : 'copy'} onClick={() => navigator.clipboard?.writeText(newKey).then(() => setCopied(true), () => undefined)}>
+                                        {copied ? 'Copiada' : 'Copiar clave'}
+                                    </Button>
+                                    <Button size="sm" variant="plain" onClick={() => setNewKey(null)}>Ya la copié</Button>
+                                </div>
+                            </div>
+                        )}
+                    </Card>
+                </Section>
             )}
 
             {/* ── Cómo se ve el ticket ── */}
-            <div className="card" style={{ marginTop: 'var(--spacing-lg)' }}>
-                <p className={s.headline}>Cómo se ve el ticket</p>
-                <div className={s.grid}>
-                    <fieldset className={s.fields} disabled={!canManage} style={{ border: 0, padding: 0, margin: 0 }}>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="p-name">Nombre en el ticket</label>
-                            <input id="p-name" className="form-input" maxLength={60} placeholder="Si lo dejas vacío, se usa el nombre del negocio"
-                                value={draft.business_name} onChange={e => set('business_name', e.target.value)} />
-                        </div>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="p-tag">Segunda línea (opcional)</label>
-                            <input id="p-tag" className="form-input" maxLength={60} placeholder="Ej. Hamburguesas al carbón"
-                                value={draft.tagline} onChange={e => set('tagline', e.target.value)} />
-                        </div>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="p-addr">Dirección (opcional)</label>
-                            <input id="p-addr" className="form-input" maxLength={120}
-                                value={draft.address} onChange={e => set('address', e.target.value)} />
-                        </div>
-                        <div className={s.two}>
-                            <div className="form-group">
-                                <label className="form-label" htmlFor="p-phone">Teléfono (opcional)</label>
-                                <input id="p-phone" className="form-input" maxLength={30}
-                                    value={draft.phone} onChange={e => set('phone', e.target.value)} />
+            <Section title="Diseño del ticket" description={canManage ? 'La vista previa se actualiza mientras escribes.' : 'Solo el propietario o un administrador puede cambiarlo.'} id="diseno">
+                <Card>
+                    <div className={s.grid}>
+                        <fieldset className={`${s.fields} ui-form`} disabled={!canManage} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+                            <FormField label="Nombre en el ticket" htmlFor="p-name" hint="Si lo dejas vacío, se usa el nombre del negocio.">
+                                <Input id="p-name" maxLength={60} value={draft.business_name} onChange={e => set('business_name', e.target.value)} />
+                            </FormField>
+                            <FormField label="Segunda línea" htmlFor="p-tag" optional>
+                                <Input id="p-tag" maxLength={60} placeholder="Ej. Hamburguesas al carbón" value={draft.tagline} onChange={e => set('tagline', e.target.value)} />
+                            </FormField>
+                            <FormField label="Dirección" htmlFor="p-addr" optional>
+                                <Input id="p-addr" maxLength={120} value={draft.address} onChange={e => set('address', e.target.value)} />
+                            </FormField>
+                            <div className="ui-form-row">
+                                <FormField label="Teléfono" htmlFor="p-phone" optional>
+                                    <Input id="p-phone" type="tel" maxLength={30} value={draft.phone} onChange={e => set('phone', e.target.value)} />
+                                </FormField>
+                                <FormField label="Papel" htmlFor="p-paper">
+                                    <Select id="p-paper" value={draft.paper_cols} onChange={e => set('paper_cols', Number(e.target.value) === 32 ? 32 : 48)}>
+                                        <option value={48}>80 mm (el más común)</option>
+                                        <option value={32}>58 mm</option>
+                                    </Select>
+                                </FormField>
                             </div>
-                            <div className="form-group">
-                                <label className="form-label" htmlFor="p-paper">Papel</label>
-                                <select id="p-paper" className="form-input" value={draft.paper_cols}
-                                    onChange={e => set('paper_cols', Number(e.target.value) === 32 ? 32 : 48)}>
-                                    <option value={48}>80 mm (el más común)</option>
-                                    <option value={32}>58 mm</option>
-                                </select>
+                            <FormField label="Mensaje final" htmlFor="p-foot">
+                                <Input id="p-foot" maxLength={120} value={draft.footer} onChange={e => set('footer', e.target.value)} />
+                            </FormField>
+                            <FormField label="Copias por ticket" htmlFor="p-copies">
+                                <SegmentedControl<'1' | '2' | '3'>
+                                    label="Copias por ticket"
+                                    value={String(draft.copies) as '1' | '2' | '3'}
+                                    onChange={(v) => set('copies', Number(v))}
+                                    options={[{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]}
+                                />
+                            </FormField>
+                            <div className="ui-settings">
+                                <div className="ui-settings__row">
+                                    <span className="ui-setting__text">
+                                        <label className="ui-setting__title" htmlFor="p-customer">Mostrar nombre y teléfono del cliente</label>
+                                        <span className="ui-setting__desc">El teléfono sale enmascarado (961xxxxx05).</span>
+                                    </span>
+                                    <Switch id="p-customer" label="Mostrar nombre y teléfono del cliente" checked={draft.show_customer} disabled={!canManage} onChange={v => set('show_customer', v)} />
+                                </div>
+                                <div className="ui-settings__row">
+                                    <span className="ui-setting__text">
+                                        <label className="ui-setting__title" htmlFor="p-accents">Imprimir acentos (á é í ó ú ñ)</label>
+                                        <span className="ui-setting__desc">Actívalo solo si en la prueba salen bien; si salen símbolos raros, déjalo apagado.</span>
+                                    </span>
+                                    <Switch id="p-accents" label="Imprimir acentos" checked={draft.accents} disabled={!canManage} onChange={v => set('accents', v)} />
+                                </div>
                             </div>
-                        </div>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="p-foot">Mensaje final</label>
-                            <input id="p-foot" className="form-input" maxLength={120}
-                                value={draft.footer} onChange={e => set('footer', e.target.value)} />
-                        </div>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="p-copies">Copias por ticket</label>
-                            <select id="p-copies" className="form-input" style={{ maxWidth: 120 }} value={draft.copies}
-                                onChange={e => set('copies', Number(e.target.value))}>
-                                <option value={1}>1</option><option value={2}>2</option><option value={3}>3</option>
-                            </select>
-                        </div>
-                        <label className={s.check}>
-                            <input type="checkbox" checked={draft.show_customer} onChange={e => set('show_customer', e.target.checked)} />
-                            <span>Mostrar nombre y teléfono del cliente<small>El teléfono sale enmascarado (961xxxxx05).</small></span>
-                        </label>
-                        <label className={s.check}>
-                            <input type="checkbox" checked={draft.accents} onChange={e => set('accents', e.target.checked)} />
-                            <span>Imprimir acentos (á é í ó ú ñ)<small>Actívalo solo si en la prueba salen bien; si salen símbolos raros, déjalo apagado.</small></span>
-                        </label>
-                        {canManage && dirty && (
-                            <div className={s.row}>
-                                <button className="btn btn-primary" onClick={save} disabled={busy === 'save'}>{busy === 'save' ? 'Guardando…' : 'Guardar'}</button>
-                                <button className="btn btn-secondary" onClick={() => setDraft(data.settings)}>Descartar</button>
-                            </div>
-                        )}
-                        {msg && dirty && <p className={msg.ok ? s.muted : s.error}>{msg.text}</p>}
-                    </fieldset>
-                    <div className={s.paper} aria-label="Vista previa del ticket"><pre>{preview}</pre></div>
-                </div>
-            </div>
+                            {canManage && dirty && (
+                                <div className="print-actions">
+                                    <Button variant="primary" onClick={save} loading={busy === 'save'}>Guardar</Button>
+                                    <Button variant="secondary" onClick={() => setDraft(data.settings)}>Descartar</Button>
+                                </div>
+                            )}
+                            {msg && dirty && <InlineAlert tone={msg.ok ? 'success' : 'danger'}>{msg.text}</InlineAlert>}
+                        </fieldset>
+                        <div className={s.paper} aria-label="Vista previa del ticket"><pre>{preview}</pre></div>
+                    </div>
+                </Card>
+            </Section>
 
             {/* ── Historial ── */}
-            <div className="card" style={{ marginTop: 'var(--spacing-lg)' }}>
-                <p className={s.headline}>Últimos tickets</p>
-                {jobs.length === 0 ? (
-                    <p className={s.muted}>Aquí verás cada ticket que se mande a la impresora.</p>
-                ) : (
-                    <div className={s.tableWrap}>
-                        <table className={s.table}>
-                            <thead><tr><th>Ticket</th><th>Estado</th><th>Hora</th><th /></tr></thead>
-                            <tbody>
-                                {jobs.map(j => (
-                                    <tr key={j.id}>
-                                        <td>{j.title || (j.kind === 'test' ? 'Ticket de prueba' : 'Ticket')}{j.copies > 1 && ` ×${j.copies}`}</td>
-                                        <td>
-                                            <span className={`${s.pill} ${s[`pill_${j.status}`]}`}>{STATUS_LABEL[j.status]}</span>
-                                            {j.error && j.status !== 'printed' && <span className={s.errText}>{j.error}</span>}
-                                        </td>
-                                        <td>{new Date(j.printed_at ?? j.created_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</td>
-                                        <td style={{ whiteSpace: 'nowrap' }}>
-                                            {j.status === 'pending' && <button className={s.linkBtn} onClick={() => jobAction(j.id, 'cancel')}>Cancelar</button>}
-                                            {(j.status === 'printed' || j.status === 'failed' || j.status === 'cancelled') &&
-                                                <button className={s.linkBtn} onClick={() => jobAction(j.id, 'reprint')}>Reimprimir</button>}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
-        </div>
+            <Section title="Últimos tickets" id="historial">
+                <DataTable<Job>
+                    caption="Últimos tickets enviados a la impresora"
+                    rows={jobs}
+                    rowKey={(j) => j.id}
+                    empty={<EmptyState compact icon="printer" title="Sin tickets todavía" description="Aquí verás cada ticket que se mande a la impresora." />}
+                    columns={[
+                        { key: 'title', header: 'Ticket', render: (j) => <strong>{jobTitle(j)}</strong> },
+                        { key: 'status', header: 'Estado', render: (j) => (<><Badge tone={JOB_TONE[j.status]}>{STATUS_LABEL[j.status]}</Badge>{j.error && j.status !== 'printed' && <span className={s.errText}>{j.error}</span>}</>) },
+                        { key: 'time', header: 'Hora', muted: true, render: (j) => <span className="tabular">{jobTime(j)}</span> },
+                        { key: 'actions', header: <span className="sr-only">Acciones</span>, render: (j) => <span className="team-actions">{jobButtons(j)}</span> },
+                    ]}
+                    renderMobile={(j) => (
+                        <ListRow
+                            title={jobTitle(j)}
+                            subtitle={`${STATUS_LABEL[j.status]} · ${jobTime(j)}${j.error && j.status !== 'printed' ? ` · ${j.error}` : ''}`}
+                            trailing={jobButtons(j)}
+                        />
+                    )}
+                />
+            </Section>
+        </Page>
     )
 }

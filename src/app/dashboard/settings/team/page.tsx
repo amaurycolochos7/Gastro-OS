@@ -1,13 +1,19 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Role } from '@/lib/types'
 import { checkLimit, LimitResult } from '@/lib/limits'
 import { LimitReachedModal } from '@/components/LimitReachedModal'
+import { Page, PageHeader } from '@/components/ui/Page'
+import { Button } from '@/components/ui/Button'
+import { DataTable, Avatar } from '@/components/ui/Data'
+import { FormField, Input, Select } from '@/components/ui/Field'
+import { Badge, EmptyState, InlineAlert, LoadingState, StatusIndicator, StatusTone } from '@/components/ui/Feedback'
+import { Modal } from '@/components/ui/Overlay'
+import { useToast } from '@/components/ui/Toast'
 
 interface TeamMember {
     id: string
@@ -33,10 +39,19 @@ const ROLES_DISPLAY: Record<Role, string> = {
 
 const ROLES_INVITABLE: Role[] = ['ADMIN', 'CASHIER', 'KITCHEN', 'INVENTORY']
 
-const STATUS_DISPLAY = {
-    pending: { label: 'Pendiente', color: 'warning' },
-    active: { label: 'Activo', color: 'success' },
-    disabled: { label: 'Desactivado', color: 'muted' }
+const STATUS_DISPLAY: Record<TeamMember['status'], { label: string; tone: StatusTone }> = {
+    pending: { label: 'Pendiente', tone: 'warn' },
+    active: { label: 'Activo', tone: 'ok' },
+    disabled: { label: 'Desactivado', tone: 'neutral' }
+}
+
+/** Qué ve cada rol (alineado con lib/navigation.ts). */
+const ROLE_HELP: Record<Role, string> = {
+    OWNER: 'Acceso completo al negocio.',
+    ADMIN: 'Opera y administra menú, inventario y reportes. No gestiona el equipo ni el plan.',
+    CASHIER: 'Crea órdenes, cobra y usa la caja.',
+    KITCHEN: 'Solo ve la pantalla de cocina.',
+    INVENTORY: 'Gestiona el inventario.',
 }
 
 // MAX_USERS_V1 removed — now using checkLimit() from limits.ts
@@ -61,9 +76,11 @@ export default function TeamPage() {
     // Modal cambiar rol
     const [editingMember, setEditingMember] = useState<TeamMember | null>(null)
     const [editRole, setEditRole] = useState<Role>('CASHIER')
+    const [savingRole, setSavingRole] = useState(false)
 
 
     const supabase = createClient()
+    const toast = useToast()
     const isOwner = currentUserRole === 'OWNER'
 
     // Obtener email del usuario actual
@@ -96,6 +113,7 @@ export default function TeamPage() {
 
     useEffect(() => {
         if (businessId) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (patrón original)
             loadTeam()
         }
     }, [businessId, loadTeam])
@@ -183,12 +201,18 @@ export default function TeamPage() {
     const handleChangeRole = async () => {
         if (!editingMember) return
 
-        await supabase
+        setSavingRole(true)
+        const { error } = await supabase
             .from('business_memberships')
             .update({ role: editRole })
             .eq('id', editingMember.id)
+        setSavingRole(false)
 
-
+        if (error) {
+            toast.error('No se pudo cambiar el rol.')
+            return
+        }
+        toast.success('Rol actualizado')
         setEditingMember(null)
         loadTeam()
     }
@@ -226,7 +250,7 @@ export default function TeamPage() {
         if (!confirmed) return
 
         // Soft delete (desactivar)
-        await supabase
+        const { error } = await supabase
             .from('business_memberships')
             .update({
                 status: 'disabled',
@@ -234,14 +258,17 @@ export default function TeamPage() {
             })
             .eq('id', member.id)
 
+        if (error) toast.error('No se pudo quitar el acceso.')
+        else toast.success('Acceso retirado')
         loadTeam()
     }
 
     const handleResendInvite = async (member: TeamMember) => {
-        // TODO: Implementar reenvío de email
+        // El reenvío no está implementado en el servidor: se informa con honestidad
+        // (antes se mostraba "Invitación reenviada" sin enviar nada).
         await alert({
-            title: 'Invitación reenviada',
-            message: `Se reenviará la invitación a ${member.invited_email}`,
+            title: 'Reenvío no disponible',
+            message: `Todavía no es posible reenviar invitaciones. Comparte con ${member.invited_email || 'esta persona'} sus datos de acceso directamente.`,
             variant: 'primary'
         })
     }
@@ -251,292 +278,153 @@ export default function TeamPage() {
         if (member.user_id === userId && currentUserEmail) {
             return currentUserEmail
         }
-        return member.user?.email || member.invited_email || 'Sin email'
+        return member.user?.email || member.invited_email || 'Sin correo'
     }
 
     const getMemberName = (member: TeamMember) => {
         return member.user?.raw_user_meta_data?.full_name || getMemberEmail(member)
     }
 
-
     if (!isOwner) {
         return (
-            <div className="team-page">
-                <div className="card empty-state">
-                    <h3>No tienes acceso</h3>
-                    <p className="text-muted">Solo el dueño puede gestionar el equipo.</p>
-                    <Link href="/dashboard" className="btn btn-primary">
-                        Volver al inicio
-                    </Link>
-                </div>
-            </div>
+            <Page>
+                <EmptyState icon="lock" title="No tienes acceso a esta sección" description="Solo el propietario puede gestionar el equipo." />
+            </Page>
         )
     }
 
     if (loading) {
-        return (
-            <div className="team-page">
-                <div className="page-header">
-                    <h1>Mi Equipo</h1>
-                </div>
-                <div className="card">
-                    <p className="text-muted">Cargando equipo...</p>
-                </div>
-            </div>
-        )
+        return <Page><PageHeader title="Equipo" /><LoadingState label="Cargando equipo…" /></Page>
     }
 
-    const activeCount = members.filter(m => m.status !== 'disabled').length
+    const visibleMembers = members.filter(m => m.status !== 'disabled')
+    const activeCount = visibleMembers.length
+
+    const memberActions = (member: TeamMember) => member.status === 'pending' ? (
+        <Button size="sm" variant="secondary" onClick={() => handleResendInvite(member)}>Reenviar</Button>
+    ) : member.role !== 'OWNER' ? (
+        <>
+            <Button size="sm" variant="secondary" onClick={() => { setEditingMember(member); setEditRole(member.role) }}>Cambiar rol</Button>
+            <Button size="sm" variant="danger-tinted" onClick={() => handleRemoveAccess(member)}>Quitar</Button>
+        </>
+    ) : null
 
     return (
-        <div className="team-page">
-            <div className="page-header">
-                <div>
-                    <Link href="/dashboard" className="back-link">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="15 18 9 12 15 6"></polyline>
-                        </svg>
-                        Volver
-                    </Link>
-                    <h1>Mi Equipo</h1>
-                    <p className="text-muted">
-                        {businessName} • {activeCount} personas
-                    </p>
-                </div>
-                <button
-                    className="btn btn-primary"
-                    onClick={() => setShowCreateModal(true)}
-                >
-                    + Agregar empleado
-                </button>
+        <Page>
+            <PageHeader
+                title="Equipo"
+                subtitle={`${businessName ? businessName + ' · ' : ''}${activeCount} ${activeCount === 1 ? 'persona' : 'personas'}`}
+                actions={<Button variant="primary" leadingIcon="plus" onClick={() => { setCreateError(null); setShowCreateModal(true) }}>Agregar empleado</Button>}
+            />
 
-            </div>
+            <DataTable<TeamMember>
+                caption="Miembros del equipo"
+                rows={visibleMembers}
+                rowKey={(m) => m.id}
+                empty={<EmptyState icon="users" title="Aún no hay empleados" description="Agrega a tu equipo para que cada quien entre con su propia cuenta." />}
+                columns={[
+                    {
+                        key: 'person', header: 'Persona', render: (m) => (
+                            <span className="team-person">
+                                <Avatar name={getMemberName(m)} size="sm" />
+                                <span className="team-person__text">
+                                    <strong>{getMemberName(m)}</strong>
+                                    <span>{getMemberEmail(m)}</span>
+                                </span>
+                            </span>
+                        ),
+                    },
+                    { key: 'role', header: 'Rol', render: (m) => <Badge tone={m.role === 'OWNER' ? 'accent' : 'neutral'}>{ROLES_DISPLAY[m.role]}</Badge> },
+                    { key: 'status', header: 'Estado', render: (m) => <StatusIndicator tone={STATUS_DISPLAY[m.status].tone} label={STATUS_DISPLAY[m.status].label} /> },
+                    { key: 'actions', header: <span className="sr-only">Acciones</span>, render: (m) => <span className="team-actions">{memberActions(m)}</span> },
+                ]}
+                renderMobile={(m) => (
+                    <div className="ui-row team-row">
+                        <span className="ui-row__icon"><Avatar name={getMemberName(m)} size="sm" /></span>
+                        <span className="ui-row__main">
+                            <span className="ui-row__title" style={{ display: 'block' }}>{getMemberName(m)}</span>
+                            <span className="ui-row__subtitle" style={{ display: 'block' }}>{ROLES_DISPLAY[m.role]} · {STATUS_DISPLAY[m.status].label}</span>
+                        </span>
+                        <span className="team-actions">{memberActions(m)}</span>
+                    </div>
+                )}
+            />
 
-            {/* Tabla de equipo */}
-            <div className="card">
-                <table className="team-table">
-                    <thead>
-                        <tr>
-                            <th>Persona</th>
-                            <th>Rol</th>
-                            <th>Estado</th>
-                            <th>Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {members.filter(m => m.status !== 'disabled').map(member => (
-                            <tr key={member.id}>
-                                <td>
-                                    <div className="member-info">
-                                        <span className="member-avatar">
-                                            {getMemberName(member).charAt(0).toUpperCase()}
-                                        </span>
-                                        <div className="member-details">
-                                            <span className="member-name">{getMemberName(member)}</span>
-                                            <span className="member-email">{getMemberEmail(member)}</span>
-                                        </div>
-                                    </div>
-                                </td>
+            {/* Crear empleado */}
+            <Modal
+                open={showCreateModal}
+                onClose={() => setShowCreateModal(false)}
+                title="Agregar empleado"
+                description="Entrará con su propio correo o teléfono y la contraseña que definas."
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={() => setShowCreateModal(false)}>Cancelar</Button>
+                        <Button
+                            variant="primary"
+                            onClick={handleCreateMember}
+                            loading={creating}
+                            disabled={!newName || !newPassword || (!newEmail && !newPhone)}
+                        >
+                            Agregar empleado
+                        </Button>
+                    </>
+                }
+            >
+                <form className="ui-form" onSubmit={(e) => { e.preventDefault(); handleCreateMember() }}>
+                    {createError && <InlineAlert tone="danger">{createError}</InlineAlert>}
 
-                                <td>
-                                    <span className={`role-badge ${member.role.toLowerCase()}`}>
-                                        {ROLES_DISPLAY[member.role]}
-                                    </span>
-                                </td>
-                                <td>
-                                    <span className={`status-badge ${STATUS_DISPLAY[member.status].color}`}>
-                                        {STATUS_DISPLAY[member.status].label}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div className="member-actions">
-                                        {member.status === 'pending' ? (
-                                            <button
-                                                className="btn btn-sm btn-secondary"
-                                                onClick={() => handleResendInvite(member)}
-                                            >
-                                                Reenviar
-                                            </button>
-                                        ) : member.role !== 'OWNER' ? (
-                                            <>
-                                                <button
-                                                    className="btn btn-sm btn-secondary"
-                                                    onClick={() => {
-                                                        setEditingMember(member)
-                                                        setNewRole(member.role)
-                                                    }}
-                                                >
-                                                    Cambiar rol
-                                                </button>
-                                                <button
-                                                    className="btn btn-sm btn-danger"
-                                                    onClick={() => handleRemoveAccess(member)}
-                                                >
-                                                    Quitar
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <span className="text-muted">—</span>
-                                        )}
-                                    </div>
-                                </td>
-                            </tr>
+                    <FormField label="Nombre completo" htmlFor="tm-name">
+                        <Input id="tm-name" placeholder="Ej. Juan Pérez" value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="off" data-autofocus />
+                    </FormField>
+
+                    <div className="ui-form-row">
+                        <FormField label="Correo" htmlFor="tm-email" optional>
+                            <Input id="tm-email" type="email" placeholder="correo@ejemplo.com" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} autoComplete="off" />
+                        </FormField>
+                        <FormField label="Teléfono" htmlFor="tm-phone" optional>
+                            <Input id="tm-phone" type="tel" inputMode="tel" placeholder="55 1234 5678" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} autoComplete="off" />
+                        </FormField>
+                    </div>
+                    <p className="ui-hint">Se usa el correo o el teléfono para iniciar sesión. Indica al menos uno.</p>
+
+                    <FormField label="Contraseña" htmlFor="tm-pass" hint="Mínimo 6 caracteres. El empleado puede cambiarla después.">
+                        <Input id="tm-pass" type="password" placeholder="Contraseña inicial" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
+                    </FormField>
+
+                    <FormField label={`Rol en ${businessName || 'el negocio'}`} htmlFor="tm-role" hint={ROLE_HELP[newRole]}>
+                        <Select id="tm-role" value={newRole} onChange={(e) => setNewRole(e.target.value as Role)}>
+                            {ROLES_INVITABLE.map(role => (
+                                <option key={role} value={role}>{ROLES_DISPLAY[role]}</option>
+                            ))}
+                        </Select>
+                    </FormField>
+                    <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+                </form>
+            </Modal>
+
+            {/* Cambiar rol */}
+            <Modal
+                open={!!editingMember}
+                onClose={() => setEditingMember(null)}
+                size="sm"
+                title="Cambiar rol"
+                description={editingMember ? `${getMemberName(editingMember)} actualmente es ${ROLES_DISPLAY[editingMember.role]}.` : undefined}
+                footer={
+                    <>
+                        <Button variant="secondary" onClick={() => setEditingMember(null)}>Cancelar</Button>
+                        <Button variant="primary" onClick={handleChangeRole} loading={savingRole} disabled={!!editingMember && editRole === editingMember.role}>Guardar cambio</Button>
+                    </>
+                }
+            >
+                <FormField label="Nuevo rol" htmlFor="tm-edit-role" hint={ROLE_HELP[editRole]}>
+                    <Select id="tm-edit-role" value={editRole} onChange={(e) => setEditRole(e.target.value as Role)} data-autofocus>
+                        {ROLES_INVITABLE.map(role => (
+                            <option key={role} value={role}>{ROLES_DISPLAY[role]}</option>
                         ))}
-                    </tbody>
-                </table>
-            </div>
+                    </Select>
+                </FormField>
+            </Modal>
 
-            {/* Modal Crear Empleado */}
-            {showCreateModal && (
-                <div className="modal-overlay" onClick={() => setShowCreateModal(false)}>
-                    <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h2>Agregar empleado</h2>
-                            <button className="modal-close" onClick={() => setShowCreateModal(false)}>&times;</button>
-                        </div>
-
-                        <div className="modal-body">
-                            {createError && (
-                                <div className="alert alert-danger">{createError}</div>
-                            )}
-
-                            <div className="form-group">
-                                <label className="form-label">Nombre completo</label>
-                                <input
-                                    type="text"
-                                    className="form-input"
-                                    placeholder="Ej: Juan Pérez"
-                                    value={newName}
-                                    onChange={(e) => setNewName(e.target.value)}
-                                    autoFocus
-                                />
-                            </div>
-
-                            <div className="form-row">
-                                <div className="form-group">
-                                    <label className="form-label">Email (opcional)</label>
-                                    <input
-                                        type="email"
-                                        className="form-input"
-                                        placeholder="correo@ejemplo.com"
-                                        value={newEmail}
-                                        onChange={(e) => setNewEmail(e.target.value)}
-                                    />
-                                </div>
-                                <div className="form-group">
-                                    <label className="form-label">Teléfono (opcional)</label>
-                                    <input
-                                        type="tel"
-                                        className="form-input"
-                                        placeholder="55 1234 5678"
-                                        value={newPhone}
-                                        onChange={(e) => setNewPhone(e.target.value)}
-                                    />
-                                </div>
-                            </div>
-                            <span className="form-hint">Se usa el email o teléfono para iniciar sesión</span>
-
-                            <div className="form-group mt-sm">
-                                <label className="form-label">Contraseña</label>
-                                <input
-                                    type="password"
-                                    className="form-input"
-                                    placeholder="Mínimo 6 caracteres"
-                                    value={newPassword}
-                                    onChange={(e) => setNewPassword(e.target.value)}
-                                />
-                                <span className="form-hint">El empleado puede cambiarla después</span>
-                            </div>
-
-                            <div className="form-group">
-                                <label className="form-label">Rol en {businessName}</label>
-                                <select
-                                    className="form-select"
-                                    value={newRole}
-                                    onChange={(e) => setNewRole(e.target.value as Role)}
-                                >
-                                    {ROLES_INVITABLE.map(role => (
-                                        <option key={role} value={role}>
-                                            {ROLES_DISPLAY[role]}
-                                        </option>
-                                    ))}
-                                </select>
-                                <div className="role-description">
-                                    {newRole === 'CASHIER' && 'Puede crear órdenes, cobrar y ver la caja'}
-                                    {newRole === 'KITCHEN' && 'Solo ve la pantalla de cocina'}
-                                    {newRole === 'INVENTORY' && 'Puede gestionar inventario y proveedores'}
-                                    {newRole === 'ADMIN' && 'Puede hacer todo excepto gestionar equipo'}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="modal-footer">
-                            <button
-                                className="btn btn-ghost"
-                                onClick={() => setShowCreateModal(false)}
-                            >
-                                Cancelar
-                            </button>
-                            <button
-                                className="btn btn-primary"
-                                onClick={handleCreateMember}
-                                disabled={creating || !newName || !newPassword || (!newEmail && !newPhone)}
-                            >
-                                {creating ? 'Creando...' : 'Agregar empleado'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-
-            {/* Modal Cambiar Rol */}
-            {editingMember && (
-                <div className="modal-overlay" onClick={() => setEditingMember(null)}>
-                    <div className="modal-content" onClick={e => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h3 className="modal-title">Cambiar rol</h3>
-                            <button className="btn btn-icon" onClick={() => setEditingMember(null)}>✕</button>
-                        </div>
-                        <div className="modal-body">
-                            <p className="text-muted">
-                                {getMemberName(editingMember)} actualmente es <strong>{ROLES_DISPLAY[editingMember.role]}</strong>
-                            </p>
-
-                            <div className="form-group">
-                                <label className="form-label">Nuevo rol</label>
-                                <select
-                                    className="form-select"
-                                    value={editRole}
-                                    onChange={(e) => setEditRole(e.target.value as Role)}
-                                >
-
-                                    {ROLES_INVITABLE.map(role => (
-                                        <option key={role} value={role}>
-                                            {ROLES_DISPLAY[role]}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="modal-footer">
-                            <button
-                                className="btn btn-ghost"
-                                onClick={() => setEditingMember(null)}
-                            >
-                                Cancelar
-                            </button>
-                            <button
-                                className="btn btn-primary"
-                                onClick={handleChangeRole}
-                            >
-                                Guardar cambio
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
             <LimitReachedModal
                 open={showLimitModal}
                 onClose={() => setShowLimitModal(false)}
@@ -544,6 +432,6 @@ export default function TeamPage() {
                 info={limitInfo}
                 showPlanLink={currentUserRole === 'OWNER'}
             />
-        </div>
+        </Page>
     )
 }

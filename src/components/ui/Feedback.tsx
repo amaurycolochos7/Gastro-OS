@@ -112,9 +112,10 @@ export function StatusIndicator({ tone = 'neutral', label, pulse }: { tone?: Sta
     )
 }
 
-export function ProgressBar({ value, max, label }: { value: number; max: number; label: string }) {
+/** `usage`: colorea en ámbar (≥80 %) y rojo (100 %) — para cupos/límites. Las participaciones usan el acento. */
+export function ProgressBar({ value, max, label, usage }: { value: number; max: number; label: string; usage?: boolean }) {
     const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0
-    const tone = pct >= 100 ? 'danger' : pct >= 80 ? 'warning' : ''
+    const tone = !usage ? '' : pct >= 100 ? 'danger' : pct >= 80 ? 'warning' : ''
     return (
         <div className={['ui-progress', tone && `ui-progress--${tone}`].filter(Boolean).join(' ')} role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
             <div className="ui-progress__bar" style={{ width: `${pct}%` }} />

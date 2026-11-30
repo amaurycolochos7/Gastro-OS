@@ -46,7 +46,7 @@ export function LimitReachedModal({
                     <p className="limit-reached__text">{message}</p>
                     <div className="limit-reached__meter">
                         <span className="tabular">{info.current} de {info.limit}</span>
-                        <ProgressBar value={Math.min(info.current, info.limit)} max={Math.max(1, info.limit)} label={`Uso de ${getLimitLabel(type)}`} />
+                        <ProgressBar value={Math.min(info.current, info.limit)} max={Math.max(1, info.limit)} label={`Uso de ${getLimitLabel(type)}`} usage />
                     </div>
                     <p className="limit-reached__help">Contacta soporte para ampliar tu plan.</p>
                 </div>
