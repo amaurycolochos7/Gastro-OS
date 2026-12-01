@@ -81,6 +81,21 @@ function forms(w: string): string[] {
     return out
 }
 
+function levenshtein(a: string, b: string): number {
+    const prev: number[] = []
+    for (let j = 0; j <= b.length; j++) prev[j] = j
+    for (let i = 1; i <= a.length; i++) {
+        let diag = prev[0]
+        prev[0] = i
+        for (let j = 1; j <= b.length; j++) {
+            const tmp = prev[j]
+            prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1))
+            diag = tmp
+        }
+    }
+    return prev[b.length]
+}
+
 /** ¿La palabra dicha corresponde a la palabra del menú? (plural, una letra de diferencia). */
 function sameWord(heard: string, menu: string): boolean {
     const fa = forms(heard), fb = forms(menu)
@@ -88,6 +103,7 @@ function sameWord(heard: string, menu: string): boolean {
     const a = singular(heard), b = singular(menu)
     if (a === b) return true
     if (a.length >= 5 && b.length >= 5 && editDistanceLe1(a, b)) return true
+    if (a.length >= 6 && b.length >= 6 && levenshtein(a, b) <= 2) return true
     // "coca" ↔ "cocacola", "hambur" ↔ "hamburguesa"
     if (a.length >= 4 && b.length >= 6 && b.indexOf(a) === 0) return true
     return false
@@ -144,7 +160,10 @@ const capFirst = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
 const RE_PHONE = /(?:\+?\s*52[\s-]*)?(\d[\d\s.-]{8,18}\d)/g
 const RE_PHONE_LEAD = /(?:(?:y\s+)?(?:el|su|mi)\s+)?(?:numero|telefono|tel|cel|celular|whatsapp|whats)(?:\s+(?:de\s+)?(?:telefono|celular|contacto|whatsapp))?(?:\s+es)?(?:\s+el)?[\s:]*$/
 const RE_PAY = /(?:va\s+a\s+pagar|me\s+va\s+a\s+pagar|pagara|pagaria|paga|pagar|pago|trae|tiene)\s+con\s+|\bcon\s+(?:un\s+)?billete\s+(?:de\s+)?|(?:lleva(?:le)?|llevar|llevale)\s+cambio\s+(?:de|para)\s+|cambio\s+(?:de|para)\s+/g
-const RE_NAME = /(?:a\s+nombre\s+de|se\s+llama|de\s+parte\s+de|el\s+cliente\s+es|la\s+clienta\s+es|nombre\s+(?:del\s+cliente\s+)?es|es\s+para)\s+/g
+const RE_NAME = /(?:a\s+nombre\s+de|al\s+nombre\s+de|(?:con\s+)?nombre\s+de|se\s+llama|de\s+parte\s+de|el\s+cliente\s+es|la\s+clienta\s+es|nombre\s+(?:del\s+cliente\s+)?es|es\s+para|pedido\s+(?:es\s+)?(?:para|de)|orden\s+(?:es\s+)?para|para\s+(?:el\s+senor|la\s+senora|la\s+senorita|el\s+joven|don|dona))\s+/g
+/** Palabras de dígitos dichas una por una al dictar un teléfono ("nueve seis uno…") */
+const DIGIT_WORDS: Record<string, string> = { cero: '0', uno: '1', una: '1', un: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5', seis: '6', siete: '7', ocho: '8', nueve: '9' }
+const RE_PHONE_MARK = /\b(?:numero|telefono|tel|cel|celular|whatsapp|whats)\b(?:\s+(?:de\s+)?(?:telefono|celular|contacto|whatsapp))?(?:\s+es)?(?:\s+el)?[\s:]*/g
 const RE_TABLE = /\bmesa\s+(?:numero\s+)?(\d+|[a-z]+)/g
 const RE_ADDRESS = /(?:va\s+a\s+quedar\s+en|va\s+a\s+ser\s+en|queda\s+en|se\s+entrega\s+en|entregar(?:lo|la|los|las)?\s+en|entrega\s+en|llevar(?:lo|la|los|las|selo|sela)?\s+a|mandar(?:lo|la|los|las)?\s+a|enviar(?:lo|la|los|las)?\s+a|la\s+direccion\s+es|direccion|domicilio\s+(?:es|en)|vive\s+en|a\s+la\s+casa\s+de|en\s+la\s+casa\s+de|en\s+casa\s+de|a\s+casa\s+de|calle|avenida|colonia|barrio|fraccionamiento|privada|andador)\b/g
 const RE_REFERENCE = /\b(?:por\s+donde|cerca\s+de|frente\s+a|enfrente\s+de|junto\s+a|a\s+un\s+lado\s+de|al\s+lado\s+de|enseguida\s+de|atras\s+de|detras\s+de|esquina\s+con|a\s+la\s+vuelta|mas\s+abajo|mas\s+arriba|porton|reja|casa\s+(?:de\s+)?color|casa\s+(?:azul|verde|blanca|amarilla|roja|rosa|rosada|naranja|gris|cafe|morada|beige|de\s+dos\s+pisos))\b/
@@ -160,7 +179,7 @@ const FILLER = new Set([
     'todas', 'todos', 'ellas', 'ellos', 'pues', 'bueno', 'porfa', 'por', 'favor', 'tambien', 'ademas', 'quiero',
     'quiere', 'dame', 'deme', 'me', 'das', 'da', 'pone', 'pones', 'manda', 'mandas', 'pedido', 'orden', 'ordenes',
     'mas', 'otra', 'otro', 'otras', 'otros', 'resto', 'demas', 'le', 'les', 'lo', 'una', 'uno', 'un', 'unas', 'unos',
-    'ok', 'okay', 'entonces', 'este', 'eh', 'mm', 'aja', 'oye', 'mira', 'hola', 'listo', 'nada', 'mas', 'ya', 'seria', 'serian',
+    'su', 'mi', 'tu', 'sus', 'ok', 'okay', 'entonces', 'este', 'eh', 'mm', 'aja', 'oye', 'mira', 'hola', 'listo', 'nada', 'mas', 'ya', 'seria', 'serian',
 ])
 
 const NOTE_START = /^(sin|con|extra|bien|poco|poca|mucho|mucha|doble|aparte|separad|light|natural|frio|fria|caliente|tibi|sola|solo|puro|pura|nada|todo|que|mitad|media)/
@@ -206,6 +225,34 @@ export function parseVoiceOrder(raw: string, products: CatalogProduct[]): VoiceD
         take({ start: m.index - (lead ? lead[0].length : 0), end: m.index + m[0].length })
     }
 
+    // 1b) Si no hubo 10 dígitos seguidos: lo que venga después de "número / teléfono", aunque se
+    //     haya dicho en palabras ("nueve seis uno…") o falten dígitos (se marca para revisar).
+    if (!draft.phone) {
+        RE_PHONE_MARK.lastIndex = 0
+        for (let m = RE_PHONE_MARK.exec(f); m; m = RE_PHONE_MARK.exec(f)) {
+            const start = m.index + m[0].length
+            const re = /[a-z0-9]+/g
+            re.lastIndex = start
+            let digits = ''
+            let end = start
+            for (let t = re.exec(f); t; t = re.exec(f)) {
+                const w = t[0]
+                if (/^\d+$/.test(w)) digits += w
+                else if (DIGIT_WORDS[w] !== undefined) digits += DIGIT_WORDS[w]
+                else if (w === 'y' || w === 'guion') { /* separador */ }
+                else break
+                end = t.index + w.length
+                if (digits.length >= 12) break
+            }
+            if (digits.length === 12 && digits.indexOf('52') === 0) digits = digits.slice(2)
+            if (digits.length >= 7) {
+                draft.phone = digits
+                take({ start: m.index, end })
+                break
+            }
+        }
+    }
+
     // 2) Con cuánto paga
     RE_PAY.lastIndex = 0
     for (let m = RE_PAY.exec(f); m; m = RE_PAY.exec(f)) {
@@ -246,7 +293,7 @@ export function parseVoiceOrder(raw: string, products: CatalogProduct[]): VoiceD
         re.lastIndex = start
         for (let w = re.exec(f); w && words.length < 3; w = re.exec(f)) {
             const token = w[0].replace(/[^a-zñ]/g, '')
-            if (!token || NAME_STOP.has(token) || used[w.index]) break
+            if (!token || NAME_STOP.has(token) || used[w.index] || UNITS[token] !== undefined) break
             words.push(text.slice(w.index, w.index + w[0].length).replace(/[,.;:]+$/, ''))
             end = w.index + w[0].length
         }
@@ -293,6 +340,42 @@ export function parseVoiceOrder(raw: string, products: CatalogProduct[]): VoiceD
         draft.reference = capFirst(cleanSpaces(ref))
         draft.serviceType = 'delivery'
         break
+    }
+
+    // 4b) Sin "a nombre de": 2–4 palabras seguidas con mayúscula (nombre propio) que no sean del
+    //     menú ni de una dirección: "…grandes de Mauri Gordillo Macán, el número…"
+    if (!draft.customerName) {
+        const menuWords = new Set<string>()
+        for (const p of products) {
+            for (const w of fold(`${p.name} ${p.categoryName || ''}`).split(' ')) if (w) menuWords.add(singular(w))
+        }
+        const NOT_NAME = /^(calle|avenida|av|colonia|col|barrio|privada|fraccionamiento|casa|esquina|mesa|el|la|los|las|de|del|y|va|van|una|uno|un|con|sin|para|por|es|son|pedido|orden|hola|buenas|buenos|numero|telefono)$/
+        const re = /[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+/g
+        for (let m = re.exec(text); m; m = re.exec(text)) {
+            const run: { s: number; e: number; w: string }[] = []
+            let r: RegExpExecArray | null = m
+            let last = m.index - 1
+            while (r && (run.length === 0 || /^\s+$/.test(text.slice(last, r.index)))) {
+                const fw = foldKeep(r[0])
+                if (used[r.index] || NOT_NAME.test(fw) || menuWords.has(singular(fw))) break
+                run.push({ s: r.index, e: r.index + r[0].length, w: r[0] })
+                last = r.index + r[0].length
+                r = re.exec(text)
+            }
+            // Una palabra al inicio de una oración no cuenta (la mayúscula es por la oración)
+            const startsSentence = run.length > 0 && /(^|[.!?]\s*)$/.test(text.slice(0, run[0].s))
+            const names = startsSentence ? run.slice(1) : run
+            if (names.length >= 2 && names.length <= 4) {
+                draft.customerName = names.map((x) => x.w).join(' ')
+                // También el "de" / "para" de antes: "…grandes de Mauri…"
+                const before = f.slice(Math.max(0, names[0].s - 6), names[0].s)
+                const lead = before.match(/(de|para|a)\s+$/)
+                take({ start: names[0].s - (lead ? lead[0].length : 0), end: names[names.length - 1].e })
+                break
+            }
+            if (!r) break
+            if (r !== m) re.lastIndex = r.index
+        }
     }
 
     // 6) Tipo de servicio (si la dirección no lo decidió)
@@ -368,6 +451,12 @@ function parseItems(text: string, f: string, used: boolean[], catalog: IndexedPr
             if (isRest || /^(otra|otro)$/.test(t.w)) {
                 cur = { qty: isRest ? null : 1, qtyWord: t.w, words: [], sub: isRest ? 'rest' : (prev && /^(la|el)$/.test(prev.w) ? 'one' : null) }
                 mentions.push(cur)
+                const after = isRest ? readNumber(toks.slice(i + 1).map((x) => (x ? x.w : '')), 0) : null
+                if (after && after.value > 0 && after.value <= 60) {
+                    cur.qty = after.value
+                    cur.qtyWord = `${t.w} ${toks.slice(i + 1, i + 1 + after.len).map((x) => (x ? x.orig : '')).join(' ')}`
+                    i += after.len
+                }
                 continue
             }
             if (numIsQty && num) {
@@ -415,7 +504,7 @@ function parseItems(text: string, f: string, used: boolean[], catalog: IndexedPr
         const looksLikeSpec = base && (notes ? NOTE_START.test(foldKeep(notes)) || m.sub !== null : m.sub === 'rest')
         if (base && looksLikeSpec) {
             const remaining = base.total - base.specified
-            const qty = m.sub === 'rest' ? Math.max(1, remaining) : (m.qty || 1)
+            const qty = m.sub === 'rest' ? (m.qty || Math.max(1, remaining)) : (m.qty || 1)
             const spec: VoiceItem = {
                 productId: base.item.productId, quantity: qty, notes, heard, alternatives: base.item.alternatives,
             }
@@ -452,8 +541,11 @@ function matchProduct(words: Tok[], catalog: IndexedProduct[]): { productId: str
     const fixed = words.find((w) => w.product !== undefined)
     if (fixed && fixed.product !== undefined) {
         const matched: number[] = []
-        words.forEach((w, i) => { if (w.product === fixed.product) matched.push(i) })
-        return { productId: catalog[fixed.product].p.id, alternatives: [], matched }
+        const cat = catalog[fixed.product]
+        words.forEach((w, i) => {
+            if (w.product === fixed.product || (w.product === undefined && cat.catTokens.some((ct) => sameWord(w.w, ct)))) matched.push(i)
+        })
+        return { productId: cat.p.id, alternatives: [], matched }
     }
     let best: { idx: number; score: number; nameHits: number; matched: number[] }[] = []
     let bestScore = 0

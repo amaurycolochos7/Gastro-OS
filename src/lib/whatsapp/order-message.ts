@@ -2,6 +2,7 @@
 // orden. Lo usan el worker (envío automático desde wa_outbox) y "Reenviar resumen" del POS.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { DEFAULT_TEMPLATES, renderTemplate, type ServiceType, type WaKind } from './templates'
+import { customerItemName } from '@/lib/print/item-label'
 
 export type OrderMessage =
     | { ok: true; body: string; phone: string | null; createdAt: string }
@@ -21,7 +22,7 @@ export async function buildOrderMessage(
             .eq('business_id', businessId)
             .maybeSingle(),
         db.from('wa_settings').select('*').eq('business_id', businessId).maybeSingle(),
-        db.from('order_items').select('name_snapshot, quantity, price_snapshot, notes').eq('order_id', orderId).eq('business_id', businessId),
+        db.from('order_items').select('name_snapshot, quantity, price_snapshot, notes, products(categories(name))').eq('order_id', orderId).eq('business_id', businessId),
     ])
 
     if (!order) return { ok: false, reason: 'no-order', message: 'La orden ya no existe.' }
@@ -35,7 +36,11 @@ export async function buildOrderMessage(
     }
 
     const list = (items ?? []).map(i => ({
-        name: i.name_snapshot as string,
+        // "Grande" → "Hamburguesa Grande": que el cliente entienda qué pidió
+        name: customerItemName(
+            i.name_snapshot as string,
+            (i.products as unknown as { categories: { name: string } | null } | null)?.categories?.name ?? null,
+        ),
         quantity: Number(i.quantity),
         price: Number(i.price_snapshot),
         notes: i.notes as string | null,
