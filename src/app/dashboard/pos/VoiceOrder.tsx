@@ -83,6 +83,9 @@ export function VoiceOrderModal({
     // Grabación (MediaRecorder) → transcripción en el servidor
     const mediaRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: ReturnType<typeof setTimeout> | null } | null>(null)
     const [transcribing, setTranscribing] = useState(false)
+    // Paso 2: la IA interpreta lo transcrito contra el menú (si falla, reglas locales)
+    const [understanding, setUnderstanding] = useState(false)
+    const busy = transcribing || understanding
     const [seconds, setSeconds] = useState(0)
     const pcmRef = useRef<{ rec: PcmRecorder; timer: ReturnType<typeof setTimeout> | null } | null>(null)
     const engine: 'record' | 'pcm' | 'speech' | 'none' = useMemo(() => {
@@ -244,7 +247,7 @@ export function VoiceOrderModal({
             const combined = finalText.trim() ? `${finalText.trim()} ${text}` : text
             setFinalText(combined)
             // Directo a la revisión: ahí se corrige lo que haga falta
-            interpretText(combined)
+            void interpretText(combined)
         } catch {
             setMicError('Sin conexión: no se pudo transcribir. Revisa el internet e inténtalo de nuevo.')
         } finally {
@@ -296,16 +299,40 @@ export function VoiceOrderModal({
 
     const fullText = `${finalText}${interim ? ` ${interim}` : ''}`.trim()
 
-    function interpretText(text: string) {
-        const d = parseVoiceOrder(text, catalog)
+    function showDraft(d: VoiceDraft) {
         setDraft(d)
         setService(d.serviceType || (d.address ? 'delivery' : defaultService))
         setStep('review')
     }
 
+    /** IA primero (entiende el habla natural); si no responde, el intérprete local. */
+    async function interpretText(text: string) {
+        setUnderstanding(true)
+        try {
+            const res = await fetch('/api/pos/voice/parse', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text }),
+            })
+            const data = await res.json().catch(() => ({})) as { draft?: VoiceDraft }
+            if (res.ok && data.draft && Array.isArray(data.draft.items)) {
+                // Solo productos que existen en el menú cargado en esta pantalla
+                const known = new Set(products.map((p) => p.id))
+                const items = data.draft.items
+                    .map((it) => ({ ...it, alternatives: (it.alternatives || []).filter((id) => known.has(id)) }))
+                    .filter((it) => (it.productId && known.has(it.productId)) || it.alternatives.length)
+                showDraft({ ...data.draft, items })
+                return
+            }
+        } catch { /* sin conexión: reglas locales */ } finally {
+            setUnderstanding(false)
+        }
+        showDraft(parseVoiceOrder(text, catalog))
+    }
+
     const interpret = () => {
         if (listening) stopListening()
-        interpretText(fullText)
+        void interpretText(fullText)
     }
 
     const patch = (p: Partial<VoiceDraft>) => setDraft((d) => (d ? { ...d, ...p } : d))
@@ -346,7 +373,7 @@ export function VoiceOrderModal({
             footer={step === 'dictate' ? (
                 <>
                     <Button variant="secondary" size="lg" onClick={() => { stopListening(); onClose() }}>Cancelar</Button>
-                    <Button variant="primary" size="lg" onClick={interpret} disabled={!fullText || listening || transcribing}>Revisar pedido</Button>
+                    <Button variant="primary" size="lg" onClick={interpret} disabled={!fullText || listening || busy} loading={understanding}>Revisar pedido</Button>
                 </>
             ) : (
                 <>
@@ -362,13 +389,13 @@ export function VoiceOrderModal({
                     {supported ? (
                         <button
                             type="button"
-                            className={`voice-mic ${listening ? 'is-on' : ''} ${transcribing ? 'is-busy' : ''}`}
+                            className={`voice-mic ${listening ? 'is-on' : ''} ${busy ? 'is-busy' : ''}`}
                             onClick={listening ? stopListening : startListening}
-                            disabled={transcribing}
+                            disabled={busy}
                             aria-pressed={listening}
                             aria-label={listening ? 'Terminar y revisar' : 'Empezar a dictar'}
                         >
-                            {transcribing ? <span className="ui-spinner ui-spinner--lg" aria-hidden="true" /> : <Icon name={listening ? 'stop' : 'mic'} size={32} />}
+                            {busy ? <span className="ui-spinner ui-spinner--lg" aria-hidden="true" /> : <Icon name={listening ? 'stop' : 'mic'} size={32} />}
                         </button>
                     ) : (
                         <InlineAlert tone="info">
@@ -377,7 +404,7 @@ export function VoiceOrderModal({
                     )}
                     {supported && (
                         <p className="voice-status" aria-live="polite">
-                            {transcribing ? 'Convirtiendo a texto…'
+                            {transcribing ? 'Convirtiendo a texto…' : understanding ? 'Entendiendo el pedido…'
                                 : listening ? (recording ? `Grabando ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · toca para terminar` : 'Escuchando… toca para terminar')
                                     : finalText ? 'Toca el micrófono para seguir dictando' : 'Toca el micrófono, di el pedido y vuelve a tocarlo al terminar'}
                         </p>

@@ -119,3 +119,11 @@ Android e iOS 14.3+) y lo transcribe `/api/pos/voice` con el **Whisper de AquíC
   desplegar, hay que reconectar la red** (`docker network connect dokploy-network aquicompras-whisper`).
 - Medido en producción: 21 s de audio → 7 s (12 s si el modelo estaba descargado); webm del navegador → OK.
 - Sin grabadora (iPad iOS 12): se escribe el pedido. Pruebas: `e2e/voice-record.cjs` (micrófono simulado).
+
+### Dictado con IA (1-dic-2026)
+Paso 2 del dictado: `/api/pos/voice/parse` manda lo transcrito y el menú (códigos P1…Pn) a OpenAI con
+JSON Schema estricto (solo productos del menú). Modelo `gpt-4.1` (`OPENAI_MODEL`), clave de JW Reminders
+copiada por el usuario a las variables de GastroOS. Si no hay clave o falla, el navegador usa el intérprete
+local (`voice-order.ts`). Comparación con 3 dictados difíciles (`e2e/ai-probe.cjs`): gpt-4.1, gpt-4o y
+gpt-4.1-mini aciertan todo; gpt-4o-mini y gpt-5.4(-mini/-nano) fallaron cantidades o teléfono. Prueba de la
+pantalla: `e2e/voice-ai.cjs`.
