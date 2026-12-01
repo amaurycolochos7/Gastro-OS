@@ -44,6 +44,7 @@ export const metadata: Metadata = {
  *   que genera postcss/legacy-safari.cjs.
  * - `--app-h`: alto visible real (window.innerHeight). En Safari de iPad
  *   100vh incluye zonas tapadas por la barra del navegador.
+ * - Guarda el aviso "Instalar app" de Chrome/Edge para el botón del menú (lib/offline/install.ts).
  */
 const BOOT_SCRIPT = `(function(){var d=document.documentElement;
 try{var f=document.createElement('div');f.style.display='flex';f.style.flexDirection='column';f.style.rowGap='1px';f.style.position='absolute';f.style.visibility='hidden';
@@ -52,7 +53,8 @@ var ok=f.scrollHeight===1;d.removeChild(f);if(!ok)d.className+=' no-flexgap';}ca
 function h(){d.style.setProperty('--app-h',window.innerHeight+'px');}
 h();window.addEventListener('resize',h);window.addEventListener('orientationchange',function(){setTimeout(h,300);});
 document.addEventListener('webkitfullscreenchange',function(){setTimeout(h,300);});
-document.addEventListener('fullscreenchange',function(){setTimeout(h,300);});})();`;
+document.addEventListener('fullscreenchange',function(){setTimeout(h,300);});
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__gosBIP=e;});})();`;
 
 export default function RootLayout({
   children,

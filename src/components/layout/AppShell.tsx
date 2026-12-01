@@ -7,6 +7,9 @@ import { createClient } from '@/lib/supabase/client'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Icon } from '@/components/ui/Icon'
 import { FullscreenButton } from '@/app/dashboard/components/FullscreenButton'
+import { InstallAppButton } from '@/app/dashboard/components/InstallAppButton'
+import { clearOfflineCopies } from '@/app/dashboard/components/OfflineSupport'
+import { getSyncState } from '@/lib/offline/outbox'
 import { RequireAccess } from './RequireAccess'
 import { ROLE_LABEL, WORKSPACE_ROUTES, visibleGroups, type NavItem } from '@/lib/navigation'
 import type { Role } from '@/lib/types'
@@ -97,8 +100,18 @@ export function AppShell({
     }, [drawerOpen])
 
     const handleLogout = async () => {
-        const ok = await confirm({ title: 'Cerrar sesión', message: '¿Quieres salir de GastroOS en este dispositivo?', confirmText: 'Cerrar sesión', variant: 'danger' })
+        const sync = getSyncState()
+        const unsent = sync.pending + sync.failed.length
+        const ok = await confirm({
+            title: 'Cerrar sesión',
+            message: unsent > 0
+                ? `Hay ${unsent} ${unsent === 1 ? 'cambio hecho' : 'cambios hechos'} sin internet que aún no se suben. Se quedan guardados en este dispositivo y se subirán cuando vuelvas a entrar con internet. ¿Salir de todos modos?`
+                : '¿Quieres salir de GastroOS en este dispositivo?',
+            confirmText: 'Cerrar sesión',
+            variant: 'danger',
+        })
         if (!ok) return
+        await clearOfflineCopies()
         await createClient().auth.signOut()
         router.push('/login')
     }
@@ -156,6 +169,7 @@ export function AppShell({
 
                 <div className="app-sidebar__footer">
                     <div className="app-sidebar__actions">
+                        <InstallAppButton />
                         <FullscreenButton />
                         <button type="button" className="app-nav__item app-sidebar__collapse" onClick={toggleRail} aria-pressed={rail} aria-label={rail ? 'Expandir barra lateral' : 'Contraer barra lateral'} title={rail ? 'Expandir barra lateral' : 'Contraer barra lateral'}>
                             <span className="app-nav__icon"><Icon name="sidebar" size={20} /></span>

@@ -1,0 +1,161 @@
+// Cola de cambios hechos sin internet y su envío automático al volver la conexión.
+// - Se suben en orden. Si falla por red, se detiene y reintenta después (no se pierde nada).
+// - Si el servidor rechaza un cambio (p. ej. la caja ya se cerró), ese cambio y los siguientes de la
+//   misma orden quedan "con error" para revisarlos; los de otras órdenes siguen subiendo.
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { outboxAdd, outboxAll, outboxDelete, outboxPut, type OutboxRecord } from './store'
+import { opOrderId, runOpRemote, OpError, type PosOp } from './pos-ops'
+import { isOnline, markOffline, markOnline, onOnlineChange, startNetWatch } from './net'
+
+export type SyncState = {
+    pending: number
+    failed: OutboxRecord[]
+    syncing: boolean
+    /** Último error pasajero (p. ej. "sin conexión"), solo informativo. */
+    lastError: string | null
+}
+
+let state: SyncState = { pending: 0, failed: [], syncing: false, lastError: null }
+const listeners = new Set<(s: SyncState) => void>()
+const syncedListeners = new Set<(r: { folios: Record<string, string> }) => void>()
+let client: SupabaseClient | null = null
+let running = false
+let again = false
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let retryDelay = 5000
+let started = false
+
+function emit(patch: Partial<SyncState>) {
+    state = { ...state, ...patch }
+    listeners.forEach((l) => { try { l(state) } catch { /* ignorar */ } })
+}
+
+export function getSyncState(): SyncState {
+    return state
+}
+
+export function subscribeSync(l: (s: SyncState) => void): () => void {
+    listeners.add(l)
+    l(state)
+    return () => { listeners.delete(l) }
+}
+
+/** Se llama cuando se subieron cambios (para recargar la lista desde el servidor). */
+export function onSynced(l: (r: { folios: Record<string, string> }) => void): () => void {
+    syncedListeners.add(l)
+    return () => { syncedListeners.delete(l) }
+}
+
+export async function refreshSyncState(): Promise<OutboxRecord[]> {
+    const all = await outboxAll()
+    emit({ pending: all.filter((r) => r.status === 'pending').length, failed: all.filter((r) => r.status === 'failed') })
+    return all
+}
+
+/** Operaciones aún no subidas de un negocio, en orden (para mostrarlas encima de lo del servidor). */
+export async function pendingOps(businessId: string): Promise<PosOp[]> {
+    const all = await outboxAll()
+    return all.filter((r) => r.businessId === businessId).map((r) => r.op)
+}
+
+export async function enqueue(op: PosOp, businessId: string): Promise<void> {
+    await outboxAdd({ businessId, op, createdAt: new Date().toISOString(), status: 'pending', attempts: 0 })
+    await refreshSyncState()
+    scheduleFlush(isOnline() ? 0 : 3000)
+}
+
+/**
+ * ¿Este cambio debe ir a la cola en vez de directo al servidor? Sí, si hay cambios pendientes
+ * (se suben en orden) o si la misma orden tiene un cambio con error.
+ */
+export async function mustQueue(orderId: string): Promise<boolean> {
+    const all = await outboxAll()
+    return all.some((r) => r.status === 'pending' || opOrderId(r.op) === orderId)
+}
+
+export async function hasPending(): Promise<boolean> {
+    const all = await outboxAll()
+    return all.length > 0
+}
+
+export async function retryFailed(): Promise<void> {
+    const all = await outboxAll()
+    for (const r of all) if (r.status === 'failed') await outboxPut({ ...r, status: 'pending', error: undefined })
+    await refreshSyncState()
+    scheduleFlush(0)
+}
+
+export async function discardFailed(seq: number | undefined): Promise<void> {
+    await outboxDelete(seq)
+    await refreshSyncState()
+    syncedListeners.forEach((l) => { try { l({ folios: {} }) } catch { /* ignorar */ } })
+}
+
+function scheduleFlush(ms: number) {
+    if (retryTimer) clearTimeout(retryTimer)
+    retryTimer = setTimeout(() => { retryTimer = null; void flush() }, ms)
+}
+
+export async function flush(): Promise<void> {
+    if (!client) return
+    if (running) { again = true; return }
+    running = true
+    const folios: Record<string, string> = {}
+    let uploaded = 0
+    let stoppedByNetwork = false
+    try {
+        const all = await outboxAll()
+        if (!all.some((r) => r.status === 'pending')) return
+        emit({ syncing: true })
+        const blocked = new Set(all.filter((r) => r.status === 'failed').map((r) => opOrderId(r.op)))
+        for (const rec of all) {
+            if (rec.status !== 'pending') continue
+            const orderId = opOrderId(rec.op)
+            if (blocked.has(orderId)) {
+                await outboxPut({ ...rec, status: 'failed', error: 'Depende de un cambio anterior de la misma orden que no se pudo subir' })
+                continue
+            }
+            try {
+                const r = await runOpRemote(client, rec.op)
+                if (r.folio) folios[orderId] = r.folio
+                await outboxDelete(rec.seq)
+                uploaded += 1
+                markOnline()
+            } catch (e) {
+                const err = e instanceof OpError ? e : new OpError(String((e as Error)?.message || e), true)
+                if (err.transient) {
+                    stoppedByNetwork = true
+                    await outboxPut({ ...rec, attempts: rec.attempts + 1 })
+                    emit({ lastError: err.message })
+                    if (/fetch|network|Load failed|timeout/i.test(err.message)) markOffline()
+                    break
+                }
+                blocked.add(orderId)
+                await outboxPut({ ...rec, status: 'failed', attempts: rec.attempts + 1, error: err.message })
+            }
+        }
+        if (!stoppedByNetwork) { retryDelay = 5000; emit({ lastError: null }) }
+    } finally {
+        running = false
+        const all = await refreshSyncState()
+        emit({ syncing: false })
+        if (uploaded) syncedListeners.forEach((l) => { try { l({ folios }) } catch { /* ignorar */ } })
+        if (again) { again = false; scheduleFlush(0) }
+        else if (stoppedByNetwork || all.some((r) => r.status === 'pending')) {
+            scheduleFlush(retryDelay)
+            retryDelay = Math.min(retryDelay * 2, 60_000)
+        }
+    }
+}
+
+/** Arranca el envío automático (una vez por pestaña). */
+export function startSync(supabase: SupabaseClient): void {
+    client = supabase
+    if (started || typeof window === 'undefined') return
+    started = true
+    startNetWatch()
+    onOnlineChange((on) => { if (on) { retryDelay = 5000; scheduleFlush(500) } })
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleFlush(300) })
+    void refreshSyncState().then((all) => { if (all.some((r) => r.status === 'pending')) scheduleFlush(1000) })
+}

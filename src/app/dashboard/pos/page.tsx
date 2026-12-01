@@ -15,8 +15,15 @@ import { LimitReachedModal } from '@/components/LimitReachedModal'
 import TicketPreview from './TicketPreview'
 import { VoiceOrderModal, type VoiceOrderResult } from './VoiceOrder'
 import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
-import { printOrderTicket, fetchAutoPrint } from '@/lib/print/client'
+import { printOrderTicket, fetchAutoPrint, setPrintingEnabled } from '@/lib/print/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
+import { useDialog } from '@/lib/context/DialogContext'
+import { applyOpLocal, runOpRemote, OpError, type LocalOrder, type LocalOrderItem, type PosOp, type ItemRow, type PaymentRow } from '@/lib/offline/pos-ops'
+import { enqueue, mustQueue, onSynced, pendingOps } from '@/lib/offline/outbox'
+import { isOnline, isTransientError, markOffline, markOnline, onOnlineChange, withTimeout } from '@/lib/offline/net'
+import { newId } from '@/lib/offline/store'
+import { baseKey, openKey, loadCached, saveCached, nextLocalFolio, syncCustomers, searchCustomersLocal, rememberCustomerLocal } from '@/lib/offline/pos-cache'
+import { SyncStatus } from './SyncStatus'
 
 // ── Types ──
 
@@ -26,13 +33,7 @@ interface OrderItem {
     notes?: string
 }
 
-interface OpenOrderItem {
-    name_snapshot: string
-    quantity: number
-    price_snapshot: number
-    notes?: string
-    product_id?: string
-}
+type OpenOrderItem = LocalOrderItem
 
 interface CustomerHit {
     id: string
@@ -49,22 +50,8 @@ const recentAddresses = (c: CustomerHit | null) =>
         .sort((a, b) => String(b.last_used_at ?? '').localeCompare(String(a.last_used_at ?? '')))
 const VISIBLE_ADDRESSES = 2
 
-interface OpenOrder {
-    id: string
-    folio: string
-    table_number: string | null
-    status: string
-    total_snapshot: number | null
-    created_at: string
-    service_type: string | null
-    customer_name?: string | null
-    delivery_address?: string | null
-    delivery_reference?: string | null
-    pay_with?: number | null
-    customer_phone: string | null
-    dispatched_at: string | null
-    items: OpenOrderItem[]
-}
+/** Cuenta abierta (con lo pagado y si tiene cambios sin subir): ver lib/offline/pos-ops.ts */
+type OpenOrder = LocalOrder
 
 interface CompletedOrder {
     folio: string
@@ -86,6 +73,27 @@ type MobileTab = 'catalog' | 'builder' | 'open-orders'
 type RealtimeStatus = 'live' | 'connecting' | 'error'
 
 const OPEN_STATUSES = ['OPEN', 'IN_PREP', 'READY', 'PAID']
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+type BaseData = {
+    business: { operation_mode: string | null; kitchen_enabled: boolean | null; name: string | null } | null
+    register: CashRegister | null
+    cats: Category[]
+    prods: Product[]
+    agent: boolean
+    /** Impresión encendida (interruptor "Imprimir" del POS) */
+    printEnabled?: boolean
+}
+
+type ServerOrder = Omit<OpenOrder, 'items' | 'paid' | 'paymentIds'> & {
+    order_items: OpenOrderItem[] | null
+    payments: { id: string; amount: number; status: string; deleted_at: string | null }[] | null
+}
+
+const toLocalOrder = ({ order_items, payments, ...o }: ServerOrder): OpenOrder => {
+    const paid = (payments || []).filter(p => p.status === 'paid' && !p.deleted_at)
+    return { ...o, items: order_items || [], paid: round2(paid.reduce((t, p) => t + Number(p.amount), 0)), paymentIds: paid.map(p => p.id) }
+}
 
 // ── Helpers ──
 
@@ -134,6 +142,9 @@ export default function POSPage() {
     const [businessName, setBusinessName] = useState('')
     // Impresión por el agente (pantalla Impresión). Sin agente: window.print() como antes.
     const [printAgentConfigured, setPrintAgentConfigured] = useState(false)
+    // Interruptor "Imprimir: Sí/No" (ventas lo apaga/prende; al apagar se cancela lo que esperaba)
+    const [printEnabled, setPrintEnabled] = useState(true)
+    const [togglingPrint, setTogglingPrint] = useState(false)
     // Nunca se imprime solo: tras cobrar una cuenta abierta se pregunta "¿Imprimir ticket?".
     const [printPrompt, setPrintPrompt] = useState<{ order: OpenOrder; cash?: { received?: number; change?: number } } | null>(null)
 
@@ -217,12 +228,20 @@ export default function POSPage() {
     // Mobile
     const [mobileTab, setMobileTab] = useState<MobileTab>('catalog')
 
+    // Sin internet: el POS trabaja con lo guardado en el dispositivo y sube los cambios al volver.
+    const [online, setOnline] = useState(true)
+    const [noOfflineData, setNoOfflineData] = useState(false)
+    const serverOrdersRef = useRef<OpenOrder[] | null>(null)
+    // WhatsApp: "enviado" se muestra en el mismo botón (sin aviso abajo)
+    const [sentId, setSentId] = useState<string | null>(null)
+
     // Limits
     const [limitInfo, setLimitInfo] = useState<LimitResult | null>(null)
     const [showLimitModal, setShowLimitModal] = useState(false)
 
     // Toast
     const toastApi = useToast()
+    const { confirm } = useDialog()
     // Avisos del sistema (mismo componente que el resto de la app).
     const showToast = (message: string, type: 'success' | 'error' = 'success') => {
         if (type === 'error') toastApi.error(message)
@@ -285,61 +304,119 @@ export default function POSPage() {
         return user?.id ?? null
     }, [ctxUserId, supabase])
 
-    const loadData = useCallback(async () => {
-        setLoading(true)
+    const loadData = useCallback(async (silent = false) => {
+        if (!silent) setLoading(true)
         let bizId = ctxBusinessId
         const uid = await getUserId()
-        if (!uid) return
+        if (!uid) { setLoading(false); return }
         if (!bizId) {
             const { data: membership } = await supabase
                 .from('business_memberships').select('business_id')
                 .eq('user_id', uid).single()
-            if (!membership) return
+            if (!membership) { setLoading(false); return }
             bizId = membership.business_id as string
         }
         setBusinessId(bizId)
-        fetchAutoPrint().then(p => { setPrintAgentConfigured(p.agentConfigured) })
-        // Las 4 consultas son independientes: en paralelo (1 viaje en vez de 4 seguidos).
-        const [{ data: business }, { data: register }, { data: cats }, { data: prods }] = await Promise.all([
-            supabase.from('businesses').select('operation_mode, kitchen_enabled, name').eq('id', bizId).single(),
-            supabase.from('cash_registers').select('*')
-                .eq('business_id', bizId).eq('opened_by', uid).eq('status', 'open')
-                .is('deleted_at', null).maybeSingle(),
-            supabase.from('categories').select('*').eq('business_id', bizId).order('position'),
-            supabase.from('products').select('*').eq('business_id', bizId).is('deleted_at', null).order('name'),
-        ])
-        if (business) {
-            setOperationMode((business.operation_mode as 'restaurant' | 'counter') || 'restaurant')
-            setKitchenEnabled(business.kitchen_enabled ?? true)
-            setBusinessName(business.name || '')
+        const apply = (d: BaseData) => {
+            if (d.business) {
+                setOperationMode((d.business.operation_mode as 'restaurant' | 'counter') || 'restaurant')
+                setKitchenEnabled(d.business.kitchen_enabled ?? true)
+                setBusinessName(d.business.name || '')
+            }
+            setPrintAgentConfigured(d.agent)
+            setPrintEnabled(d.printEnabled !== false)
+            setCashRegister(d.register)
+            setCategories(d.cats || [])
+            setProducts(d.prods || [])
         }
-        setCashRegister(register)
-        setCategories(cats || [])
-        setProducts(prods || [])
+        let fresh: BaseData | null = null
+        if (isOnline()) {
+            try {
+                // Las consultas son independientes: en paralelo (1 viaje en vez de 4 seguidos).
+                const [biz, reg, cats, prods, print] = await withTimeout(Promise.all([
+                    supabase.from('businesses').select('operation_mode, kitchen_enabled, name').eq('id', bizId).single(),
+                    supabase.from('cash_registers').select('*')
+                        .eq('business_id', bizId).eq('opened_by', uid).eq('status', 'open')
+                        .is('deleted_at', null).maybeSingle(),
+                    supabase.from('categories').select('*').eq('business_id', bizId).order('position'),
+                    supabase.from('products').select('*').eq('business_id', bizId).is('deleted_at', null).order('name'),
+                    fetchAutoPrint(),
+                ]), 12_000)
+                const failed = [biz, reg, cats, prods].find(r => r.error)
+                if (!failed) {
+                    fresh = { business: biz.data, register: reg.data, cats: cats.data || [], prods: prods.data || [], agent: print.agentConfigured, printEnabled: print.enabled }
+                } else if (isTransientError(failed.error, failed.status)) markOffline()
+            } catch {
+                markOffline()
+            }
+        }
+        if (fresh) {
+            apply(fresh)
+            setNoOfflineData(false)
+            void saveCached(baseKey(bizId, uid), fresh)
+            // Clientes frecuentes al dispositivo (para encontrarlos sin internet)
+            void syncCustomers(supabase, bizId)
+        } else {
+            const cached = await loadCached<BaseData>(baseKey(bizId, uid))
+            if (cached) { apply({ ...cached, agent: false }); setNoOfflineData(false) }
+            else setNoOfflineData(true)
+        }
         setLoading(false)
     }, [supabase, ctxBusinessId, getUserId])
 
     // Solo la PRIMERA carga muestra "Cargando...": las recargas por realtime reemplazan la lista
     // sin parpadear ni re-animar las tarjetas.
     const openOrdersLoadedRef = useRef(false)
+    /** Lo último del servidor + los cambios hechos aquí que aún no se suben (en orden). */
+    const recomputeOpenOrders = useCallback(async () => {
+        if (!businessId) return
+        const ops = await pendingOps(businessId)
+        setOpenOrders(ops.reduce(applyOpLocal, serverOrdersRef.current || []))
+    }, [businessId])
+
     const loadOpenOrders = useCallback(async () => {
         if (!businessId) return
         if (!openOrdersLoadedRef.current) setLoadingOpenOrders(true)
-        // Órdenes + sus productos en UNA consulta (order_items embebido por la FK order_id).
-        const { data: orders } = await supabase
-            .from('orders')
-            .select('id, folio, table_number, status, total_snapshot, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, order_items(name_snapshot, quantity, price_snapshot, notes, product_id)')
-            .eq('business_id', businessId)
-            .in('status', OPEN_STATUSES)
-            .is('deleted_at', null)
-            .order('created_at', { ascending: false })
-
-        setOpenOrders((orders || []).map(({ order_items, ...o }) => ({ ...o, items: order_items || [] })) as OpenOrder[])
+        let server: OpenOrder[] | null = null
+        if (isOnline()) {
+            try {
+                // Órdenes + productos + pagos en UNA consulta (embebidos por la FK order_id).
+                const { data, error, status } = await withTimeout(supabase
+                    .from('orders')
+                    .select('id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id), payments(id, amount, status, deleted_at)')
+                    .eq('business_id', businessId)
+                    .in('status', OPEN_STATUSES)
+                    .is('deleted_at', null)
+                    .order('created_at', { ascending: false }), 12_000)
+                if (!error && data) server = (data as unknown as ServerOrder[]).map(toLocalOrder)
+                else if (isTransientError(error, status)) markOffline()
+            } catch {
+                markOffline()
+            }
+        }
+        if (server) {
+            serverOrdersRef.current = server
+            void saveCached(openKey(businessId), server)
+        } else if (!serverOrdersRef.current) {
+            serverOrdersRef.current = (await loadCached<OpenOrder[]>(openKey(businessId))) || []
+        }
+        await recomputeOpenOrders()
         openOrdersLoadedRef.current = true
         setLoadingOpenOrders(false)
-    }, [businessId, supabase])
+    }, [businessId, supabase, recomputeOpenOrders])
 
     useEffect(() => { loadData() }, [loadData])
+
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- estado inicial de la conexión
+        setOnline(isOnline())
+        return onOnlineChange((on) => {
+            setOnline(on)
+            if (on) { void loadData(true); void loadOpenOrders() }
+        })
+    }, [loadData, loadOpenOrders])
+
+    useEffect(() => onSynced(() => { void loadOpenOrders() }), [loadOpenOrders])
 
     // Estado de WhatsApp: al abrir y cada 2 min (si se desconecta, el POS lo avisa).
     useEffect(() => {
@@ -359,15 +436,23 @@ export default function POSPage() {
         const valid = custSearchFor === 'name' ? raw.length >= 2 && !/^(mesa\s*)?#?\d+$/i.test(raw) : raw.length >= 4
         const t = setTimeout(async () => {
             if (!valid) { setCustHits([]); return }
-            const safe = raw.replace(/[%,()*\\:."']/g, ' ').trim()
-            let q = supabase.from('customers')
-                .select('id, name, phone, orders_count, customer_addresses(address, reference, last_used_at)')
-                .eq('business_id', businessId)
-                .order('last_order_at', { ascending: false })
-                .limit(6)
-            q = custSearchFor === 'name' ? q.ilike('name', `%${safe}%`) : q.like('phone', `%${safe}%`)
-            const { data } = await q
-            setCustHits(((data as unknown) as CustomerHit[]) ?? [])
+            let hits: CustomerHit[] | null = null
+            if (isOnline()) {
+                const safe = raw.replace(/[%,()*\\:."']/g, ' ').trim()
+                let q = supabase.from('customers')
+                    .select('id, name, phone, orders_count, customer_addresses(address, reference, last_used_at)')
+                    .eq('business_id', businessId)
+                    .order('last_order_at', { ascending: false })
+                    .limit(6)
+                q = custSearchFor === 'name' ? q.ilike('name', `%${safe}%`) : q.like('phone', `%${safe}%`)
+                try {
+                    const { data, error } = await withTimeout(q, 6000)
+                    if (!error) hits = ((data as unknown) as CustomerHit[]) ?? []
+                } catch { /* sin conexión: copia local */ }
+            }
+            // Sin internet: clientes guardados en el dispositivo
+            if (!hits) hits = await searchCustomersLocal(businessId, custSearchFor, raw)
+            setCustHits(hits)
         }, 220)
         return () => clearTimeout(t)
     }, [custSearchFor, tableNumber, customerPhone, businessId, editingOrderId, supabase])
@@ -593,6 +678,45 @@ export default function POSPage() {
         if (a) { setDeliveryAddress(a.address); setDeliveryReference(a.reference ?? '') }
     }
 
+    // ── Guardar un cambio: con internet va directo; sin internet (o con cambios en cola) se guarda
+    //    en el dispositivo, se ve al instante y se sube solo al volver la conexión. ──
+    const commit = async (op: PosOp): Promise<{ ok: boolean; folio?: string; queued?: boolean }> => {
+        const orderId = op.kind === 'create' ? op.order.id : op.orderId
+        if (isOnline() && !(await mustQueue(orderId))) {
+            try {
+                const r = await runOpRemote(supabase, op)
+                markOnline()
+                return { ok: true, folio: r.folio }
+            } catch (e) {
+                const err = e instanceof OpError ? e : new OpError(String((e as Error)?.message || e), true)
+                if (!err.transient) { showToast('Error: ' + err.message, 'error'); return { ok: false } }
+                if (/fetch|network|Load failed|timeout/i.test(err.message)) markOffline()
+            }
+        }
+        let queuedOp = op
+        if (op.kind === 'create' && !op.localFolio) queuedOp = { ...op, localFolio: await nextLocalFolio(businessId) }
+        await enqueue(queuedOp, businessId)
+        setOpenOrders(prev => applyOpLocal(prev, queuedOp))
+        return { ok: true, queued: true, folio: queuedOp.kind === 'create' ? queuedOp.localFolio : undefined }
+    }
+
+    const itemRows = (orderId: string): ItemRow[] => orderItems.map(item => ({
+        id: newId(), order_id: orderId, business_id: businessId,
+        product_id: item.product.id, name_snapshot: item.product.name,
+        price_snapshot: item.product.price, quantity: item.quantity,
+        notes: formatNotesForDB(item) || null,
+    }))
+
+    /** Límite de órdenes del plan: solo se revisa con internet (sin red, el servidor lo valida al subir). */
+    const limitAllows = async (): Promise<boolean> => {
+        if (!isOnline()) return true
+        try {
+            const r = await withTimeout(checkLimit(supabase, businessId, 'orders_day'), 6000)
+            if (!r.allowed) { setLimitInfo(r); setShowLimitModal(true); return false }
+        } catch { /* sin respuesta: no se bloquea la venta */ }
+        return true
+    }
+
     // ── Impresión por el agente ──
     // Con agente: el ticket sale en la impresora del negocio aunque se cobre desde el celular.
     // Sin agente (o si la API dice que no hay): `fallback` (window.print del navegador, como antes).
@@ -601,6 +725,9 @@ export default function POSPage() {
         cash?: { received?: number; change?: number },
         fallback?: () => void,
     ) => {
+        if (!isOnline()) { showToast('Sin internet no hay impresión', 'error'); return }
+        if (!printEnabled) { showToast('La impresión está apagada (Imprimir: No)', 'error'); return }
+        if (openOrders.some(o => o.id === orderId && o.pending)) { showToast('La orden aún se está subiendo: intenta en unos segundos', 'error'); return }
         const r = await printOrderTicket(orderId, { cash })
         if (r.mode === 'browser') { fallback?.(); return }
         showToast(r.message, r.mode === 'queued' && r.connected ? 'success' : 'error')
@@ -621,6 +748,7 @@ export default function POSPage() {
             const sent = kind === 'ask_change'
                 ? `Se preguntó a ${formatPhone(order.customer_phone)} con cuánto paga`
                 : `Resumen enviado a ${formatPhone(order.customer_phone)}`
+            if (d.ok) { setSentId(order.id); setTimeout(() => setSentId(cur => (cur === order.id ? null : cur)), 3000) }
             showToast(d.ok ? sent : (d.error || 'No se pudo enviar'), d.ok ? 'success' : 'error')
         } catch {
             showToast('Sin conexión: no se pudo reenviar', 'error')
@@ -630,17 +758,9 @@ export default function POSPage() {
 
     const handleDispatch = async (order: OpenOrder) => {
         setProcessing(true)
-        const { error } = await supabase
-            .from('orders')
-            .update({ dispatched_at: new Date().toISOString() })
-            .eq('id', order.id)
-            .is('dispatched_at', null)
+        const r = await commit({ kind: 'dispatch', orderId: order.id, at: new Date().toISOString() })
         setProcessing(false)
-        if (error) { showToast('Error: ' + error.message, 'error'); return }
-        showToast(order.customer_phone
-            ? `${order.table_number || order.folio} en camino · se avisa por WhatsApp`
-            : `${order.table_number || order.folio} en camino`)
-        loadOpenOrders()
+        if (r.ok && !r.queued) loadOpenOrders()
     }
 
     // ── Pedido dictado: llena la orden nueva (se revisa y se envía con el flujo normal) ──
@@ -653,7 +773,6 @@ export default function POSPage() {
         setDeliveryAddress(r.address); setDeliveryReference(r.reference); setPayWith(r.payWith)
         setShowVoice(false)
         setMobileTab('builder')
-        showToast('Pedido dictado: revisa la orden y envíala')
     }
 
     // ── Retomar (select open order) ──
@@ -667,7 +786,6 @@ export default function POSPage() {
         setOrderItems([]) // New items to add start empty
         setPayingOpenOrderId(null)
         setMobileTab('builder')
-        showToast(`Orden ${order.table_number || order.folio} seleccionada`)
     }
 
     const cancelEditingOrder = () => {
@@ -692,11 +810,9 @@ export default function POSPage() {
         const phone = customerPhone.trim() ? normalizePhone(customerPhone) : null
         if (customerPhone.trim() && !phone) { showToast('El teléfono debe tener 10 dígitos', 'error'); return }
         setProcessing(true)
-        const { error } = await supabase.from('orders').update({ customer_phone: phone }).eq('id', editingOrder.id)
+        const r = await commit({ kind: 'phone', orderId: editingOrder.id, phone })
         setProcessing(false)
-        if (error) { showToast('Error: ' + error.message, 'error'); return }
-        showToast(phone ? 'Teléfono guardado · se manda el resumen por WhatsApp' : 'Teléfono quitado')
-        loadOpenOrders()
+        if (r.ok && !r.queued) loadOpenOrders()
     }
 
     // ── Cancel order ──
@@ -704,21 +820,13 @@ export default function POSPage() {
     const handleCancelOrder = async () => {
         if (!cancellingOrder || !cancelReason.trim()) return
         setProcessing(true)
-        const { error } = await supabase
-            .from('orders')
-            .update({ status: 'CANCELLED', cancel_reason: cancelReason.trim() })
-            .eq('id', cancellingOrder.id)
-        if (error) {
-            showToast('Error al cancelar: ' + error.message, 'error')
-        } else {
-            showToast(`Orden ${cancellingOrder.table_number || cancellingOrder.folio} cancelada`)
-            // If we were editing this order, exit builder
-            if (editingOrderId === cancellingOrder.id) cancelEditingOrder()
-        }
+        const r = await commit({ kind: 'cancel', orderId: cancellingOrder.id, reason: cancelReason.trim() })
+        // Si se estaba editando esa orden, se sale del editor
+        if (r.ok && editingOrderId === cancellingOrder.id) cancelEditingOrder()
         setCancellingOrder(null)
         setCancelReason('')
         setProcessing(false)
-        loadOpenOrders()
+        if (r.ok && !r.queued) loadOpenOrders()
     }
 
     // ── Send to Kitchen (new or add to existing) ──
@@ -728,79 +836,39 @@ export default function POSPage() {
         setProcessing(true)
         const userId = await getUserId()
         if (!userId) { setProcessing(false); return }
-        const user = { id: userId }
 
         if (editingOrderId) {
-            // Add items to existing order
-            const newItems = orderItems.map(item => ({
-                order_id: editingOrderId, business_id: businessId,
-                product_id: item.product.id, name_snapshot: item.product.name,
-                price_snapshot: item.product.price, quantity: item.quantity,
-                notes: formatNotesForDB(item),
-            }))
-            const { error: itemsError } = await supabase.from('order_items').insert(newItems)
-            if (itemsError) {
-                showToast('Error: ' + itemsError.message, 'error')
-                setProcessing(false); return
-            }
-            // Recalculate totals
-            const { data: allItems } = await supabase
-                .from('order_items').select('price_snapshot, quantity')
-                .eq('order_id', editingOrderId)
-            const newTotal = (allItems || []).reduce(
-                (sum, i) => sum + i.price_snapshot * i.quantity, 0)
-            // Si la cuenta ya estaba Pagada (se le agregan productos después), vuelve a Abierta
+            // Agregar productos a una orden existente. Si ya estaba Pagada, vuelve a Abierta.
             const currentOrder = openOrders.find(o => o.id === editingOrderId)
             // Si escribieron el teléfono al retomar y no tocaron "Guardar teléfono", se guarda aquí.
-            const phonePatch = editingPhoneChanged
-                ? { customer_phone: customerPhone.trim() ? normalizePhone(customerPhone) : null } : {}
-            const { error: updateError } = currentOrder && currentOrder.status === 'PAID'
-                ? await supabase.from('orders')
-                    .update({ subtotal_snapshot: newTotal, total_snapshot: newTotal, status: 'OPEN', ...phonePatch })
-                    .eq('id', editingOrderId)
-                : await supabase.from('orders')
-                    .update({ subtotal_snapshot: newTotal, total_snapshot: newTotal, ...phonePatch })
-                    .eq('id', editingOrderId)
-            if (updateError) {
-                showToast('Error: ' + updateError.message, 'error')
-                setProcessing(false); return
-            }
-            showToast(`${editingOrderLabel} actualizada`)
+            const phone = editingPhoneChanged ? (customerPhone.trim() ? normalizePhone(customerPhone) : null) : undefined
+            const r = await commit({
+                kind: 'add_items', orderId: editingOrderId, items: itemRows(editingOrderId),
+                phone, reopen: currentOrder?.status === 'PAID',
+            })
+            if (!r.ok) { setProcessing(false); return }
             cancelEditingOrder()
         } else {
-            // Create new open order
+            // Orden nueva abierta
             const customer = customerFields()
             if (!customer) { setProcessing(false); return }
-            const limitResult = await checkLimit(supabase, businessId, 'orders_day')
-            if (!limitResult.allowed) {
-                setLimitInfo(limitResult); setShowLimitModal(true)
-                setProcessing(false); return
-            }
-            const { data: folioData } = await supabase.rpc('get_next_folio', { p_business_id: businessId })
-            const folio = folioData || `GOS-${Date.now()}`
-            const { data: order, error: orderError } = await supabase
-                .from('orders').insert({
-                    business_id: businessId, folio, status: 'OPEN',
+            if (!(await limitAllows())) { setProcessing(false); return }
+            const orderId = newId()
+            const r = await commit({
+                kind: 'create', localFolio: '',
+                order: {
+                    id: orderId, business_id: businessId, status: 'OPEN',
                     service_type: serviceType,
                     table_number: tableNumber.trim() || null,
                     ...customer,
-                    subtotal_snapshot: subtotal, total_snapshot: total,
-                    created_by: user.id,
-                }).select().single()
-            if (orderError || !order) {
-                showToast('Error: ' + orderError?.message, 'error')
-                setProcessing(false); return
-            }
-            const items = orderItems.map(item => ({
-                order_id: order.id, business_id: businessId,
-                product_id: item.product.id, name_snapshot: item.product.name,
-                price_snapshot: item.product.price, quantity: item.quantity,
-                notes: formatNotesForDB(item),
-            }))
-            await supabase.from('order_items').insert(items)
-            showToast(kitchenEnabled
-                ? `Orden ${tableNumber.trim() || folio} enviada a cocina`
-                : `Cuenta ${tableNumber.trim() || folio} abierta`)
+                    subtotal_snapshot: subtotal, discount_amount: 0, discount_reason: null, total_snapshot: total,
+                    created_by: userId, created_at: new Date().toISOString(),
+                },
+                items: itemRows(orderId),
+                payment: null,
+            })
+            if (!r.ok) { setProcessing(false); return }
+            void rememberCustomerLocal(businessId, { name: customer.customer_name, phone: customer.customer_phone, address: customer.delivery_address, reference: customer.delivery_reference })
             // No se imprime solo: el ticket (NO PAGADO, con dirección y cambio) sale cuando se toca
             // el botón de imprimir de la tarjeta.
             setOrderItems([]); setTableNumber(''); setCustomerPhone(''); resetDeliveryFields(); setServiceType('dine_in')
@@ -815,17 +883,13 @@ export default function POSPage() {
 
     const handleFinalizeOrder = async (order: OpenOrder) => {
         setProcessing(true)
-        const { error } = await supabase.from('orders').update({ status: 'CLOSED' }).eq('id', order.id)
-        if (error) {
-            showToast('Error: ' + error.message, 'error')
-            setProcessing(false); return
-        }
-        showToast(`${order.table_number || order.folio} finalizada`)
+        const r = await commit({ kind: 'close', orderId: order.id })
         setProcessing(false)
-        loadOpenOrders()
+        if (r.ok && !r.queued) loadOpenOrders()
     }
 
     const handleReprintFromSidebar = async (order: OpenOrder) => {
+        if (!canPrint) return
         if (printAgentConfigured) {
             await sendTicketToPrinter(order.id, undefined, () => { void reprintInBrowser(order) })
             return
@@ -836,59 +900,69 @@ export default function POSPage() {
     const reprintInBrowser = async (order: OpenOrder) => {
         // Orden completa y TODOS sus pagos (en paralelo): el ticket dice PAGADO solo si de verdad
         // se cubrió el total; un pedido por teléfono sin cobrar sale como NO PAGADO.
-        const [{ data: fullOrder }, { data: payments }] = await Promise.all([
-            supabase.from('orders').select('*').eq('id', order.id).single(),
-            supabase.from('payments').select('amount, method').eq('order_id', order.id).eq('status', 'paid').is('deleted_at', null),
-        ])
+        let fullOrder: Record<string, unknown> & { subtotal_snapshot?: number; discount_amount?: number; total_snapshot?: number; discount_reason?: string | null; customer_name?: string | null; customer_phone?: string | null; delivery_address?: string | null; delivery_reference?: string | null; pay_with?: number | null } | null = null
+        let payments: { amount: number; method: string }[] | null = null
+        if (isOnline() && !order.pending) {
+            try {
+                const [o, p] = await withTimeout(Promise.all([
+                    supabase.from('orders').select('*').eq('id', order.id).single(),
+                    supabase.from('payments').select('amount, method').eq('order_id', order.id).eq('status', 'paid').is('deleted_at', null),
+                ]), 8000)
+                if (!o.error) fullOrder = o.data
+                if (!p.error) payments = p.data
+            } catch { /* sin conexión: datos guardados */ }
+        }
 
         const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
-        const subtotal = fullOrder?.subtotal_snapshot ?? orderTotal
-        const discount = fullOrder?.discount_amount ?? 0
+        const subtotal = fullOrder?.subtotal_snapshot ?? order.subtotal_snapshot ?? orderTotal
+        const discount = fullOrder?.discount_amount ?? order.discount_amount ?? 0
         const total = fullOrder?.total_snapshot ?? (subtotal - discount)
-        const paidAmount = (payments || []).reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0)
+        const paidAmount = payments ? payments.reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0) : order.paid
 
         setReprintOrder({
             folio: order.folio,
             date: order.created_at,
             serviceType: (order.service_type as 'dine_in' | 'takeaway' | 'delivery') || 'dine_in',
-            items: order.items.map(i => ({ name: i.name_snapshot, quantity: i.quantity, price: i.price_snapshot, notes: i.notes, category: ticketCategory(i.product_id) })),
+            items: order.items.map(i => ({ name: i.name_snapshot, quantity: i.quantity, price: i.price_snapshot, notes: i.notes ?? undefined, category: ticketCategory(i.product_id) })),
             subtotal,
             discountAmount: discount,
-            discountReason: fullOrder?.discount_reason || undefined,
+            discountReason: (fullOrder ? fullOrder.discount_reason : order.discount_reason) || undefined,
             total,
             paymentMethod: ((payments || [])[0]?.method as 'cash' | 'card' | 'transfer') || 'cash',
             paidAmount,
-            customerName: fullOrder?.customer_name ?? order.table_number,
-            customerPhone: fullOrder?.customer_phone ?? null,
-            deliveryAddress: fullOrder?.delivery_address ?? null,
-            deliveryReference: fullOrder?.delivery_reference ?? null,
-            payWith: fullOrder?.pay_with != null ? Number(fullOrder.pay_with) : null,
+            customerName: (fullOrder ? fullOrder.customer_name : order.customer_name) ?? order.table_number,
+            customerPhone: (fullOrder ? fullOrder.customer_phone : order.customer_phone) ?? null,
+            deliveryAddress: (fullOrder ? fullOrder.delivery_address : order.delivery_address) ?? null,
+            deliveryReference: (fullOrder ? fullOrder.delivery_reference : order.delivery_reference) ?? null,
+            payWith: (fullOrder ? fullOrder.pay_with : order.pay_with) != null ? Number(fullOrder ? fullOrder.pay_with : order.pay_with) : null,
         })
 
         setTimeout(() => { window.print() }, 150)
     }
 
     const handleOpenPaymentForOrder = async (order: OpenOrder) => {
-        // Fetch sum of existing paid payments for this order
-        const { data: payments } = await supabase
-            .from('payments')
-            .select('amount')
-            .eq('order_id', order.id)
-            .eq('status', 'paid')
-            .is('deleted_at', null)
-        const paidSoFar = (payments || []).reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0)
+        // Lo ya pagado: del servidor (lo más exacto) o, sin internet, lo guardado en el dispositivo.
+        let paidSoFar = order.paid
+        if (isOnline() && !order.pending) {
+            try {
+                const { data: payments, error } = await withTimeout(supabase
+                    .from('payments')
+                    .select('amount')
+                    .eq('order_id', order.id)
+                    .eq('status', 'paid')
+                    .is('deleted_at', null), 6000)
+                if (!error) paidSoFar = (payments || []).reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0)
+            } catch { /* sin conexión */ }
+        }
 
         // Check if already fully paid
         const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
         if (paidSoFar >= orderTotal) {
             // Already fully paid — just mark as PAID if not already
             if (order.status !== 'PAID') {
-                const { error } = await supabase.from('orders').update({ status: 'PAID' }).eq('id', order.id)
-                if (error) {
-                    showToast('Error: ' + error.message, 'error')
-                    return
-                }
-                loadOpenOrders()
+                const r = await commit({ kind: 'pay', orderId: order.id, payment: null })
+                if (!r.ok) return
+                if (!r.queued) loadOpenOrders()
             }
             showToast(`${order.table_number || order.folio} ya está pagada`, 'error')
             return
@@ -923,33 +997,23 @@ export default function POSPage() {
             setProcessing(true)
             const userId = await getUserId()
             if (!userId) { setProcessing(false); return }
-            const user = { id: userId }
             const order = openOrders.find(o => o.id === payingOpenOrderId)
             if (!order) { setProcessing(false); return }
             const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
 
-            // Calculate remaining amount
-            const remaining = orderTotal - alreadyPaidAmount
-
-            if (remaining > 0) {
-                // Create payment for remaining amount only
-                const { error: payErr } = await supabase.from('payments').insert({
-                    order_id: payingOpenOrderId, business_id: businessId,
-                    cash_register_id: cashRegister.id, amount: remaining,
-                    method: paymentMethod, status: 'paid',
-                    paid_at: new Date().toISOString(), created_by: user.id,
-                })
-                if (payErr) { showToast('Error: ' + payErr.message, 'error'); setProcessing(false); return }
-            }
-
-            const { error: statusErr } = await supabase.from('orders').update({ status: 'PAID' }).eq('id', payingOpenOrderId)
-            if (statusErr) {
-                showToast('Error: ' + statusErr.message, 'error')
-                setProcessing(false); return
-            }
-            showToast(`${order.table_number || order.folio} cobrada - pendiente de entrega`)
+            // Solo se cobra lo que falta
+            const remaining = round2(orderTotal - alreadyPaidAmount)
+            const payment: PaymentRow | null = remaining > 0 ? {
+                id: newId(), order_id: payingOpenOrderId, business_id: businessId,
+                cash_register_id: cashRegister.id, amount: remaining,
+                method: paymentMethod, status: 'paid',
+                paid_at: new Date().toISOString(), created_by: userId,
+            } : null
+            const r = await commit({ kind: 'pay', orderId: payingOpenOrderId, payment })
+            if (!r.ok) { setProcessing(false); return }
             // No se imprime solo: se pregunta (Imprimir / No) para decidir rápido.
-            {
+            // Sin internet o con la impresión apagada no hay impresión: no se pregunta.
+            if (isOnline() && printEnabled && !r.queued) {
                 const received = paymentMethod === 'cash' ? parseFloat(cashReceived) || undefined : undefined
                 setPrintPrompt({
                     order,
@@ -959,50 +1023,46 @@ export default function POSPage() {
             setShowPaymentModal(false)
             cancelEditingOrder()
             setProcessing(false)
-            loadOpenOrders()
+            if (!r.queued) loadOpenOrders()
             return
         }
 
-        // Direct payment (new order)
+        // Venta directa (orden nueva cobrada al momento)
         if (orderItems.length === 0) return
-        const limitResult = await checkLimit(supabase, businessId, 'orders_day')
-        if (!limitResult.allowed) { setLimitInfo(limitResult); setShowLimitModal(true); return }
         if (discountAmount > 0 && !discountReason.trim()) {
             showToast('Ingresa el motivo del descuento', 'error'); return
         }
         const customer = customerFields()
         if (!customer) return
         setProcessing(true)
+        if (!(await limitAllows())) { setProcessing(false); return }
         const userId = await getUserId()
         if (!userId) { setProcessing(false); return }
-        const user = { id: userId }
-        const { data: folioData } = await supabase.rpc('get_next_folio', { p_business_id: businessId })
-        const folio = folioData || `GOS-${Date.now()}`
         const initialStatus = operationMode === 'restaurant' ? 'IN_PREP' : 'READY'
-        const { data: order, error: orderError } = await supabase
-            .from('orders').insert({
-                business_id: businessId, folio, status: initialStatus,
-                service_type: serviceType, subtotal_snapshot: subtotal,
+        const orderId = newId()
+        const now = new Date().toISOString()
+        const r = await commit({
+            kind: 'create', localFolio: '',
+            order: {
+                id: orderId, business_id: businessId, status: initialStatus,
+                service_type: serviceType, table_number: null,
                 ...customer,
+                subtotal_snapshot: subtotal,
                 discount_amount: discountAmount,
                 discount_reason: discountReason.trim() || null,
-                total_snapshot: total, created_by: user.id,
-            }).select().single()
-        if (orderError || !order) { showToast('Error: ' + orderError?.message, 'error'); setProcessing(false); return }
-        const items = orderItems.map(item => ({
-            order_id: order.id, business_id: businessId,
-            product_id: item.product.id, name_snapshot: item.product.name,
-            price_snapshot: item.product.price, quantity: item.quantity,
-            notes: formatNotesForDB(item),
-        }))
-        await supabase.from('order_items').insert(items)
-        const { error: payErr } = await supabase.from('payments').insert({
-            order_id: order.id, business_id: businessId,
-            cash_register_id: cashRegister.id, amount: total,
-            method: paymentMethod, status: 'paid',
-            paid_at: new Date().toISOString(), created_by: user.id,
+                total_snapshot: total, created_by: userId, created_at: now,
+            },
+            items: itemRows(orderId),
+            payment: {
+                id: newId(), order_id: orderId, business_id: businessId,
+                cash_register_id: cashRegister.id, amount: round2(total),
+                method: paymentMethod, status: 'paid', paid_at: now, created_by: userId,
+            },
         })
-        if (payErr) { showToast('Error: ' + payErr.message, 'error'); setProcessing(false); return }
+        if (!r.ok) { setProcessing(false); loadOpenOrders(); return }
+        void rememberCustomerLocal(businessId, { name: customer.customer_name, phone: customer.customer_phone, address: customer.delivery_address, reference: customer.delivery_reference })
+        const folio = r.folio || ''
+        const order = { id: orderId }
         setCompletedOrder({
             folio, orderId: order.id, items: [...orderItems], subtotal,
             discountAmount, discountReason: discountReason.trim(), total,
@@ -1016,11 +1076,48 @@ export default function POSPage() {
         setTableNumber(''); setCustomerPhone(''); resetDeliveryFields()
         setDiscountValue(''); setDiscountReason(''); setDiscountType('percent')
         setCashReceived(''); setShowDiscountSection(false)
+        if (!r.queued) loadOpenOrders()
+    }
+
+    /** "Imprimir: Sí/No". Al apagar se avisa que se cancelan los tickets en espera. */
+    const canTogglePrint = ctxRole === 'OWNER' || ctxRole === 'ADMIN' || ctxRole === 'CASHIER'
+    const togglePrinting = async () => {
+        if (togglingPrint) return
+        if (!isOnline()) { showToast('Sin internet: la impresión se cambia con conexión', 'error'); return }
+        const next = !printEnabled
+        if (!next) {
+            const ok = await confirm({
+                title: 'Apagar impresión',
+                message: 'No se imprimirán tickets hasta que la vuelvas a prender. Los tickets que estaban esperando se cancelan.',
+                confirmText: 'Apagar', variant: 'danger',
+            })
+            if (!ok) return
+        }
+        setTogglingPrint(true)
+        const r = await setPrintingEnabled(next)
+        setTogglingPrint(false)
+        if (!r.ok) { showToast(r.error, 'error'); return }
+        setPrintEnabled(r.enabled)
     }
 
     // ── Render ──
 
+    // Se puede imprimir: con internet y con la impresión encendida.
+    const canPrint = online && printEnabled
+
     if (loading) return <div className="p-lg">Cargando...</div>
+
+    if (noOfflineData) {
+        return (
+            <div className="flex flex-col items-center justify-center" style={{ height: 'calc(100vh - 100px)', padding: 'var(--space-4)' }}>
+                <div className="card text-center" style={{ maxWidth: 420 }}>
+                    <h2 className="text-xl font-bold mb-md">Sin conexión</h2>
+                    <p className="text-muted mb-md">Para usar el punto de venta sin internet, ábrelo una vez con conexión en este dispositivo. Después funciona aunque se vaya el internet.</p>
+                    <button type="button" className="btn btn-primary btn-lg" onClick={() => loadData()}>Reintentar</button>
+                </div>
+            </div>
+        )
+    }
 
     if (!cashRegister) {
         return (
@@ -1041,6 +1138,7 @@ export default function POSPage() {
 
     return (
         <div className="pos-layout-v2">
+            <SyncStatus online={online} variant="float" />
             {/* ═══ LEFT: Catalog ═══ */}
             <div className={`pos-products ${mobileTab === 'catalog' ? 'pos-tab-active' : ''}`}>
                 <div className="pos-catalog-head">
@@ -1061,9 +1159,9 @@ export default function POSPage() {
                         }}
                     />
                     {!editingOrderId && (
-                        <button type="button" className="pos-voice-catalog" onClick={() => setShowVoice(true)}>
+                        <button type="button" className="pos-voice-catalog" onClick={() => setShowVoice(true)} aria-label="Dictar pedido" title="Dictar pedido">
                             <Icon name="mic" size={20} />
-                            <span>Dictar pedido</span>
+                            <span>Dictar</span>
                         </button>
                     )}
                     {!searchTerm && categories.length > 0 && (
@@ -1416,8 +1514,7 @@ export default function POSPage() {
                 <div className="pos-order-footer">
                     <div className="pos-total-section">
                         <div className="pos-total-row pos-total-items">
-                            <span>{editingOrderId ? editingOrderItems.length + orderItems.length : orderItems.length} items</span>
-                            <span>Subtotal</span>
+                            <span>{(() => { const n = editingOrderId ? editingOrderItems.length + orderItems.length : orderItems.length; return `${n} ${n === 1 ? 'producto' : 'productos'}` })()}</span>
                         </div>
                         <div className="pos-total-row pos-total-amount">
                             <span className="pos-total-label">TOTAL</span>
@@ -1472,6 +1569,19 @@ export default function POSPage() {
                             backgroundColor: realtimeStatus === 'live' ? 'var(--success)' : realtimeStatus === 'connecting' ? 'var(--warning)' : 'var(--danger)',
                             boxShadow: `0 0 4px ${realtimeStatus === 'live' ? 'var(--success)' : realtimeStatus === 'connecting' ? 'var(--warning)' : 'var(--danger)'}`
                         }} title={realtimeStatus === 'live' ? 'En vivo' : realtimeStatus === 'connecting' ? 'Conectando...' : 'Polling'} />
+                        {canTogglePrint && (
+                            <button type="button"
+                                className={`pos-print-toggle ${canPrint ? 'is-on' : 'is-off'}`}
+                                onClick={togglePrinting}
+                                disabled={togglingPrint}
+                                aria-pressed={printEnabled}
+                                title={!online ? 'Sin internet no hay impresión'
+                                    : printEnabled ? 'Impresión encendida: toca para apagarla' : 'Impresión apagada: toca para prenderla'}>
+                                <Icon name="printer" size={16} />
+                                <span>{!online ? 'Sin impresión' : printEnabled ? 'Imprimir: Sí' : 'Imprimir: No'}</span>
+                            </button>
+                        )}
+                        <SyncStatus online={online} variant="inline" />
                     </div>
                 </div>
 
@@ -1510,8 +1620,11 @@ export default function POSPage() {
                                     {/* Status strip header */}
                                     <div className={`pos-card-status-strip ${slaClass}`}>
                                         <span className="pos-card-status-label">{statusIcon}<span>{statusLabel}</span></span>
-                                        <span className={`pos-time-badge ${slaClass}`}>
-                                            {getTimeSince(order.created_at)}
+                                        <span className="pos-card-strip-end">
+                                            {order.pending && <span className="pos-card-pending" title="Hecha sin internet: se sube sola al volver la conexión"><Icon name="wifiOff" size={16} /> Por subir</span>}
+                                            <span className={`pos-time-badge ${slaClass}`}>
+                                                {getTimeSince(order.created_at)}
+                                            </span>
                                         </span>
                                     </div>
 
@@ -1626,16 +1739,16 @@ export default function POSPage() {
                                                             title="Enviar por WhatsApp" aria-label="Enviar por WhatsApp" aria-haspopup="dialog">
                                                             {resendingId === order.id
                                                                 ? <span className="pos-card-action-spin" aria-hidden />
-                                                                : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>}
+                                                                : sentId === order.id ? <Icon name="check" size={16} /> : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>}
                                                         </button>
                                                     )}
                                                     {/* Imprimir: también sin pagar (ticket del repartidor con NO PAGADO y cambio) */}
-                                                    <button className="pos-card-action-btn pos-card-action-icon pos-card-action-retomar"
+                                                    {canPrint && <button className="pos-card-action-btn pos-card-action-icon pos-card-action-retomar"
                                                         onClick={(e) => { e.stopPropagation(); handleReprintFromSidebar(order) }}
                                                         title={isPaid ? 'Reimprimir ticket' : 'Imprimir ticket (no pagado)'}
                                                         aria-label={isPaid ? 'Reimprimir ticket' : 'Imprimir ticket'}>
                                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
-                                                    </button>
+                                                    </button>}
                                                     {showCancel && (
                                                         <button className="pos-card-action-btn pos-card-action-icon pos-card-action-cancel"
                                                             onClick={(e) => { e.stopPropagation(); setCancellingOrder(order); setCancelReason('') }}
@@ -1904,7 +2017,7 @@ export default function POSPage() {
                             </div>
 
                             <div className="done-actions">
-                                <button className="done-btn done-btn-print" onClick={() => {
+                                {canPrint && <button className="done-btn done-btn-print" onClick={() => {
                                     if (printAgentConfigured && completedOrder) {
                                         void sendTicketToPrinter(completedOrder.orderId,
                                             completedOrder.cashReceived ? { received: completedOrder.cashReceived, change: completedOrder.changeAmount } : undefined,
@@ -1917,12 +2030,12 @@ export default function POSPage() {
                                         <polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" />
                                     </svg>
                                     <span>Imprimir ticket</span>
-                                </button>
+                                </button>}
                                 <button className="done-btn done-btn-new" onClick={() => { setShowConfirmation(false); setCompletedOrder(null); setMobileTab('catalog') }}>
                                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                         <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
                                     </svg>
-                                    <span>No, nueva venta</span>
+                                    <span>{canPrint ? 'No, nueva venta' : 'Nueva venta'}</span>
                                 </button>
                             </div>
                             <Link href={`/dashboard/orders?open=${completedOrder.orderId}`} className="done-link">

@@ -596,53 +596,16 @@
   display: block;
 }
 
-/* ── Aviso de novedades ──────────────────────────────────────────────── */
-.flyer-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.flyer-features {
+/* ── Instalar app (pasos) ────────────────────────────────────────────── */
+.install-steps {
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.flyer-features li {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-}
-
-.flyer-features li + li {
-  border-top: 1px solid var(--line);
-}
-
-.flyer-features__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.flyer-features strong {
-  display: block;
+  padding-left: 1.3em;
   color: var(--ink);
+  line-height: 1.5;
 }
 
-.flyer-features li span > span {
-  display: block;
-  margin-top: 2px;
-  font-size: var(--text-sm);
-  color: var(--ink-2);
+.install-steps li + li {
+  margin-top: var(--space-2);
 }
 
 /* Caja: el importe vive dentro de su grupo (un solo borde) y el chevron no tapa la cifra */

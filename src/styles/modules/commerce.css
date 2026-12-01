@@ -485,6 +485,7 @@
 
 .pos-layout-v2 .pos-sidebar-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--text-md);
@@ -1337,4 +1338,201 @@
 .pos-print-prompt-title svg {
   vertical-align: -5px;
   color: var(--success);
+}
+
+/* ── Sin internet: estado de la sincronización (arriba a la derecha, solo cuando importa) ── */
+.pos-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* iPad y computadora: dentro del encabezado de Abiertas, al final de la fila */
+.pos-sync--inline {
+  margin-left: auto;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: var(--text-xs);
+}
+
+.pos-sync--float {
+  display: none;
+}
+
+.pos-card-strip-end {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pos-sync--offline {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pos-sync--syncing {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.pos-sync--error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pos-sync-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pos-sync-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.pos-sync-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.pos-sync-list strong {
+  display: block;
+  color: var(--ink);
+}
+
+.pos-sync-list span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+
+/* Tarjeta hecha sin internet que aún no se sube */
+.pos-card-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: var(--space-2);
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  vertical-align: middle;
+}
+
+/* ── Teléfono: catálogo más compacto (buscar + dictar en una fila; tarjetas más bajas) ── */
+@media (max-width: 768px) {
+  .pos-layout-v2 .pos-catalog-head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-3) var(--space-2);
+  }
+
+  .pos-layout-v2 .pos-catalog-head > .ui-search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .pos-layout-v2 .pos-catalog-head > .pos-voice-catalog {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-pill);
+  }
+
+  .pos-layout-v2 .pos-catalog-head > .pos-cat-chips,
+  .pos-layout-v2 .pos-catalog-head > .pos-search-meta {
+    flex: 1 1 100%;
+  }
+
+  .pos-layout-v2 .pos-cat-chips {
+    margin: 0 calc(-1 * var(--space-3));
+    padding: 0 var(--space-3) 2px;
+  }
+
+  .pos-layout-v2 .pos-products-scroll {
+    padding: var(--space-1) var(--space-3) var(--space-4);
+  }
+
+  .pos-product-tile__main {
+    min-height: 78px;
+    gap: var(--space-1);
+    padding: 10px 40px 10px 12px;
+  }
+
+  .pos-product-tile__price {
+    font-size: var(--text-base);
+  }
+
+  .pos-layout-v2 .pos-sidebar-body {
+    padding: var(--space-2) var(--space-3) var(--space-4);
+  }
+
+  /* Teléfono: sobre la barra superior, a la derecha (debajo de los diálogos) */
+  .pos-sync--inline {
+    display: none;
+  }
+
+  .pos-sync--float {
+    display: inline-flex;
+    position: fixed;
+    top: calc(var(--safe-top) + 10px);
+    right: calc(var(--safe-right) + 12px);
+    z-index: calc(var(--z-nav) + 1);
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: var(--text-xs);
+    box-shadow: var(--shadow-raised);
+  }
+}
+
+/* Interruptor "Imprimir: Sí / No" en el encabezado de Abiertas */
+.pos-print-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pos-print-toggle.is-on {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.pos-print-toggle.is-off {
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+
+.pos-print-toggle:disabled {
+  opacity: 0.6;
+}
+
+/* Con el interruptor presente, el indicador de conexión va junto a él */
+.pos-print-toggle + .pos-sync--inline {
+  margin-left: 0;
 }

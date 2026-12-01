@@ -25,6 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ord
         pendingJobsCount(member.businessId),
     ])
 
+    if (!settings.enabled) return jsonError('La impresión está apagada. Actívala en el punto de venta (Imprimir: Sí).', 409)
     // Sin agente configurado no se encola nada: el POS imprime desde el navegador (como antes).
     if (!agent) {
         return NextResponse.json({ job: null, agent_configured: false, agent_connected: false })

@@ -20,7 +20,7 @@ const ToastContext = createContext<ToastApi | null>(null)
 const ICON: Record<ToastTone, IconName> = { success: 'checkCircle', error: 'alertCircle', warning: 'alert', info: 'info' }
 
 /**
- * Notificaciones breves. Los errores duran más y pueden ofrecer "Reintentar".
+ * Notificaciones breves: solo errores y advertencias. Los errores duran más y pueden ofrecer "Reintentar".
  * Región `aria-live` para lectores de pantalla.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -30,8 +30,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const dismiss = useCallback((id: number) => setItems((l) => l.filter((t) => t.id !== id)), [])
 
     const show = useCallback<ToastApi['show']>((message, opts = {}) => {
-        const id = ++seq.current
         const tone = opts.tone || 'info'
+        // Solo se avisa lo que requiere atención (errores y advertencias). Las confirmaciones
+        // ("Cuenta abierta", "Orden cancelada"…) ya se ven en la pantalla y estorbaban abajo.
+        if (tone === 'success' || tone === 'info') return
+        const id = ++seq.current
         setItems((l) => [...l.slice(-2), { id, message, tone, action: opts.action }])
         const ms = opts.duration ?? (tone === 'error' ? 6000 : tone === 'warning' ? 5000 : 3200)
         window.setTimeout(() => dismiss(id), ms)

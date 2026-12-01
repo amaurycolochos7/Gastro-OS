@@ -22,20 +22,34 @@ export async function printOrderTicket(
         if (!d.agent_configured) return { mode: 'browser' }
         return d.agent_connected
             ? { mode: 'queued', connected: true, message: 'Ticket enviado a la impresora' }
-            : { mode: 'queued', connected: false, message: 'La impresora está desconectada: el ticket saldrá cuando se conecte' }
+            : { mode: 'queued', connected: false, message: 'La impresora está desconectada: el ticket saldrá cuando se conecte (si pasa más de 1 hora, se cancela)' }
     } catch {
         return { mode: 'error', message: 'Sin conexión: no se pudo mandar a imprimir' }
     }
 }
 
 /** ¿Imprimir solo al cobrar? (ajuste de la pantalla Impresión). Si falla la consulta: no. */
-export async function fetchAutoPrint(): Promise<{ autoPrint: boolean; agentConfigured: boolean }> {
+export async function fetchAutoPrint(): Promise<{ autoPrint: boolean; agentConfigured: boolean; enabled: boolean }> {
     try {
         const r = await fetch('/api/print/settings', { cache: 'no-store' })
-        if (!r.ok) return { autoPrint: false, agentConfigured: false }
+        if (!r.ok) return { autoPrint: false, agentConfigured: false, enabled: true }
         const d = await r.json()
-        return { autoPrint: !!d.settings?.auto_print, agentConfigured: !!d.agent }
+        return { autoPrint: !!d.settings?.auto_print, agentConfigured: !!d.agent, enabled: d.settings?.enabled !== false }
     } catch {
-        return { autoPrint: false, agentConfigured: false }
+        return { autoPrint: false, agentConfigured: false, enabled: true }
+    }
+}
+
+/** Prender/apagar la impresión del negocio (ventas, admin o dueño). Al apagar se cancela lo que esperaba. */
+export async function setPrintingEnabled(enabled: boolean): Promise<{ ok: true; enabled: boolean } | { ok: false; error: string }> {
+    try {
+        const r = await fetch('/api/print/enabled', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+        })
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) return { ok: false, error: d.error || 'No se pudo cambiar' }
+        return { ok: true, enabled: d.enabled !== false }
+    } catch {
+        return { ok: false, error: 'Sin conexión: no se pudo cambiar' }
     }
 }

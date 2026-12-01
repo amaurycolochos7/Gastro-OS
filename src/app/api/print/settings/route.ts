@@ -31,7 +31,7 @@ export async function PUT(request: Request) {
     if (!member.isAdmin) return jsonError('Solo el dueño o un administrador puede cambiar la impresión', 403)
     const patch = await request.json().catch(() => ({}))
     const current = await getSettings(member.businessId)
-    const settings = resolvePrintSettings({ ...current, ...(patch && typeof patch === 'object' ? patch : {}) })
+    const settings = resolvePrintSettings({ ...current, ...(patch && typeof patch === 'object' ? patch : {}), enabled: current.enabled })
     const { error } = await createAdminClient()
         .from('print_settings')
         .upsert({ business_id: member.businessId, settings, updated_at: new Date().toISOString() }, { onConflict: 'business_id' })

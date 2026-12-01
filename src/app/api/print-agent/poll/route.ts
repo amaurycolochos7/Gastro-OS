@@ -19,6 +19,8 @@ type ClaimedJob = { id: string; kind: string; copies: number; title: string | nu
  */
 const HOLD_MS = 13_000
 const RECHECK_MS = 1_000
+/** Un ticket que lleva más de 1 hora esperando (sin internet en la computadora de la impresora) se cancela. */
+const EXPIRE_MS = 60 * 60_000
 
 export async function GET(request: Request) {
     const r = await agentFromRequest(request)
@@ -29,6 +31,12 @@ export async function GET(request: Request) {
     const printer = (url.searchParams.get('printer') || '').slice(0, 120)
 
     const db = createAdminClient()
+    // Antes de reclamar: cancelar lo viejo para que al reconectar no salgan tickets de hace horas.
+    await db.from('print_jobs')
+        .update({ status: 'cancelled', error: 'Cancelado: pasó más de 1 hora sin conexión' })
+        .eq('business_id', agent.business_id)
+        .eq('status', 'pending')
+        .lt('created_at', new Date(Date.now() - EXPIRE_MS).toISOString())
     const claim = async (): Promise<ClaimedJob | null | 'error'> => {
         const { data, error } = await db.rpc('print_job_claim', { p_business_id: agent.business_id, p_agent_id: agent.id })
         if (error) return 'error'

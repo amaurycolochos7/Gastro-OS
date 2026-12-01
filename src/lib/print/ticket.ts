@@ -18,6 +18,8 @@ export type PrintSettings = {
     copies: number
     auto_print: boolean
     show_customer: boolean
+    /** Impresión encendida. La apaga/prende ventas desde el POS (api/print/enabled). */
+    enabled: boolean
 }
 
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
@@ -31,6 +33,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
     copies: 1,
     auto_print: true,
     show_customer: true,
+    enabled: true,
 }
 
 /** Mezcla lo guardado con los valores por defecto y normaliza tipos. */
@@ -51,6 +54,7 @@ export function resolvePrintSettings(raw: unknown): PrintSettings {
         copies,
         auto_print: bool('auto_print'),
         show_customer: bool('show_customer'),
+        enabled: bool('enabled'),
     }
 }
 
