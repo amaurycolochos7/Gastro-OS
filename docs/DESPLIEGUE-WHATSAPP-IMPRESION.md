@@ -19,7 +19,16 @@ Desde la carpeta del repo en el VPS (o pegándolas en el SQL Editor del Studio d
 docker exec -i <contenedor-db> psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/whatsapp.sql
 docker exec -i <contenedor-db> psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/printing.sql
 docker exec -i <contenedor-db> psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/realtime.sql
+# Después (en este orden, cada uno depende del anterior):
+#   supabase/delivery.sql · supabase/customers.sql · supabase/shift-close.sql
 ```
+
+`shift-close.sql` (cierre de turno del cajero): agrega `cash_movements.kind` (sueldo del turno),
+la tabla `staff_meals` (consumo del personal), reemplaza `get_cash_register_summary` y
+`close_cash_register` (ahora con `p_payroll_amount`) y crea `wa_settings.report_phones` (a quién se
+manda el reporte de cierre por WhatsApp). Es compatible con el código anterior: se aplica **antes** de
+subir a `main`. Los destinatarios del reporte los configura el dueño en WhatsApp → "Reporte de cierre
+de turno".
 
 `realtime.sql` termina listando `orders` y `payments` en la publicación `supabase_realtime`.
 

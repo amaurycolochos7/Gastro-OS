@@ -12,6 +12,7 @@ import "../styles/layouts/auth.css";
 import "../styles/legacy.css";
 import "../styles/modules/commerce.css";
 import "../styles/modules/pages.css";
+import "../styles/modules/cash-close.css";
 
 // Sin descarga de fuentes: la pila del sistema usa San Francisco en iPad/Mac y
 // Segoe UI en Windows (ver --font-system en styles/tokens.css).

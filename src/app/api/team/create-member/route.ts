@@ -55,6 +55,10 @@ export async function POST(request: NextRequest) {
             )
         }
 
+        if (typeof password !== 'string' || password.length < 6) {
+            return NextResponse.json({ error: 'La contraseña debe tener al menos 6 caracteres' }, { status: 400 })
+        }
+
         if (!email && !phone) {
             return NextResponse.json(
                 { error: 'Se requiere email o telefono' },
@@ -78,10 +82,12 @@ export async function POST(request: NextRequest) {
 
         if (createError) {
             console.error('Error creating user:', createError)
-            return NextResponse.json(
-                { error: createError.message },
-                { status: 400 }
-            )
+            const raw = createError.message || ''
+            const error = /already|registered|exists/i.test(raw)
+                ? 'Ese correo o teléfono ya tiene una cuenta. Usa otro, o pide a esa persona que entre con su cuenta.'
+                : /password/i.test(raw) ? 'La contraseña no es válida. Usa al menos 6 caracteres.'
+                    : 'No se pudo crear la cuenta. Revisa los datos e intenta de nuevo.'
+            return NextResponse.json({ error }, { status: 400 })
         }
 
         // Crear la membresia del negocio
@@ -100,7 +106,7 @@ export async function POST(request: NextRequest) {
             await supabaseAdmin.auth.admin.deleteUser(newUser.user.id)
             console.error('Error creating membership:', membershipError)
             return NextResponse.json(
-                { error: 'Error al asignar rol' },
+                { error: /l[ií]mite/i.test(membershipError.message || '') ? membershipError.message : 'No se pudo asignar el rol. Intenta de nuevo.' },
                 { status: 400 }
             )
         }

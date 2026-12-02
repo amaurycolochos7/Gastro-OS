@@ -175,13 +175,21 @@ export function AppShell({
             <div className="app-drawer-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
 
             <aside className="app-sidebar" ref={sidebarRef} aria-label="Navegación principal">
-                <Link href="/dashboard/settings/plan" className="app-sidebar__brand" title={`${businessName} · Mi cuenta y plan`}>
-                    <span className="app-sidebar__logo" aria-hidden="true">{initial}</span>
-                    <span className="app-sidebar__brand-text">
-                        <span className="app-sidebar__business">{businessName}</span>
-                        <span className="app-sidebar__product">GastroOS · {ROLE_LABEL[role]}</span>
-                    </span>
-                </Link>
+                {(() => {
+                    const brand = (
+                        <>
+                            <span className="app-sidebar__logo" aria-hidden="true">{initial}</span>
+                            <span className="app-sidebar__brand-text">
+                                <span className="app-sidebar__business">{businessName}</span>
+                                <span className="app-sidebar__product">GastroOS · {ROLE_LABEL[role]}</span>
+                            </span>
+                        </>
+                    )
+                    // Solo el propietario entra a "Mi plan"; para los demás la marca es solo un rótulo.
+                    return role === 'OWNER'
+                        ? <Link href="/dashboard/settings/plan" className="app-sidebar__brand" title={`${businessName} · Mi cuenta y plan`}>{brand}</Link>
+                        : <div className="app-sidebar__brand" title={businessName}>{brand}</div>
+                })()}
 
                 <nav className="app-nav" ref={navRef} aria-label="Principal">
                     {groups.map((g) => (

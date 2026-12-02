@@ -85,9 +85,15 @@ export default function CashClosingPreview({
                         <span>${summary.totals.cash_in.toFixed(2)}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>- Salidas:</span>
-                        <span>${summary.totals.cash_out.toFixed(2)}</span>
+                        <span>- Gastos/salidas:</span>
+                        <span>${(summary.totals.cash_out - (summary.totals.payroll_out || 0)).toFixed(2)}</span>
                     </div>
+                    {(summary.totals.payroll_out || 0) > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>- Sueldo retirado:</span>
+                            <span>${(summary.totals.payroll_out || 0).toFixed(2)}</span>
+                        </div>
+                    )}
 
                     <div style={{ borderTop: '1px dotted #000', margin: '4px 0' }} />
 
@@ -119,6 +125,40 @@ export default function CashClosingPreview({
                         <span>${(summary.totals.sales_by_method.transfer || 0).toFixed(2)}</span>
                     </div>
                 </div>
+
+                {/* Lo vendido */}
+                {(summary.products || []).length > 0 && (
+                    <div style={{ borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
+                        <div style={{ fontWeight: 'bold', marginBottom: '2px' }}>Vendido: ${(summary.sales_total ?? 0).toFixed(2)}</div>
+                        {(summary.products || []).map(g => (
+                            <div key={g.category} style={{ marginBottom: '2px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                                    <span>{g.category}</span>
+                                    <span>{g.qty}</span>
+                                </div>
+                                {g.items.map(it => (
+                                    <div key={it.name} style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: '8px' }}>
+                                        <span>{it.name}</span>
+                                        <span>x{it.qty}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {/* Consumo del personal */}
+                {summary.staff_meals && summary.staff_meals.qty > 0 && (
+                    <div style={{ borderBottom: '1px dashed #000', paddingBottom: '8px', marginBottom: '8px' }}>
+                        <div style={{ fontWeight: 'bold', marginBottom: '2px' }}>Consumo del personal</div>
+                        {summary.staff_meals.items.map(it => (
+                            <div key={it.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                <span>{it.name}{it.for ? ` (${it.for})` : ''}</span>
+                                <span>x{it.qty}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 {/* Notas/Warnings */}
                 {(closingNotes || summary.warnings.length > 0) && (

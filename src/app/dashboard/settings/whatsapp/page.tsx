@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
 import { DEFAULT_TEMPLATES, SAMPLE_DATA, TEMPLATE_VARS, WA_KINDS, renderTemplate, type WaKind } from '@/lib/whatsapp/templates'
-import { formatPhone } from '@/lib/whatsapp/phone'
+import { formatPhone, normalizePhone } from '@/lib/whatsapp/phone'
 import { WaCodeLink, type WaLinkStatus } from './WaPair'
 import s from './whatsapp.module.css'
 import { Page, PageHeader, Section } from '@/components/ui/Page'
@@ -32,6 +32,8 @@ type Settings = {
     summary_template: string | null
     ready_template: string | null
     dispatched_template: string | null
+    /** Teléfonos (10 dígitos) que reciben el reporte al cerrar un turno de caja. */
+    report_phones: string[]
 }
 
 type OutboxRow = {
@@ -49,6 +51,7 @@ const DEFAULT_SETTINGS: Settings = {
     enabled: true, linked_phone: null,
     summary_enabled: true, ready_enabled: true, dispatched_enabled: true,
     summary_template: null, ready_template: null, dispatched_template: null,
+    report_phones: [],
 }
 
 const STATUS_LABEL: Record<OutboxRow['status'], string> = {
@@ -81,6 +84,8 @@ export default function WhatsAppSettingsPage() {
     const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null)
     const [testing, setTesting] = useState(false)
     const [loggingOut, setLoggingOut] = useState(false)
+    const [reportPhone, setReportPhone] = useState('')
+    const [reportError, setReportError] = useState<string | null>(null)
 
     const isOwner = role === 'OWNER'
     const connected = st?.service === 'up' && !!st.status?.isConnected
@@ -160,6 +165,25 @@ export default function WhatsAppSettingsPage() {
 
     const templatesDirty = WA_KINDS.some(({ kind }) =>
         drafts[kind] !== (settings[`${kind}_template`] || DEFAULT_TEMPLATES[kind]))
+
+    const MAX_REPORT_PHONES = 5
+    const addReportPhone = async () => {
+        const phone = normalizePhone(reportPhone)
+        if (!phone) { setReportError('Escribe los 10 dígitos del número.'); return }
+        if (settings.report_phones.includes(phone)) { setReportError('Ese número ya recibe el reporte.'); return }
+        if (settings.report_phones.length >= MAX_REPORT_PHONES) { setReportError(`Máximo ${MAX_REPORT_PHONES} números.`); return }
+        setReportError(null)
+        if (await saveSettings({ report_phones: [...settings.report_phones, phone] })) setReportPhone('')
+    }
+    const removeReportPhone = async (phone: string) => {
+        const ok = await confirm({
+            title: 'Quitar número',
+            message: `${formatPhone(phone)} dejará de recibir el reporte de cierre de turno.`,
+            confirmText: 'Quitar',
+            variant: 'danger',
+        })
+        if (ok) await saveSettings({ report_phones: settings.report_phones.filter(p => p !== phone) })
+    }
 
     // ── Acciones ──
     const requestCode = async (phone: string) => {
@@ -327,6 +351,40 @@ export default function WhatsAppSettingsPage() {
                         <Button variant="primary" onClick={saveTemplates} loading={savingTemplates}>Guardar textos</Button>
                     </div>
                 )}
+            </Section>
+
+            {/* ── Reporte de cierre de turno ── */}
+            <Section
+                title="Reporte de cierre de turno"
+                description="Cuando un cajero cierra su turno, se manda a estos números lo vendido, el consumo del personal y el cuadre de caja."
+                id="reporte"
+            >
+                <Card>
+                    {settings.report_phones.length === 0 ? (
+                        <EmptyState compact icon="send" title="Aún no hay números" description="Agrega el tuyo para recibir el resumen de cada turno." />
+                    ) : (
+                        <div className="ui-list">
+                            {settings.report_phones.map(p => (
+                                <ListRow
+                                    key={p}
+                                    icon="phone"
+                                    title={formatPhone(p)}
+                                    subtitle="Recibe el reporte de cada turno"
+                                    trailing={<Button size="sm" variant="plain" leadingIcon="trash" onClick={() => removeReportPhone(p)}>Quitar</Button>}
+                                />
+                            ))}
+                        </div>
+                    )}
+                    <form className="ui-form shift-add-form" onSubmit={(e) => { e.preventDefault(); addReportPhone() }}>
+                        <FormField label="Agregar número" htmlFor="wa-report-phone" error={reportError} hint="10 dígitos, con WhatsApp.">
+                            <Input id="wa-report-phone" type="tel" inputMode="tel" placeholder="961 123 4567" value={reportPhone}
+                                onChange={(e) => { setReportPhone(e.target.value); setReportError(null) }} autoComplete="off" />
+                        </FormField>
+                        <div>
+                            <Button type="submit" variant="secondary" leadingIcon="plus" disabled={!reportPhone.trim()}>Agregar número</Button>
+                        </div>
+                    </form>
+                </Card>
             </Section>
 
             {/* ── Historial ── */}

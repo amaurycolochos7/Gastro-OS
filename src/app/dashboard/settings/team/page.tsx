@@ -17,16 +17,14 @@ import { useToast } from '@/components/ui/Toast'
 
 interface TeamMember {
     id: string
-    user_id: string | null
+    user_id: string
     role: Role
     status: 'pending' | 'active' | 'disabled'
-    invited_email: string | null
     created_at: string
-    // Datos del usuario (joined)
-    user?: {
-        email: string
-        raw_user_meta_data?: { full_name?: string }
-    }
+    /** Los pone el servidor (la tabla de membresías no trae nombre ni correo). */
+    name: string | null
+    email: string | null
+    phone: string | null
 }
 
 const ROLES_DISPLAY: Record<Role, string> = {
@@ -49,7 +47,7 @@ const STATUS_DISPLAY: Record<TeamMember['status'], { label: string; tone: Status
 const ROLE_HELP: Record<Role, string> = {
     OWNER: 'Acceso completo al negocio.',
     ADMIN: 'Opera y administra menú, inventario y reportes. No gestiona el equipo ni el plan.',
-    CASHIER: 'Crea órdenes, cobra y usa la caja.',
+    CASHIER: 'Vende, cobra y hace su corte de caja. Solo ve Punto de venta, Órdenes y Caja.',
     KITCHEN: 'Solo ve la pantalla de cocina.',
     INVENTORY: 'Gestiona el inventario.',
 }
@@ -60,8 +58,8 @@ export default function TeamPage() {
     const { businessId, businessName, role: currentUserRole, userId } = useBusiness()
     const { confirm, alert } = useDialog()
     const [members, setMembers] = useState<TeamMember[]>([])
+    const [loadError, setLoadError] = useState<string | null>(null)
     const [loading, setLoading] = useState(true)
-    const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null)
 
     // Modal crear empleado
     const [showCreateModal, setShowCreateModal] = useState(false)
@@ -83,33 +81,23 @@ export default function TeamPage() {
     const toast = useToast()
     const isOwner = currentUserRole === 'OWNER'
 
-    // Obtener email del usuario actual
-    useEffect(() => {
-        const fetchCurrentUser = async () => {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (user?.email) {
-                setCurrentUserEmail(user.email)
-            }
-        }
-        fetchCurrentUser()
-    }, [supabase])
-
     const loadTeam = useCallback(async () => {
         if (!businessId) return
 
         setLoading(true)
-
-        // Cargar membresías (sin join a auth.users que no está permitido directamente)
-        const { data } = await supabase
-            .from('business_memberships')
-            .select('*')
-            .eq('business_id', businessId)
-            .is('deleted_at', null)
-            .order('created_at')
-
-        setMembers(data || [])
+        setLoadError(null)
+        // La lista la arma el servidor: la política de acceso de la tabla solo deja ver la fila propia,
+        // así que leerla desde aquí dejaba al dueño sin ver a sus empleados.
+        try {
+            const res = await fetch('/api/team/members', { cache: 'no-store' })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) throw new Error(data.error || 'No se pudo cargar el equipo')
+            setMembers(data.members || [])
+        } catch (e) {
+            setLoadError((e as Error).message || 'No se pudo cargar el equipo')
+        }
         setLoading(false)
-    }, [businessId, supabase])
+    }, [businessId])
 
     useEffect(() => {
         if (businessId) {
@@ -137,14 +125,16 @@ export default function TeamPage() {
             return
         }
 
+        if (newPassword.length < 6) {
+            setCreateError('La contraseña debe tener al menos 6 caracteres')
+            return
+        }
+
         // Verificar que no exista ya (por email)
         if (newEmail) {
-            const exists = members.some(m =>
-                m.invited_email?.toLowerCase() === newEmail.toLowerCase() ||
-                (m.user && m.user.email?.toLowerCase() === newEmail.toLowerCase())
-            )
+            const exists = members.some(m => m.email?.toLowerCase() === newEmail.trim().toLowerCase())
             if (exists) {
-                setCreateError('Este email ya está en tu equipo')
+                setCreateError('Este correo ya está en tu equipo')
                 return
             }
         }
@@ -157,13 +147,12 @@ export default function TeamPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    name: newName,
-                    email: newEmail || null,
-                    phone: newPhone || null,
+                    name: newName.trim(),
+                    email: newEmail.trim() || null,
+                    phone: newPhone.trim() || null,
                     password: newPassword,
                     role: newRole,
                     businessId,
-                    creatorUserId: userId
                 })
             })
 
@@ -176,19 +165,16 @@ export default function TeamPage() {
             }
 
             // Exito
+            const created = newName.trim()
+            const how = newEmail.trim() || newPhone.trim()
             setShowCreateModal(false)
             setNewName('')
             setNewEmail('')
             setNewPhone('')
             setNewPassword('')
             setNewRole('CASHIER')
-            loadTeam()
-
-            await alert({
-                title: 'Empleado agregado',
-                message: `${newName} ya puede iniciar sesión con ${newEmail || newPhone}`,
-                variant: 'success'
-            })
+            await loadTeam()
+            toast.success(`${created} ya está en tu equipo. Inicia sesión con ${how}.`)
         } catch (error) {
             console.error('Error:', error)
             setCreateError('Error de conexión')
@@ -239,7 +225,7 @@ export default function TeamPage() {
             return
         }
 
-        const memberName = member.invited_email || member.user?.email || 'esta persona'
+        const memberName = getMemberName(member)
         const confirmed = await confirm({
             title: 'Quitar acceso',
             message: `¿Quitar acceso a ${memberName}? Ya no podrá entrar al sistema.`,
@@ -268,22 +254,14 @@ export default function TeamPage() {
         // (antes se mostraba "Invitación reenviada" sin enviar nada).
         await alert({
             title: 'Reenvío no disponible',
-            message: `Todavía no es posible reenviar invitaciones. Comparte con ${member.invited_email || 'esta persona'} sus datos de acceso directamente.`,
+            message: `Todavía no es posible reenviar invitaciones. Comparte con ${getMemberName(member)} sus datos de acceso directamente.`,
             variant: 'primary'
         })
     }
 
-    const getMemberEmail = (member: TeamMember) => {
-        // Si es el usuario actual, usar su email
-        if (member.user_id === userId && currentUserEmail) {
-            return currentUserEmail
-        }
-        return member.user?.email || member.invited_email || 'Sin correo'
-    }
+    const getMemberEmail = (member: TeamMember) => member.email || member.phone || 'Sin correo'
 
-    const getMemberName = (member: TeamMember) => {
-        return member.user?.raw_user_meta_data?.full_name || getMemberEmail(member)
-    }
+    const getMemberName = (member: TeamMember) => member.name || getMemberEmail(member)
 
     if (!isOwner) {
         return (
@@ -316,6 +294,12 @@ export default function TeamPage() {
                 subtitle={`${businessName ? businessName + ' · ' : ''}${activeCount} ${activeCount === 1 ? 'persona' : 'personas'}`}
                 actions={<Button variant="primary" leadingIcon="plus" onClick={() => { setCreateError(null); setShowCreateModal(true) }}>Agregar empleado</Button>}
             />
+
+            {loadError && (
+                <InlineAlert tone="danger" action={<Button size="sm" variant="secondary" onClick={() => loadTeam()}>Reintentar</Button>}>
+                    {loadError}
+                </InlineAlert>
+            )}
 
             <DataTable<TeamMember>
                 caption="Miembros del equipo"

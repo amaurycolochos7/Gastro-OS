@@ -121,6 +121,21 @@ export interface CashRegister {
     deleted_at: string | null
 }
 
+/** Lo vendido en el turno, por categoría y, dentro de cada una, por producto. */
+export interface CashProductGroup {
+    category: string
+    qty: number
+    amount: number
+    items: { name: string; qty: number; amount: number }[]
+}
+
+/** Consumo del personal del turno: no es venta ni gasto de caja, pero sí producto usado. */
+export interface CashStaffMeals {
+    qty: number
+    amount: number
+    items: { name: string; qty: number; amount: number; for: string | null }[]
+}
+
 export interface CashRegisterSummary {
     version: number
     generated_at: string
@@ -133,11 +148,17 @@ export interface CashRegisterSummary {
         sales_by_method: Record<string, number>
         cash_in: number
         cash_out: number
+        /** Parte de cash_out que es sueldo retirado de la caja. */
+        payroll_out?: number
         refunds_by_method: Record<string, number>
         voids_by_method: Record<string, number>
     }
     expected_cash: number
     start_amount: number
+    sales_total?: number
+    orders_count?: number
+    products?: CashProductGroup[]
+    staff_meals?: CashStaffMeals
     warnings: CashRegisterWarning[]
     // Final closing details (added during close_cash_register)
     counted_cash?: number
@@ -205,6 +226,8 @@ export interface CashMovement {
     type: CashMovementType
     amount: number
     reason: string
+    /** manual = a mano; payroll = sueldo del turno; close = retiro automático al cerrar. */
+    kind?: 'manual' | 'payroll' | 'close'
     created_by: string
     created_at: string
     deleted_at: string | null

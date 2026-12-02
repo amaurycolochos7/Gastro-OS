@@ -160,7 +160,8 @@ export default function DashboardPage() {
         const item = navItemFor(href)
         return !!(navCtx && item && canSee(item, navCtx))
     }
-    const seesSales = can('/dashboard/pos') || can('/dashboard/analytics')
+    // Las ventas de TODO el negocio son del dueño/administrador; el cajero solo ve su propio turno.
+    const seesSales = can('/dashboard/analytics')
 
     const planNeedsAttention = !!planData && (
         planData.status === 'expired' || planData.status === 'canceled' || planData.status === 'past_due' ||

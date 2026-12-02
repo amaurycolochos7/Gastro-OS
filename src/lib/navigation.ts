@@ -62,8 +62,8 @@ export const NAV_GROUPS: NavGroup[] = [
             // La página ya permitía editar a OWNER y ADMIN; el menú solo al OWNER (hallazgo H08).
             { href: '/dashboard/settings/printing', label: 'Impresión', icon: 'printer', rule: { kind: 'roles', roles: ['OWNER', 'ADMIN'] } },
             { href: '/dashboard/settings/whatsapp', label: 'WhatsApp', icon: 'message', rule: { kind: 'roles', roles: ['OWNER'] } },
-            // Todos los roles pueden abrir Mi plan desde la cuenta; en el menú solo aparece al propietario.
-            { href: '/dashboard/settings/plan', label: 'Mi plan', icon: 'sparkles', rule: { kind: 'all' }, navRoles: ['OWNER'] },
+            // El plan y la facturación son del propietario: un cajero no los ve ni entrando por la URL.
+            { href: '/dashboard/settings/plan', label: 'Mi plan', icon: 'sparkles', rule: { kind: 'roles', roles: ['OWNER'] } },
         ],
     },
 ]
