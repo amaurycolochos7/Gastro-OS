@@ -29,7 +29,11 @@ export async function GET() {
             whatsapp = 'disconnected'
         }
     }
-    return NextResponse.json({ recipients: phones.map(mask), whatsapp }, { headers: { 'Cache-Control': 'no-store' } })
+    // `chats`: números con lada para abrir el chat del dueño en WhatsApp si el envío automático no sale.
+    return NextResponse.json(
+        { recipients: phones.map(mask), chats: phones.map(toWhatsApp), whatsapp },
+        { headers: { 'Cache-Control': 'no-store' } },
+    )
 }
 
 /**

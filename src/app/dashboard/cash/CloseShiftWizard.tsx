@@ -10,10 +10,11 @@ import { EmptyState, InlineAlert, LoadingState, Steps } from '@/components/ui/Fe
 import { Icon } from '@/components/ui/Icon'
 import { useToast } from '@/components/ui/Toast'
 import { useDialog } from '@/lib/context/DialogContext'
+import { copyText } from '@/lib/clipboard'
 import { buildShiftReport, computeBalance, money } from '@/lib/cash/report'
 import { StaffMealModal } from './StaffMealModal'
 
-type ReportInfo = { recipients: string[]; whatsapp: 'connected' | 'disconnected' | 'off' }
+type ReportInfo = { recipients: string[]; chats: string[]; whatsapp: 'connected' | 'disconnected' | 'off' }
 type SendResult = { to: string; ok: boolean; error?: string }
 
 export type ShiftClosed = {
@@ -60,6 +61,8 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
     const [sending, setSending] = useState(false)
     const [sent, setSent] = useState<{ sig: string; results: SendResult[] } | null>(null)
     const [showReport, setShowReport] = useState(false)
+    const [infoFailed, setInfoFailed] = useState(false)
+    const [manualSig, setManualSig] = useState<string | null>(null)
     const [closing, setClosing] = useState(false)
     const [mealOpen, setMealOpen] = useState(false)
     const [closeError, setCloseError] = useState<string | null>(null)
@@ -75,8 +78,8 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
     const loadInfo = useCallback(async () => {
         try {
             const res = await fetch('/api/cash/report', { cache: 'no-store' })
-            if (res.ok) setInfo(await res.json())
-        } catch { /* sin conexión: se avisa al enviar */ }
+            if (res.ok) { setInfo(await res.json()); setInfoFailed(false) } else setInfoFailed(true)
+        } catch { setInfoFailed(true) /* sin conexión: queda el envío manual */ }
     }, [])
 
     useEffect(() => {
@@ -84,6 +87,7 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
         /* eslint-disable react-hooks/set-state-in-effect -- reinicia el asistente al abrirlo */
         setStep(1); setSummary(null); setCounted(''); setPayroll(''); setNotes('')
         setKeepFloat(String(config.defaultKeepFloat)); setSent(null); setShowReport(false); setCloseError(null)
+        setInfoFailed(false); setManualSig(null)
         /* eslint-enable react-hooks/set-state-in-effect */
         loadSummary()
         loadInfo()
@@ -94,8 +98,13 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
     const hasCritical = !!summary?.warnings.some(w => w.severity === 'critical')
     const needsNotes = !!balance && (Math.abs(balance.difference) > config.differenceThreshold || hasCritical)
     const sig = `${counted}|${payroll}|${keepFloat}|${notes.trim()}`
-    const reportFresh = !!sent && sent.sig === sig && sent.results.some(r => r.ok)
+    const autoFresh = !!sent && sent.sig === sig && sent.results.some(r => r.ok)
+    const manualFresh = manualSig === sig
+    const reportFresh = autoFresh || manualFresh
     const hasRecipients = (info?.recipients.length ?? 0) > 0
+    // Si el envío automático no está disponible o falló, el cajero lo manda él mismo desde su WhatsApp.
+    const autoFailed = !!sent && !sent.results.some(r => r.ok)
+    const showManual = infoFailed || (info !== null && (!hasRecipients || info.whatsapp !== 'connected' || autoFailed))
 
     const reportText = useMemo(() => summary ? buildShiftReport({
         businessName, cashierName,
@@ -123,6 +132,16 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
         }
         setSending(false)
     }
+
+    const copyReport = async () => {
+        if (await copyText(reportText)) {
+            setManualSig(sig)
+            toast.success('Mensaje copiado. Pégalo en WhatsApp.')
+        } else {
+            toast.error('No se pudo copiar. Abre WhatsApp con el otro botón.')
+        }
+    }
+    const chatLink = (chat?: string) => `https://wa.me/${chat || ''}?text=${encodeURIComponent(reportText)}`
 
     const finalize = async () => {
         if (closing || !summary || !balance) return
@@ -168,7 +187,7 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
             counted: input.countedCash,
             difference: closed.difference ?? balance.difference,
             notes: notes.trim(),
-            reportSent: reportFresh ? sent!.results : null,
+            reportSent: autoFresh ? sent!.results : null,
         })
     }
 
@@ -334,28 +353,41 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
                                     </div>
 
                                     <h3 className="shift-title">Reporte para el dueño</h3>
-                                    {info === null ? (
+                                    {info === null && !infoFailed ? (
                                         <LoadingState inline label="Revisando WhatsApp…" />
-                                    ) : !hasRecipients ? (
-                                        <InlineAlert tone="info" title="No hay números para recibir el reporte">
-                                            {isOwner
-                                                ? <>Agrégalos en <ButtonLink href="/dashboard/settings/whatsapp" variant="plain" size="sm">WhatsApp</ButtonLink> para recibir el resumen de cada turno.</>
-                                                : 'El dueño todavía no los configuró. Puedes cerrar el turno; el resumen queda guardado.'}
-                                        </InlineAlert>
                                     ) : (
                                         <>
-                                            {info.whatsapp === 'disconnected' && (
-                                                <InlineAlert tone="warning" title="WhatsApp está desconectado">
-                                                    El reporte no saldrá hasta que el dueño reconecte WhatsApp. Puedes cerrar el turno igual.
+                                            {infoFailed ? (
+                                                <InlineAlert tone="warning" title="No pude revisar WhatsApp">
+                                                    Parece que no hay conexión. Copia el mensaje y mándalo tú desde tu WhatsApp.
                                                 </InlineAlert>
+                                            ) : !hasRecipients ? (
+                                                <InlineAlert tone="info" title="No hay números para recibir el reporte">
+                                                    {isOwner
+                                                        ? <>Agrégalos en <ButtonLink href="/dashboard/settings/whatsapp" variant="plain" size="sm">WhatsApp</ButtonLink> para que se envíe solo, o mándalo tú con los botones de abajo.</>
+                                                        : 'El dueño todavía no configuró números. Copia el mensaje y mándaselo por WhatsApp.'}
+                                                </InlineAlert>
+                                            ) : info && info.whatsapp !== 'connected' ? (
+                                                <InlineAlert tone="warning" title="WhatsApp del negocio no está conectado">
+                                                    El envío automático no está disponible. Copia el mensaje o ábrelo en tu WhatsApp para mandarlo tú.
+                                                </InlineAlert>
+                                            ) : autoFailed ? (
+                                                <InlineAlert tone="warning" title="No se pudo enviar el reporte">
+                                                    Puedes intentarlo de nuevo o mandarlo tú desde tu WhatsApp con los botones de abajo.
+                                                </InlineAlert>
+                                            ) : null}
+
+                                            {hasRecipients && info && info.whatsapp === 'connected' && (
+                                                <p className="shift-note">Se enviará a: {info.recipients.join(' · ')}</p>
                                             )}
-                                            <p className="shift-note">Se enviará a: {info.recipients.join(' · ')}</p>
-                                            <div className="shift-send">
-                                                <Button variant={reportFresh ? 'secondary' : 'primary'} leadingIcon="send" onClick={sendReport} loading={sending}>
-                                                    {reportFresh ? 'Reenviar reporte' : sent ? 'Enviar de nuevo' : 'Enviar reporte por WhatsApp'}
-                                                </Button>
-                                                <Button variant="plain" onClick={() => setShowReport(v => !v)}>{showReport ? 'Ocultar reporte' : 'Ver el reporte'}</Button>
-                                            </div>
+                                            {hasRecipients && info && info.whatsapp === 'connected' && (
+                                                <div className="shift-send">
+                                                    <Button variant={autoFresh ? 'secondary' : 'primary'} leadingIcon="send" onClick={sendReport} loading={sending}>
+                                                        {autoFresh ? 'Reenviar reporte' : sent ? 'Enviar de nuevo' : 'Enviar reporte por WhatsApp'}
+                                                    </Button>
+                                                    <Button variant="plain" onClick={() => setShowReport(v => !v)}>{showReport ? 'Ocultar reporte' : 'Ver el reporte'}</Button>
+                                                </div>
+                                            )}
                                             {sent && (
                                                 <ul className="shift-sent">
                                                     {sent.results.map((r, i) => (
@@ -366,9 +398,33 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
                                                     ))}
                                                 </ul>
                                             )}
+
+                                            {showManual && (
+                                                <div className="shift-send">
+                                                    <Button variant={manualFresh ? 'secondary' : 'primary'} leadingIcon="copy" onClick={copyReport}>
+                                                        {manualFresh ? 'Copiar otra vez' : 'Copiar mensaje'}
+                                                    </Button>
+                                                    {(info?.chats?.length ? info.chats : [undefined]).map((chat, i) => (
+                                                        <ButtonLink
+                                                            key={chat || 'any'}
+                                                            href={chatLink(chat)}
+                                                            variant="secondary"
+                                                            leadingIcon="external"
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            onClick={() => setManualSig(sig)}
+                                                        >
+                                                            {info?.chats && info.chats.length > 1 ? `Abrir WhatsApp (${info.recipients[i]})` : 'Abrir WhatsApp'}
+                                                        </ButtonLink>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            {manualFresh && (
+                                                <p className="shift-note">Cuando lo mandes en WhatsApp, vuelve aquí y finaliza el turno.</p>
+                                            )}
                                         </>
                                     )}
-                                    {(showReport || !hasRecipients) && info !== null && (
+                                    {(showReport || showManual) && (info !== null || infoFailed) && (
                                         <pre className="shift-report" aria-label="Vista previa del reporte">{reportText}</pre>
                                     )}
                                 </div>
