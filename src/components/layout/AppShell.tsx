@@ -15,6 +15,8 @@ import { ROLE_LABEL, WORKSPACE_ROUTES, visibleGroups, type NavItem } from '@/lib
 import type { Role } from '@/lib/types'
 
 const RAIL_KEY = 'gastroos.sidebar.rail'
+/** iPad horizontal: segundos sin tocar el menú desplegado antes de que se esconda. */
+const AUTO_HIDE_MS = 6000
 
 function isActive(pathname: string, href: string) {
     if (href === '/dashboard') return pathname === '/dashboard'
@@ -48,6 +50,7 @@ export function AppShell({
     const [drawerOpen, setDrawerOpen] = useState(false)
     const [rail, setRail] = useState(false)
     const navRef = useRef<HTMLElement>(null)
+    const sidebarRef = useRef<HTMLElement>(null)
 
     // El elemento activo siempre queda a la vista dentro del menú lateral (si el menú
     // es más alto que la pantalla). Cálculo manual: Safari 12 no admite opciones en scrollIntoView.
@@ -90,6 +93,23 @@ export function AppShell({
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setDrawerOpen(false)
     }, [pathname])
+
+    // iPad horizontal: el menú desplegado se esconde solo tras unos segundos sin usarlo.
+    useEffect(() => {
+        if (!drawerOpen) return
+        const tablet = window.matchMedia && window.matchMedia('(min-width: 769px) and (max-width: 1180px)').matches
+        const el = sidebarRef.current
+        if (!tablet || !el) return
+        let t: ReturnType<typeof setTimeout>
+        const arm = () => { clearTimeout(t); t = setTimeout(() => setDrawerOpen(false), AUTO_HIDE_MS) }
+        arm()
+        const events = ['touchstart', 'pointerdown', 'scroll', 'keydown']
+        events.forEach((e) => el.addEventListener(e, arm, { passive: true, capture: true }))
+        return () => {
+            clearTimeout(t)
+            events.forEach((e) => el.removeEventListener(e, arm, { capture: true }))
+        }
+    }, [drawerOpen])
 
     // Esc cierra el cajón móvil.
     useEffect(() => {
@@ -147,9 +167,14 @@ export function AppShell({
                 <span className="app-topbar__title">{businessName}</span>
             </header>
 
+            {/* iPad horizontal: lo único visible del menú; al tocarlo se despliega */}
+            <button type="button" className="app-rail-btn" onClick={() => setDrawerOpen((o) => !o)} aria-label="Abrir menú" aria-expanded={drawerOpen}>
+                <span className="app-sidebar__logo" aria-hidden="true">{initial}</span>
+            </button>
+
             <div className="app-drawer-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
 
-            <aside className="app-sidebar" aria-label="Navegación principal">
+            <aside className="app-sidebar" ref={sidebarRef} aria-label="Navegación principal">
                 <Link href="/dashboard/settings/plan" className="app-sidebar__brand" title={`${businessName} · Mi cuenta y plan`}>
                     <span className="app-sidebar__logo" aria-hidden="true">{initial}</span>
                     <span className="app-sidebar__brand-text">

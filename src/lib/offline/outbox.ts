@@ -19,6 +19,7 @@ export type SyncState = {
 let state: SyncState = { pending: 0, failed: [], syncing: false, lastError: null }
 const listeners = new Set<(s: SyncState) => void>()
 const syncedListeners = new Set<(r: { folios: Record<string, string> }) => void>()
+const failedListeners = new Set<(r: { op: PosOp; error: string }) => void>()
 let client: SupabaseClient | null = null
 let running = false
 let again = false
@@ -47,6 +48,12 @@ export function onSynced(l: (r: { folios: Record<string, string> }) => void): ()
     return () => { syncedListeners.delete(l) }
 }
 
+/** Se llama cuando el servidor rechaza un cambio (para avisar con un mensaje de error). */
+export function onSyncFailed(l: (r: { op: PosOp; error: string }) => void): () => void {
+    failedListeners.add(l)
+    return () => { failedListeners.delete(l) }
+}
+
 export async function refreshSyncState(): Promise<OutboxRecord[]> {
     const all = await outboxAll()
     emit({ pending: all.filter((r) => r.status === 'pending').length, failed: all.filter((r) => r.status === 'failed') })
@@ -61,8 +68,20 @@ export async function pendingOps(businessId: string): Promise<PosOp[]> {
 
 export async function enqueue(op: PosOp, businessId: string): Promise<void> {
     await outboxAdd({ businessId, op, createdAt: new Date().toISOString(), status: 'pending', attempts: 0 })
-    await refreshSyncState()
+    // El conteo se actualiza por detrás: quien guarda no espera.
+    void refreshSyncState()
     scheduleFlush(isOnline() ? 0 : 3000)
+}
+
+/** Espera a que los cambios de una orden terminen de subirse (p. ej. antes de imprimir su ticket). */
+export async function waitOrderSynced(orderId: string, ms: number): Promise<boolean> {
+    const end = Date.now() + ms
+    for (;;) {
+        const all = await outboxAll()
+        if (!all.some((r) => r.status === 'pending' && opOrderId(r.op) === orderId)) return true
+        if (Date.now() >= end) return false
+        await new Promise((res) => setTimeout(res, 250))
+    }
 }
 
 /**
@@ -117,7 +136,7 @@ export async function flush(): Promise<void> {
                 continue
             }
             try {
-                const r = await runOpRemote(client, rec.op)
+                const r = await runOpRemote(client, rec.op, rec.attempts > 0)
                 if (r.folio) folios[orderId] = r.folio
                 await outboxDelete(rec.seq)
                 uploaded += 1
@@ -133,6 +152,7 @@ export async function flush(): Promise<void> {
                 }
                 blocked.add(orderId)
                 await outboxPut({ ...rec, status: 'failed', attempts: rec.attempts + 1, error: err.message })
+                failedListeners.forEach((l) => { try { l({ op: rec.op, error: err.message }) } catch { /* ignorar */ } })
             }
         }
         if (!stoppedByNetwork) { retryDelay = 5000; emit({ lastError: null }) }

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireActiveMember } from '@/lib/whatsapp/auth'
 import { BotUnreachableError, botSendMessage, sessionKeyFor } from '@/lib/whatsapp/bot'
 import { buildOrderMessage } from '@/lib/whatsapp/order-message'
-import { renderAskChange } from '@/lib/whatsapp/templates'
+import { renderAskChange, renderReadyDelivery } from '@/lib/whatsapp/templates'
 import { toWhatsApp } from '@/lib/whatsapp/phone'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -13,6 +13,9 @@ export const dynamic = 'force-dynamic'
  *  - kind "summary" (por defecto): el resumen con los productos ACTUALES (queda en el historial,
  *    fila "summary" de wa_outbox).
  *  - kind "ask_change": pregunta con cuánto va a pagar (pedido a domicilio) para llevar cambio.
+ *  - kind "ready": pedido PARA LLEVAR listo para recoger (usa el texto «Pedido listo» de Ajustes;
+ *    queda como la fila "ready" de wa_outbox, así cocina no lo manda otra vez).
+ *  - kind "ready_delivery": pedido A DOMICILIO ya preparado; se avisa que sale pronto.
  * Body: { orderId, kind? }
  */
 export async function POST(request: Request) {
@@ -22,10 +25,11 @@ export async function POST(request: Request) {
     const orderId = typeof body?.orderId === 'string' ? body.orderId : ''
     if (!orderId) return NextResponse.json({ ok: false, error: 'Falta el pedido' }, { status: 400 })
 
-    const kind = body?.kind === 'ask_change' ? 'ask_change' : 'summary'
+    const kind: 'summary' | 'ask_change' | 'ready' | 'ready_delivery' =
+        body?.kind === 'ask_change' || body?.kind === 'ready' || body?.kind === 'ready_delivery' ? body.kind : 'summary'
     const db = createAdminClient()
 
-    if (kind === 'ask_change') {
+    if (kind === 'ask_change' || kind === 'ready_delivery') {
         const [{ data: order }, { data: settings }] = await Promise.all([
             db.from('orders').select('folio, status, customer_name, customer_phone, total_snapshot, businesses(name)')
                 .eq('id', orderId).eq('business_id', member.businessId).maybeSingle(),
@@ -35,12 +39,10 @@ export async function POST(request: Request) {
         if (order.status === 'CANCELLED') return NextResponse.json({ ok: false, error: 'La orden se canceló.' })
         if (!settings?.enabled) return NextResponse.json({ ok: false, error: 'WhatsApp apagado en Ajustes.' })
         if (!order.customer_phone) return NextResponse.json({ ok: false, error: 'El pedido no tiene teléfono del cliente.' })
-        const text = renderAskChange({
-            customerName: order.customer_name,
-            businessName: (order.businesses as unknown as { name: string } | null)?.name || '',
-            folio: order.folio,
-            total: Number(order.total_snapshot) || 0,
-        })
+        const businessName = (order.businesses as unknown as { name: string } | null)?.name || ''
+        const text = kind === 'ready_delivery'
+            ? renderReadyDelivery({ customerName: order.customer_name, businessName, folio: order.folio })
+            : renderAskChange({ customerName: order.customer_name, businessName, folio: order.folio, total: Number(order.total_snapshot) || 0 })
         try {
             await botSendMessage(sessionKeyFor(member.businessId), toWhatsApp(order.customer_phone), text)
             return NextResponse.json({ ok: true })
@@ -54,12 +56,14 @@ export async function POST(request: Request) {
         }
     }
 
-    const msg = await buildOrderMessage(db, member.businessId, orderId, 'summary', { manual: true })
+    // "summary" o "ready" (listo para recoger)
+    const outboxKind = kind === 'ready' ? 'ready' : 'summary'
+    const msg = await buildOrderMessage(db, member.businessId, orderId, outboxKind, { manual: true })
     if (!msg.ok) return NextResponse.json({ ok: false, error: msg.message })
     if (!msg.phone) return NextResponse.json({ ok: false, error: 'El pedido no tiene teléfono del cliente.' })
 
     const record = (patch: Record<string, unknown>) => db.from('wa_outbox').upsert({
-        business_id: member.businessId, order_id: orderId, kind: 'summary', phone: msg.phone,
+        business_id: member.businessId, order_id: orderId, kind: outboxKind, phone: msg.phone,
         body: msg.body, attempts: 1, locked_at: null, created_at: new Date().toISOString(), ...patch,
     }, { onConflict: 'order_id,kind' })
 

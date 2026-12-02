@@ -3,7 +3,8 @@
  * barra superior + cajón (móvil), área principal y WorkspaceLayout.
  *
  *  ≥1181 px  barra lateral completa (248 px), contraíble a riel.
- *  769–1180  riel de 76 px con iconos y etiquetas debajo (iPad horizontal).
+ *  769–1180  (iPad horizontal) solo el botón con la inicial del negocio; al tocarlo, el menú
+ *            completo se despliega de izquierda a derecha y se esconde solo a los pocos segundos.
  *  ≤768      barra superior de 56 px + cajón con los mismos grupos.
  * ====================================================================== */
 
@@ -230,72 +231,6 @@
 
 .app-shell.is-rail .app-account {
   justify-content: center;
-}
-
-@media (min-width: 769px) and (max-width: 1180px) {
-  .app-shell .app-sidebar {
-    width: var(--sidebar-w-rail);
-  }
-
-  .app-shell .app-main {
-    margin-left: var(--sidebar-w-rail);
-    padding: var(--space-5) var(--space-5) var(--space-8);
-  }
-
-  .app-shell .app-main--workspace {
-    padding: 0;
-  }
-
-  .app-shell .app-sidebar__brand {
-    justify-content: center;
-    margin: var(--space-3) var(--space-2) var(--space-2);
-  }
-
-  .app-shell .app-sidebar__brand-text,
-  .app-shell .app-nav__heading,
-  .app-shell .app-sidebar__collapse,
-  .app-shell .app-account__text {
-    display: none;
-  }
-
-  .app-shell .app-nav {
-    padding: var(--space-1) var(--space-2) var(--space-3);
-  }
-
-  .app-shell .app-nav__group + .app-nav__group {
-    margin-top: var(--space-2);
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--line);
-  }
-
-  .app-shell .app-nav__item {
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    min-height: 56px;
-    padding: 6px 2px;
-    font-size: 10.5px;
-    font-weight: var(--weight-semibold);
-    text-align: center;
-    white-space: normal;
-    line-height: 1.15;
-  }
-
-  .app-shell .app-nav__label {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .app-shell .app-sidebar__footer {
-    padding-left: var(--space-2);
-    padding-right: var(--space-2);
-  }
-
-  .app-shell .app-account {
-    justify-content: center;
-  }
 }
 
 /* ── Cuenta (pie de la barra lateral) ────────────────────────────────── */
@@ -546,20 +481,6 @@
   white-space: nowrap;
 }
 
-@media (min-width: 769px) and (max-width: 1180px) {
-  .app-shell .app-nav__label {
-    display: none;
-  }
-
-  .app-shell .app-nav__short {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
 /* Escritorio expandido: acciones del pie en una fila de iconos */
 @media (min-width: 1181px) {
   .app-shell:not(.is-rail) .app-sidebar__actions {
@@ -583,6 +504,151 @@
 /* Móvil (cajón): etiquetas completas */
 @media (max-width: 768px) {
   .app-sidebar__collapse {
+    display: none;
+  }
+}
+
+/* ── Tablet (769–1180): solo el botón "B"; el menú se despliega encima y se esconde solo ── */
+.app-rail-btn {
+  display: none;
+}
+
+@media (min-width: 769px) and (max-width: 1180px) {
+  /* Botón con la inicial del negocio (lo único visible del menú) */
+  .app-rail-btn {
+    position: fixed;
+    top: calc(var(--safe-top) + 8px);
+    left: 8px;
+    z-index: var(--z-nav);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .app-rail-btn:active {
+    transform: scale(0.94);
+  }
+
+  /* Menú: cajón que se desliza de izquierda a derecha (mismas etiquetas completas que en móvil) */
+  .app-shell .app-sidebar {
+    width: 280px;
+    transform: translateX(-100%);
+    visibility: hidden;
+    z-index: var(--z-drawer);
+    box-shadow: var(--shadow-modal);
+    transition: transform var(--duration-panel) var(--ease-standard), visibility 0s linear var(--duration-panel);
+  }
+
+  .app-shell.is-drawer-open .app-sidebar {
+    transform: none;
+    visibility: visible;
+    transition: transform var(--duration-panel) var(--ease-standard);
+  }
+
+  .app-shell.is-drawer-open .app-drawer-backdrop {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: calc(var(--z-drawer) - 1);
+    background: rgba(0, 0, 0, 0.18);
+  }
+
+  /* El contenido deja solo un pasillo para el botón "B" */
+  .app-shell .app-main,
+  .app-shell.is-rail .app-main {
+    margin-left: 56px;
+    padding: var(--space-5) var(--space-5) var(--space-8) var(--space-3);
+  }
+
+  .app-shell .app-main--workspace,
+  .app-shell.is-rail .app-main--workspace {
+    padding: 0;
+  }
+
+  .app-shell .app-sidebar__collapse {
+    display: none;
+  }
+
+  /* Etiquetas completas en el menú desplegado (no las cortas del riel) */
+  .app-shell .app-nav__label,
+  .app-shell.is-rail .app-nav__label {
+    display: block;
+  }
+
+  .app-shell .app-nav__short,
+  .app-shell.is-rail .app-nav__short {
+    display: none;
+  }
+
+  .app-shell .app-sidebar__brand,
+  .app-shell.is-rail .app-sidebar__brand {
+    justify-content: flex-start;
+    margin: var(--space-3) var(--space-3) var(--space-2);
+  }
+
+  .app-shell .app-sidebar__brand-text,
+  .app-shell.is-rail .app-sidebar__brand-text {
+    display: flex;
+  }
+
+  .app-shell .app-nav__heading,
+  .app-shell.is-rail .app-nav__heading {
+    display: block;
+  }
+
+  .app-shell .app-nav,
+  .app-shell.is-rail .app-nav {
+    padding: var(--space-1) var(--space-3) var(--space-3);
+  }
+
+  .app-shell .app-nav__item,
+  .app-shell.is-rail .app-nav__item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--space-3);
+    min-height: 44px;
+    padding: 0 var(--space-3);
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .app-shell .app-sidebar__footer,
+  .app-shell.is-rail .app-sidebar__footer {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  .app-shell .app-sidebar__actions,
+  .app-shell.is-rail .app-sidebar__actions {
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+
+  .app-shell .app-sidebar__actions .app-nav__item,
+  .app-shell.is-rail .app-sidebar__actions .app-nav__item {
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    min-height: 44px;
+  }
+
+  .app-shell .app-sidebar__actions .app-nav__label,
+  .app-shell.is-rail .app-sidebar__actions .app-nav__label {
+    display: block;
+  }
+
+  .app-shell .app-sidebar__actions .app-nav__short {
     display: none;
   }
 }

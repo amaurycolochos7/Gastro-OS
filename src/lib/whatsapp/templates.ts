@@ -98,6 +98,16 @@ export function renderAskChange(d: { customerName: string | null; businessName: 
     ].join('\n')
 }
 
+/** Pedido a domicilio ya preparado, todavía sin salir: se le avisa que pronto sale (botón del POS). */
+export function renderReadyDelivery(d: { customerName: string | null; businessName: string; folio: string }): string {
+    const name = (d.customerName ?? '').trim()
+    return [
+        name ? `¡${name}, tu pedido *${d.folio}* ya está listo! 🎉` : `¡Tu pedido *${d.folio}* ya está listo! 🎉`,
+        `Te avisamos en cuanto salga hacia tu domicilio 🛵`,
+        `Gracias por pedir en *${d.businessName}*.`,
+    ].join('\n')
+}
+
 export const SAMPLE_DATA: RenderData = {
     customerName: 'Juan',
     businessName: 'Mi negocio',

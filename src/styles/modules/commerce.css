@@ -99,7 +99,7 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--hairline);
-  transition: box-shadow var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-standard);
+  /* Sin animación: en un iPad antiguo cada toque animado costaba un redibujado extra */
 }
 
 .pos-product-tile.is-in-order {
@@ -519,6 +519,7 @@
   background: var(--surface);
   box-shadow: var(--hairline);
   animation: none;
+  transition: none;
 }
 
 .pos-layout-v2 .pos-sidebar-card.card-selected {
@@ -1535,4 +1536,17 @@
 /* Con el interruptor presente, el indicador de conexión va junto a él */
 .pos-print-toggle + .pos-sync--inline {
   margin-left: 0;
+}
+
+.pos-orders-more {
+  width: 100%;
+  min-height: 44px;
+  margin-top: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
 }

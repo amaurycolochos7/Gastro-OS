@@ -180,11 +180,14 @@ async function q<T = unknown>(p: PromiseLike<PgResult>): Promise<T> {
 }
 
 /** Sube una operación al servidor. Es idempotente: repetirla no duplica. Devuelve el folio real si creó la orden. */
-export async function runOpRemote(supabase: SupabaseClient, op: PosOp): Promise<{ folio?: string }> {
+export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = false): Promise<{ folio?: string }> {
     switch (op.kind) {
         case 'create': {
             const o = op.order
-            const existing = await q<{ folio: string } | null>(supabase.from('orders').select('folio').eq('id', o.id).maybeSingle())
+            // Primer intento: directo (menos viajes). Solo si es un reintento se revisa si ya se había guardado.
+            const existing = retry
+                ? await q<{ folio: string } | null>(supabase.from('orders').select('folio').eq('id', o.id).maybeSingle())
+                : null
             let folio = existing?.folio
             if (!folio) {
                 folio = (await q<string | null>(supabase.rpc('get_next_folio', { p_business_id: o.business_id }))) || `GOS-${Date.now()}`
@@ -197,8 +200,11 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp): Promise<
                     folio = again?.folio || folio
                 }
             }
-            if (op.items.length) await q(supabase.from('order_items').upsert(op.items, { onConflict: 'id', ignoreDuplicates: true }))
-            if (op.payment) await q(supabase.from('payments').upsert(op.payment, { onConflict: 'id', ignoreDuplicates: true }))
+            // Productos y pago a la vez (los dos solo necesitan que la orden ya exista)
+            await Promise.all([
+                op.items.length ? q(supabase.from('order_items').upsert(op.items, { onConflict: 'id', ignoreDuplicates: true })) : null,
+                op.payment ? q(supabase.from('payments').upsert(op.payment, { onConflict: 'id', ignoreDuplicates: true })) : null,
+            ])
             return { folio }
         }
         case 'add_items': {
