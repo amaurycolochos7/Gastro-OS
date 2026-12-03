@@ -54,9 +54,11 @@ export function useWaUpdateChime(orders: LocalOrder[], onUpdated?: (o: LocalOrde
     }, [orders, onUpdated])
 }
 
-export function WaOrderInbox({ supabase, businessId, onAccepted }: {
+export function WaOrderInbox({ supabase, businessId, pickupPoints, onAccepted }: {
     supabase: SupabaseClient
     businessId: string
+    /** Puntos para recoger abiertos hoy: en pedidos para recoger, se elige uno al aceptar. */
+    pickupPoints: { id: string; name: string }[]
     /** Se llama al aceptar: el POS vuelve a leer la cola para mostrar la orden nueva. */
     onAccepted: () => void
 }) {
@@ -107,12 +109,12 @@ export function WaOrderInbox({ supabase, businessId, onAccepted }: {
     // Si ya no queda ninguna, se cierra la ventana.
     const shown = open && pending.length > 0
 
-    const decide = async (req: WaRequest, action: 'accept' | 'reject') => {
+    const decide = async (req: WaRequest, action: 'accept' | 'reject', pickupPoint?: string) => {
         setBusyId(req.id)
         try {
             const r = await fetch('/api/whatsapp/orders', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: req.id, action, reason: action === 'reject' ? reason : undefined }),
+                body: JSON.stringify({ id: req.id, action, reason: action === 'reject' ? reason : undefined, pickupPoint }),
             })
             const d = await r.json().catch(() => ({}))
             if (!r.ok || !d.ok) {
@@ -204,7 +206,16 @@ export function WaOrderInbox({ supabase, businessId, onAccepted }: {
                                 ) : (
                                     <div className="wa-req__actions">
                                         <Button variant="danger-tinted" onClick={() => setRejecting(req.id)} disabled={busyId !== null}>Rechazar</Button>
-                                        <Button variant="success" leadingIcon="check" loading={busyId === req.id} disabled={busyId !== null && busyId !== req.id} onClick={() => decide(req, 'accept')}>Aceptar pedido</Button>
+                                        {req.service_type === 'pickup' && pickupPoints.length > 1 ? (
+                                            <>
+                                                <Button variant="secondary" loading={busyId === req.id} disabled={busyId !== null} onClick={() => decide(req, 'accept')}>Aceptar y avisar después</Button>
+                                                {pickupPoints.map(p => (
+                                                    <Button key={p.id} variant="success" leadingIcon="check" disabled={busyId !== null} onClick={() => decide(req, 'accept', p.id)}>Aceptar · recoge en {p.name}</Button>
+                                                ))}
+                                            </>
+                                        ) : (
+                                            <Button variant="success" leadingIcon="check" loading={busyId === req.id} disabled={busyId !== null && busyId !== req.id} onClick={() => decide(req, 'accept')}>Aceptar pedido</Button>
+                                        )}
                                     </div>
                                 )}
                             </div>

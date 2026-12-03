@@ -9,16 +9,19 @@ import { LIMITS, screenIncoming } from './guard'
 import { loadMenu } from './menu'
 import { openAiModel } from './openai'
 import { submitToPos } from './orders'
-import { cantChangeMessage, submitFailedMessage } from './render'
+import { audioFailedMessage, cantChangeMessage, submitFailedMessage } from './render'
+import { transcribeAudio } from './transcribe'
 import { botSettingsFromRow, emptyState, type BotSettings, type ChatState, type HistoryMsg } from './types'
 
 export type InboundPayload = {
     sessionKey: string
     from: string
     name: string
-    kind: 'text' | 'location'
+    kind: 'text' | 'location' | 'audio'
     body: string
     location: { lat: number; lng: number; label: string } | null
+    /** Nota de voz: el audio en base64 (solo viaja en memoria) o el motivo por el que no llegó. */
+    audio?: { mimetype?: string; base64?: string; seconds?: number | null; tooLong?: boolean; failed?: boolean } | null
     msgId: string | null
     timestamp: number | null
 }
@@ -29,7 +32,7 @@ const DEBOUNCE_MS = 2_500
 const SLICE_MS = 400
 const MAX_PER_MINUTE = 12
 
-type Pending = { text: string; location: InboundPayload['location']; name: string }
+type Pending = { text: string; location: InboundPayload['location']; name: string; fromAudio?: boolean; failedAudio?: 'largo' | 'error' }
 type Queue = {
     key: string
     businessId: string
@@ -67,6 +70,30 @@ async function activeBusinesses(): Promise<Map<string, BizRow>> {
 }
 export const forgetBotCache = () => { bizCache = null }
 
+// Vocabulario del menú para que Whisper escriba bien los nombres (se refresca cada 5 min).
+const vocabCache = new Map<string, { at: number; words: string[] }>()
+async function menuVocabulary(businessId: string): Promise<string[]> {
+    const hit = vocabCache.get(businessId)
+    if (hit && Date.now() - hit.at < 5 * 60_000) return hit.words
+    const db = createAdminClient()
+    const [{ data: products }, { data: categories }] = await Promise.all([
+        db.from('products').select('name').eq('business_id', businessId).is('deleted_at', null).limit(100),
+        db.from('categories').select('name').eq('business_id', businessId).limit(30),
+    ])
+    const words = [...(categories || []), ...(products || [])].map(r => String(r.name).trim()).filter(Boolean)
+    vocabCache.set(businessId, { at: Date.now(), words })
+    return words
+}
+
+const audioHits = new Map<string, number[]>()
+function audioAllowed(phone: string): boolean {
+    const now = Date.now()
+    const recent = (audioHits.get(phone) || []).filter(t => now - t < 60_000)
+    if (recent.length >= 6) { audioHits.set(phone, recent); return false }
+    recent.push(now); audioHits.set(phone, recent)
+    return true
+}
+
 /** Entrada de un mensaje del cliente. Rápido: solo filtra y encola; lo demás ocurre en segundo plano. */
 export async function acceptInbound(p: InboundPayload): Promise<string> {
     if (!p || typeof p.sessionKey !== 'string' || typeof p.from !== 'string') return 'ignorado:formato'
@@ -85,7 +112,27 @@ export async function acceptInbound(p: InboundPayload): Promise<string> {
 
     let text = ''
     let location: InboundPayload['location'] = null
-    if (p.kind === 'location' && p.location && Number.isFinite(p.location.lat) && Number.isFinite(p.location.lng)
+    let fromAudio = false
+    let failedAudio: Pending['failedAudio']
+    const arrivedAt = Date.now()
+    if (p.kind === 'audio') {
+        // Nota de voz: se transcribe aquí y de ahí en adelante se trata exactamente como un mensaje de texto.
+        if (!audioAllowed(phone)) return 'ignorado:demasiados_audios'
+        const a = p.audio
+        if (a?.tooLong) failedAudio = 'largo'
+        else if (!a || a.failed || typeof a.base64 !== 'string' || !a.base64) failedAudio = 'error'
+        else {
+            const t = await transcribeAudio(a.base64, String(a.mimetype || 'audio/ogg'), await menuVocabulary(biz.businessId).catch(() => []))
+            log(phone.slice(-4), 'audio', t.ok ? `transcrito (${t.text.length} caracteres, ${Date.now() - arrivedAt} ms)` : `sin texto: ${t.reason}`)
+            if (!t.ok) failedAudio = t.reason === 'muy_grande' ? 'largo' : 'error'
+            else {
+                const screen = screenIncoming(t.text.slice(0, 500))
+                if (!screen.ok) return `ignorado:${screen.reason}`
+                text = screen.text
+                fromAudio = true
+            }
+        }
+    } else if (p.kind === 'location' && p.location && Number.isFinite(p.location.lat) && Number.isFinite(p.location.lng)
         && Math.abs(p.location.lat) <= 90 && Math.abs(p.location.lng) <= 180) {
         location = { lat: p.location.lat, lng: p.location.lng, label: String(p.location.label || '').slice(0, 200) }
     } else if (p.kind === 'text') {
@@ -105,8 +152,8 @@ export async function acceptInbound(p: InboundPayload): Promise<string> {
     if (q.hits.length >= MAX_PER_MINUTE) return 'ignorado:demasiados'
     q.hits.push(now)
 
-    q.buffer.push({ text, location, name: String(p.name || '') })
-    q.lastInAt = now
+    q.buffer.push({ text, location, name: String(p.name || ''), fromAudio, failedAudio })
+    q.lastInAt = p.kind === 'audio' ? arrivedAt : now // la espera de 5–8 s cuenta desde que llegó el audio, no desde que se transcribió
     q.epoch += 1 // interrumpe lo que el bot estuviera por mandar: el cliente escribió algo nuevo
     if (q.timer) clearTimeout(q.timer)
     q.timer = setTimeout(() => { void run(q!) }, DEBOUNCE_MS)
@@ -158,10 +205,12 @@ async function processTurn(q: Queue) {
     let history = hydrateHistory(row?.history)
     let pausedUntil = row?.paused_until ? new Date(row.paused_until) : null
 
-    const text = items.map(i => i.text).filter(Boolean).join('\n').slice(0, 600)
-    const location = [...items].reverse().find(i => i.location)?.location || null
+    const heard = items.filter(i => !i.failedAudio)
+    const fromAudio = heard.some(i => i.fromAudio)
+    const text = heard.map(i => i.text).filter(Boolean).join('\n').slice(0, 600)
+    const location = [...heard].reverse().find(i => i.location)?.location || null
     const pushname = [...items].reverse().find(i => i.name)?.name || ''
-    const userHistory = [text, location ? '[ubicación]' : ''].filter(Boolean).join(' ').slice(0, 300)
+    const userHistory = [fromAudio ? '[audio]' : '', text, location ? '[ubicación]' : ''].filter(Boolean).join(' ').slice(0, 320)
 
     const save = async (patch: { pausedUntil?: Date | null } = {}) => {
         if (patch.pausedUntil !== undefined) pausedUntil = patch.pausedUntil
@@ -181,6 +230,15 @@ async function processTurn(q: Queue) {
     if (gate.action === 'reset') { state = emptyState(); history = []; pausedUntil = null }
     if (gate.action === 'paused') { await save(); log(q.phone.slice(-4), 'en pausa'); return }
 
+    // Solo llegaron audios que no se pudieron escuchar: se le pide al cliente que lo repita o lo escriba (sin gastar IA).
+    if (heard.length === 0) {
+        const msg = audioFailedMessage(items.find(i => i.failedAudio)?.failedAudio || 'error')
+        history.push({ role: 'user', content: '[audio sin texto]' }, { role: 'assistant', content: msg })
+        await save()
+        await sendParts(q, [msg], [msg], myEpoch, startedAt, [])
+        return
+    }
+
     // Topes de gasto: pasados, el bot se calla (no se gastan más tokens).
     const day = mxDay(now)
     if (state.day !== day) { state.day = day; state.dayCalls = 0 }
@@ -197,7 +255,7 @@ async function processTurn(q: Queue) {
     ])
     const businessName = (biz?.name as string) || 'nuestro negocio'
 
-    const result = await runTurn({ businessName, settings, menu, state, history, input: { text, location, pushname }, callModel, now })
+    const result = await runTurn({ businessName, settings, menu, state, history, input: { text, location, pushname, fromAudio }, callModel, now })
     log(q.phone.slice(-4), result.reason, `mensajes=${result.parts.length}`, `tokens=${result.tokens}`)
     if (result.aiCalls > 0) {
         void db.rpc('wa_bot_usage_add', { p_business_id: q.businessId, p_day: day, p_tokens: result.tokens })

@@ -1,5 +1,11 @@
 // Tipos del bot conversacional de WhatsApp. Sin imports del servidor: se usan también en la pantalla de ajustes.
 
+/** Un lugar donde el cliente puede recoger su pedido (p. ej. una combi en el centro). */
+export type PickupPoint = { id: string; name: string; description: string; open: boolean }
+
+/** Lo que el bot dice si le preguntan cuánto tarda el pedido. */
+export const DEFAULT_ETA = '20 a 25 minutos'
+
 export type BotSettings = {
     enabled: boolean
     delivery: boolean
@@ -13,11 +19,31 @@ export type BotSettings = {
     ingredients: string
     /** Categorías cuyos productos llevan esos ingredientes (p. ej. Hamburguesas). */
     ingredientCategoryIds: string[]
+    /** Lugares para recoger (vacío = un solo local). Solo los abiertos hoy se ofrecen. */
+    pickupPoints: PickupPoint[]
+    /** Tiempo estimado que el bot puede decir si le preguntan. */
+    eta: string
 }
 
 export const DEFAULT_BOT_SETTINGS: BotSettings = {
     enabled: false, delivery: true, pickup: true, askChange: true, upsell: true, notes: '', offProductIds: [], offCategoryIds: [],
-    ingredients: '', ingredientCategoryIds: [],
+    ingredients: '', ingredientCategoryIds: [], pickupPoints: [], eta: DEFAULT_ETA,
+}
+
+/** Lee los puntos de recoger de la base con cuidado: lo que no tenga forma válida se ignora. */
+export function parsePickupPoints(v: unknown): PickupPoint[] {
+    if (!Array.isArray(v)) return []
+    const out: PickupPoint[] = []
+    for (const raw of v.slice(0, 6)) {
+        if (!raw || typeof raw !== 'object') continue
+        const r = raw as Record<string, unknown>
+        const name = typeof r.name === 'string' ? r.name.replace(/\s+/g, ' ').trim().slice(0, 40) : ''
+        if (!name) continue
+        const id = typeof r.id === 'string' && /^[a-z0-9-]{1,40}$/.test(r.id) ? r.id : `p${out.length + 1}`
+        if (out.some(p => p.id === id)) continue
+        out.push({ id, name, description: typeof r.description === 'string' ? r.description.replace(/\s+/g, ' ').trim().slice(0, 160) : '', open: r.open !== false })
+    }
+    return out
 }
 
 /** Fila de wa_settings → ajustes del bot. */
@@ -35,6 +61,8 @@ export function botSettingsFromRow(row: Record<string, unknown> | null | undefin
         offCategoryIds: ids(r.bot_off_category_ids),
         ingredients: typeof r.bot_ingredients === 'string' ? r.bot_ingredients : '',
         ingredientCategoryIds: ids(r.bot_ingredient_category_ids),
+        pickupPoints: parsePickupPoints(r.bot_pickup_points),
+        eta: typeof r.bot_eta === 'string' && r.bot_eta.trim() ? r.bot_eta.trim().slice(0, 60) : DEFAULT_ETA,
     }
 }
 
@@ -116,6 +144,8 @@ export type TurnInput = {
     location: { lat: number; lng: number; label: string } | null
     /** Nombre del perfil de WhatsApp del cliente (solo como pista). */
     pushname: string
+    /** El texto viene de la transcripción de una nota de voz (puede traer errores de pronunciación). */
+    fromAudio?: boolean
 }
 
 export type ModelMessage = { role: 'system' | 'user' | 'assistant'; content: string }

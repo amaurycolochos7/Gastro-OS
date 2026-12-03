@@ -5,7 +5,7 @@ import { LIMITS, checkReply, norm } from './guard'
 import { buildSchema, buildSystemPrompt, type ModelOutput } from './prompt'
 import {
     CONFIRM_ASK, CONFIRM_ASK_UPDATE, FALLBACK_REPLY, asksIngredients, cantChangeMessage, closingMessage, humanMessage, ingredientQuestion, missingFields, noServiceMessage,
-    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, orderHash, pendingIngredientItems, renderLlevas, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
+    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, asksWhere, openPoints, orderHash, pendingIngredientItems, pickupAvailable, pointsInfo, renderLlevas, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
 } from './render'
 import type { BotSettings, ChatState, HistoryMsg, IngredientAnswer, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
 
@@ -127,7 +127,9 @@ export async function runTurn(args: {
     callModel: ModelCall
     now?: Date
 }): Promise<TurnResult> {
-    const { businessName, settings, menu, history, input, callModel } = args
+    const { businessName, menu, history, input, callModel } = args
+    // Si hay puntos para recoger y hoy todos están cerrados, recoger no se ofrece.
+    const settings: BotSettings = { ...args.settings, pickup: pickupAvailable(args.settings) }
     const now = args.now || new Date()
     const state: ChatState = JSON.parse(JSON.stringify(args.state))
     const prevStage = state.stage
@@ -148,7 +150,8 @@ export async function runTurn(args: {
         input.location ? '[El cliente envió su ubicación]' : '',
     ].filter(Boolean).join('\n')
     const pushname = input.pushname.replace(/[^\p{L}\s]/gu, '').trim().slice(0, 25)
-    const userMessage = `${pushname ? `(Nombre del perfil de WhatsApp: ${pushname})\n` : ''}Cliente: ${userText}`
+    const audioNote = input.fromAudio ? '(El cliente mandó un AUDIO; esto es la transcripción y puede traer errores de pronunciación: interprétala con sentido común, sin inventar productos ni cantidades que no se escuchen)\n' : ''
+    const userMessage = `${audioNote}${pushname ? `(Nombre del perfil de WhatsApp: ${pushname})\n` : ''}Cliente: ${userText}`
 
     const schema = buildSchema(menu)
     const system = buildSystemPrompt({ businessName, settings, menu, state })
@@ -297,7 +300,7 @@ export async function runTurn(args: {
         state.greeted = true
         const intro = state.amending ? '¡Va! Así queda tu pedido con lo que agregaste:' : '¡Perfecto! Revisa que todo esté bien:'
         const ask = state.amending ? CONFIRM_ASK_UPDATE : CONFIRM_ASK
-        const summary = renderSummary(state, menu)
+        const summary = renderSummary(state, menu, openPoints(settings))
         return done([intro, summary, ask], [intro, SUMMARY_MARK, ask], 'resumen')
     }
 
@@ -308,10 +311,16 @@ export async function runTurn(args: {
 
     // Cuando el pedido cambió, lo que se le confirma al cliente lo escribe el servidor con lo que de verdad quedó anotado
     // (no lo que la IA diga que anotó). Solo se conservan sus avisos de «hoy no tenemos…».
-    const NO_STOCK = /(no (tenemos|hay|contamos|manejamos)|hoy no)/i
-    const llevas = itemsChanged && state.items.length > 0
-        ? [renderLlevas(state, menu), ...replies.filter(r => !r.includes('?') && NO_STOCK.test(r))]
-        : null
+    // Se conservan sus respuestas a lo que el cliente preguntó (hay servicio, dónde recoger, «hoy no tenemos…»), pero no sus
+    // confirmaciones del pedido («anoté», «actualizo tu pedido a…»): esas pueden no coincidir con lo que de verdad quedó.
+    const ACK_LIKE = /(anot|actualiz|agreg|a(ñ|n)ad|llevas|perfecto,? (una|un|\d)|listo,? (una|un|\d))/
+    // Si pregunta dónde recoger / dónde están, el servidor lo dice con los puntos abiertos (la IA a veces lo omite).
+    const pts = openPoints(settings)
+    const mentionsPoint = (t: string) => pts.some(p => norm(t).includes(norm(p.name)))
+    const whereInfo = pts.length > 0 && asksWhere(norm(input.text)) ? pointsInfo(pts) : null
+    // Cuando pregunta dónde, esa respuesta la da el servidor tal cual la escribió el dueño: se descarta la versión de la IA.
+    const answers = [...replies.filter(r => !r.includes('?') && !ACK_LIKE.test(norm(r)) && !(whereInfo && mentionsPoint(r))).slice(0, 2), ...(whereInfo ? [whereInfo] : [])]
+    const llevas = itemsChanged && state.items.length > 0 ? [...answers, renderLlevas(state, menu)] : null
 
     // Ingredientes: la pregunta la pone el servidor (con la lista del dueño), una vez; si el cliente contesta otra cosa, se retoma abajo.
     const ingQ = ingredientQuestion(state, menu, settings)
@@ -344,7 +353,7 @@ export async function runTurn(args: {
     const menuRecent = menuAgeMs < 10 * 60_000
     const orderGrew = itemsChanged && out.show_menu === 'full'
     const asksMenu = out.intent === 'menu_question' || out.intent === 'greeting'
-    const wantsMenu = out.show_menu !== 'none' && !orderGrew && !menuJustSent && (!menuRecent || asksMenu || out.show_menu === 'category')
+    const wantsMenu = out.show_menu !== 'none' && !orderGrew && !(itemsChanged && out.show_menu === 'full') && !menuJustSent && (!menuRecent || asksMenu || out.show_menu === 'category')
     const menuParts = wantsMenu ? renderMenu(menu, businessName, out.show_menu === 'category' ? out.menu_category : null) : []
 
     // El cliente pidió el menú justo después de recibirlo (escribió mientras llegaba): no se repite.
@@ -376,6 +385,7 @@ ${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...(second ? [
     } else {
         parts.push(...replies); historyParts.push(...replies)
     }
+    if (whereInfo && !llevas) { parts.push(whereInfo); historyParts.push(whereInfo) }
     if (notice) { parts.push(notice); historyParts.push(notice) }
     // Si la IA solo comentó y no hizo la pregunta que sigue, la pone el servidor (así el pedido no se estanca).
     if (givingData && state.stage === 'chatting' && !parts.some(p => p.includes('?'))) {

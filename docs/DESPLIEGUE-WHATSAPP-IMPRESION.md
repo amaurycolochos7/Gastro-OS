@@ -107,3 +107,11 @@ Orden: 1) respaldo (`pg_dump`), 2) `supabase/wa-orders.sql` en la base (después
 - **Ingredientes:** Ajustes → WhatsApp → Ingredientes (lista + categorías, p. ej. Hamburguesas). El bot pregunta «¿con todos los ingredientes o sin alguno?» y lo anota en la nota del producto.
 - **Avisos al cliente:** a las órdenes de WhatsApp ya no se les manda el «resumen» al crearse (lo vio en el chat); «lista», «en camino» y el ticket final siguen igual (`enqueue_wa_for_order`).
 
+## Audios, puntos para recoger y tiempo estimado (supabase/bot-pickup.sql)
+
+Orden: respaldo, `supabase/bot-pickup.sql`, luego `main` (se despliegan la app **y el bot de WhatsApp**: la sesión se reconecta sola en ~1 min).
+
+- **Audios:** el bot (services/whatsapp-bot) baja las notas de voz de las sesiones con el bot activo (máx. 90 s) y las manda firmadas al panel; el panel las transcribe con OpenAI (`gpt-4o-mini-transcribe`, ~1–2 s; `OPENAI_TRANSCRIBE_MODEL` para cambiarlo) y, si falla, con el Whisper del VPS (`WHISPER_URL`/`WHISPER_TOKEN`). El audio no se guarda. Después se trata como un mensaje de texto (mismos filtros y topes). Si no se entiende o es muy largo, se le pide al cliente que lo escriba.
+- **Puntos para recoger:** Ajustes → WhatsApp → Puntos para recoger (nombre, cómo llegar y «abierto hoy»). El bot solo ofrece los abiertos; si todos están cerrados, no se recoge. Al aceptar un pedido para recoger, el cajero elige el punto en la misma ventana (o después, con «Falta avisar dónde recoger» en la orden); si solo hay uno abierto se avisa solo.
+- **Tiempo estimado:** Ajustes → WhatsApp → «Tiempo que dice el bot» (por defecto 20 a 25 minutos). Solo lo dice si le preguntan.
+

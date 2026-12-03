@@ -9,7 +9,7 @@ import { Card } from '@/components/ui/Data'
 import { FormField, Input, Switch, Textarea } from '@/components/ui/Field'
 import { Badge, InlineAlert, LoadingState } from '@/components/ui/Feedback'
 import { Icon } from '@/components/ui/Icon'
-import type { BotSettings as BotValues, ChatState, HistoryMsg } from '@/lib/whatsapp/chatbot/types'
+import { DEFAULT_ETA, type BotSettings as BotValues, type ChatState, type HistoryMsg, type PickupPoint } from '@/lib/whatsapp/chatbot/types'
 
 type SavePatch = {
     bot_delivery?: boolean
@@ -21,6 +21,8 @@ type SavePatch = {
     bot_off_category_ids?: string[]
     bot_ingredients?: string | null
     bot_ingredient_category_ids?: string[]
+    bot_pickup_points?: PickupPoint[]
+    bot_eta?: string | null
 }
 
 type CatRow = { id: string; name: string; position: number | null }
@@ -141,6 +143,36 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
     const ingCats = useMemo(() => new Set(bot.ingredientCategoryIds), [bot.ingredientCategoryIds])
     const toggleIngCategory = (id: string, on: boolean) =>
         saveSettings({ bot_ingredient_category_ids: on ? [...bot.ingredientCategoryIds, id] : bot.ingredientCategoryIds.filter(x => x !== id) })
+
+    // Puntos para recoger (p. ej. dos combis) y tiempo estimado
+    const [pointForm, setPointForm] = useState<{ id: string | null; name: string; description: string } | null>(null)
+    const [savingPoint, setSavingPoint] = useState(false)
+    const points = bot.pickupPoints
+    const savePoints = (next: PickupPoint[]) => saveSettings({ bot_pickup_points: next })
+    const submitPoint = async () => {
+        if (!pointForm) return
+        const name = pointForm.name.trim().slice(0, 40)
+        if (!name) return
+        const description = pointForm.description.trim().slice(0, 160)
+        setSavingPoint(true)
+        const next = pointForm.id
+            ? points.map(p => (p.id === pointForm.id ? { ...p, name, description } : p))
+            : [...points, { id: `${name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'punto'}-${Date.now().toString(36).slice(-4)}`, name, description, open: true }]
+        const ok = await savePoints(next)
+        setSavingPoint(false)
+        if (ok) setPointForm(null)
+    }
+    const removePoint = (id: string) => savePoints(points.filter(p => p.id !== id))
+    const [etaDraft, setEtaDraft] = useState<string | null>(null)
+    const eta = etaDraft ?? bot.eta
+    const [savingEta, setSavingEta] = useState(false)
+    const saveEta = async () => {
+        setSavingEta(true)
+        const v = eta.trim()
+        const ok = await saveSettings({ bot_eta: !v || v === DEFAULT_ETA ? null : v.slice(0, 60) })
+        setSavingEta(false)
+        if (ok) setEtaDraft(null)
+    }
 
     const saveNotes = async () => {
         setSavingNotes(true)
@@ -292,6 +324,65 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
                                 <div className="bot-tools">
                                     <Button variant="primary" onClick={saveNotes} loading={savingNotes}>Guardar indicaciones</Button>
                                     <Button variant="secondary" onClick={() => setDraft(null)} disabled={savingNotes}>Descartar</Button>
+                                </div>
+                            )}
+                        </div>
+                    </Card>
+
+                    <Card>
+                        <div className="bot-stack">
+                            <div>
+                                <h3 className="bot-heading">Puntos para recoger</h3>
+                                <p className="bot-note">
+                                    Si tienes más de un lugar (por ejemplo dos combis), agrégalos aquí. Apaga el que hoy no abre: el bot solo ofrece los abiertos.
+                                    Al aceptar un pedido para recoger, el punto lo eliges tú en el punto de venta.
+                                </p>
+                            </div>
+                            {points.map(p => (
+                                <div key={p.id} className={`bot-prod${p.open ? '' : ' is-off'}`}>
+                                    <span className="bot-prod__name">
+                                        {p.name}
+                                        {p.description && <span className="bot-prod__price">{p.description}</span>}
+                                    </span>
+                                    <span className="bot-cat__right">
+                                        <Button size="sm" variant="plain" onClick={() => setPointForm({ id: p.id, name: p.name, description: p.description })}>Editar</Button>
+                                        <Button size="sm" variant="plain" onClick={() => removePoint(p.id)}>Quitar</Button>
+                                        <Switch label={`${p.name} abierto hoy`} checked={p.open} onChange={v => savePoints(points.map(x => (x.id === p.id ? { ...x, open: v } : x)))} />
+                                    </span>
+                                </div>
+                            ))}
+                            {points.length > 0 && points.every(p => !p.open) && (
+                                <InlineAlert tone="warning" title="Todos tus puntos están cerrados">
+                                    El bot dirá que hoy no se recoge. Los pedidos a domicilio siguen igual.
+                                </InlineAlert>
+                            )}
+                            {pointForm ? (
+                                <div className="bot-stack">
+                                    <FormField label="Nombre del punto" htmlFor="bot-point-name">
+                                        <Input id="bot-point-name" maxLength={40} value={pointForm.name} placeholder="Ej. Centro"
+                                            onChange={e => setPointForm({ ...pointForm, name: e.target.value })} />
+                                    </FormField>
+                                    <FormField label="Cómo llegar" htmlFor="bot-point-desc" hint="Lo que el cliente lee: tipo de lugar y referencia.">
+                                        <Input id="bot-point-desc" maxLength={160} value={pointForm.description} placeholder="Ej. Hamburguesería móvil (combi) en el centro, adelante de la farmacia"
+                                            onChange={e => setPointForm({ ...pointForm, description: e.target.value })} />
+                                    </FormField>
+                                    <div className="bot-tools">
+                                        <Button variant="primary" onClick={submitPoint} loading={savingPoint} disabled={!pointForm.name.trim()}>{pointForm.id ? 'Guardar punto' : 'Agregar punto'}</Button>
+                                        <Button variant="secondary" onClick={() => setPointForm(null)} disabled={savingPoint}>Cancelar</Button>
+                                    </div>
+                                </div>
+                            ) : points.length < 6 && (
+                                <div className="bot-tools">
+                                    <Button variant="secondary" leadingIcon="plus" onClick={() => setPointForm({ id: null, name: '', description: '' })}>Agregar punto</Button>
+                                </div>
+                            )}
+                            <FormField label="Tiempo que dice el bot si le preguntan cuánto tarda" htmlFor="bot-eta" hint="Es un rango aproximado. Si el pedido va más rápido, tú le avisas por WhatsApp.">
+                                <Input id="bot-eta" maxLength={60} value={eta} placeholder={DEFAULT_ETA} onChange={e => setEtaDraft(e.target.value)} />
+                            </FormField>
+                            {eta.trim() !== bot.eta.trim() && (
+                                <div className="bot-tools">
+                                    <Button variant="primary" onClick={saveEta} loading={savingEta}>Guardar tiempo</Button>
+                                    <Button variant="secondary" onClick={() => setEtaDraft(null)} disabled={savingEta}>Descartar</Button>
                                 </div>
                             )}
                         </div>

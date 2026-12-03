@@ -382,7 +382,7 @@ export default function POSPage() {
                 // Órdenes + productos + pagos en UNA consulta (embebidos por la FK order_id).
                 const { data, error, status } = await withTimeout(supabase
                     .from('orders')
-                    .select('id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, source, wa_changed, wa_changed_at, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id), payments(id, amount, status, deleted_at)')
+                    .select('id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, source, wa_changed, wa_changed_at, pickup_point, pickup_notified_at, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id), payments(id, amount, status, deleted_at)')
                     .eq('business_id', businessId)
                     .in('status', OPEN_STATUSES)
                     .is('deleted_at', null)
@@ -501,6 +501,31 @@ export default function POSPage() {
 
     // Órdenes que el cliente actualizó por WhatsApp: suenan una vez y se pintan de otro color hasta que el cajero las abre.
     useWaUpdateChime(openOrders, o => showToast(`La orden ${o.table_number || o.folio} se actualizó por WhatsApp`))
+    // Puntos para recoger abiertos hoy (para avisar al cliente de WhatsApp en cuál pasar)
+    const [pickupPoints, setPickupPoints] = useState<{ id: string; name: string; description: string }[]>([])
+    const [pickupOrder, setPickupOrder] = useState<OpenOrder | null>(null)
+    const [pickupSending, setPickupSending] = useState<string | null>(null)
+    useEffect(() => {
+        if (!businessId) return
+        const load = () => fetch('/api/whatsapp/pickup', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
+            .then(d => { if (d && Array.isArray(d.points)) setPickupPoints(d.points) }).catch(() => undefined)
+        void load()
+        const onVisible = () => { if (!document.hidden) void load() }
+        document.addEventListener('visibilitychange', onVisible)
+        return () => document.removeEventListener('visibilitychange', onVisible)
+    }, [businessId])
+    const sendPickup = async (order: OpenOrder, pointId: string) => {
+        setPickupSending(pointId)
+        try {
+            const r = await fetch('/api/whatsapp/orders/pickup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: order.id, pointId }) })
+            const d = await r.json().catch(() => ({}))
+            if (d.ok) { showToast(`Le avisaste que recoge en ${d.point}`); setPickupOrder(null); void loadOpenOrders() }
+            else showToast(d.error || 'No se pudo avisar. Intenta de nuevo.', 'error')
+        } catch {
+            showToast('Sin conexión: no se pudo avisar', 'error')
+        }
+        setPickupSending(null)
+    }
     const markWaSeen = (order: OpenOrder) => {
         if (!order.wa_changed) return
         if (serverOrdersRef.current) serverOrdersRef.current = serverOrdersRef.current.map(o => (o.id === order.id ? { ...o, wa_changed: false } : o))
@@ -1109,6 +1134,7 @@ export default function POSPage() {
             retomar: handleRetomar, dispatch: handleDispatch, finalize: handleFinalizeOrder, pay: handleOpenPaymentForOrder,
             whatsapp: (o) => setWaMenuOrder(o), print: handleReprintFromSidebar,
             cancel: (o) => { setCancellingOrder(o); setCancelReason('') },
+            pickup: (o) => { markWaSeen(o); setPickupOrder(o) },
         }
     })
     const cardActions = useMemo<OrderCardActions>(() => ({
@@ -1119,6 +1145,7 @@ export default function POSPage() {
         whatsapp: (o) => actionsRef.current?.whatsapp(o),
         print: (o) => actionsRef.current?.print(o),
         cancel: (o) => actionsRef.current?.cancel(o),
+        pickup: (o) => actionsRef.current?.pickup(o),
     }), [])
 
     if (loading) return <div className="p-lg">Cargando...</div>
@@ -1139,7 +1166,7 @@ export default function POSPage() {
         return (
             <>
                 {/* Aunque no haya turno, los pedidos de WhatsApp avisan (se pueden aceptar y cobrar al abrir turno) */}
-                {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} onAccepted={loadOpenOrders} />}
+                {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
                 <div className="flex flex-col items-center justify-center" style={{ height: 'calc(100vh - 100px)' }}>
                     <div className="card text-center" style={{ maxWidth: 400 }}>
                         <h2 className="text-xl font-bold mb-md">Sin turno abierto</h2>
@@ -1159,7 +1186,20 @@ export default function POSPage() {
     return (
         <div className="pos-layout-v2">
             <SyncStatus online={online} variant="float" />
-            {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} onAccepted={loadOpenOrders} />}
+            {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
+            <Modal open={!!pickupOrder} onClose={() => setPickupOrder(null)} title="¿Dónde va a recoger?"
+                description={pickupOrder ? `Le llega por WhatsApp a ${pickupOrder.customer_name || formatPhone(pickupOrder.customer_phone)}.` : undefined} size="sm">
+                <div className="wa-pick-list">
+                    {pickupPoints.map(p => (
+                        <button key={p.id} type="button" className="wa-pick" disabled={pickupSending !== null}
+                            onClick={() => pickupOrder && sendPickup(pickupOrder, p.id)}>
+                            <span className="wa-pick__name">{p.name}</span>
+                            {p.description && <span className="wa-pick__desc">{p.description}</span>}
+                            {pickupSending === p.id && <span className="wa-pick__desc">Enviando…</span>}
+                        </button>
+                    ))}
+                </div>
+            </Modal>
             {/* ═══ LEFT: Catalog ═══ */}
             <div className={`pos-products ${mobileTab === 'catalog' ? 'pos-tab-active' : ''}`}>
                 <div className="pos-catalog-head">
@@ -1602,7 +1642,7 @@ export default function POSPage() {
                             <OpenOrderCard key={order.id} order={order} selected={editingOrderId === order.id} tick={slaTick}
                                 operationMode={operationMode} waEnabled={!!waState?.enabled}
                                 resending={resendingId === order.id} sent={sentId === order.id}
-                                processing={processing} canPrint={canPrint} actions={cardActions} />
+                                processing={processing} canPrint={canPrint} pickupAsk={pickupPoints.length > 0} actions={cardActions} />
                         ))
                     )}
                     {/* Muchas cuentas abiertas: se dibujan las más recientes (el iPad antiguo se pone lento con decenas) */}

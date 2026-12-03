@@ -1,7 +1,7 @@
 // Mensajes que arma el SERVIDOR (no la IA): menú, resumen del pedido y avisos fijos.
 // Todos los precios y totales salen de aquí, calculados con los precios de la base.
 import { norm } from './guard'
-import type { BotSettings, ChatState, Menu, MenuProduct, OrderItem } from './types'
+import type { BotSettings, ChatState, Menu, MenuProduct, OrderItem, PickupPoint } from './types'
 
 // Emojis por código (el proyecto no permite emojis escritos en el código de la interfaz).
 const E = {
@@ -88,8 +88,29 @@ export function orderTotals(state: Pick<ChatState, 'items'>, menu: Menu): Totals
 
 export const mapsLink = (lat: number, lng: number) => `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`
 
+export const openPoints = (s: Pick<BotSettings, 'pickupPoints'>): PickupPoint[] => s.pickupPoints.filter(p => p.open)
+
+/** ¿Hoy se puede recoger? Si hay puntos configurados, al menos uno debe estar abierto. */
+export const pickupAvailable = (s: Pick<BotSettings, 'pickup' | 'pickupPoints'>) => s.pickup && (s.pickupPoints.length === 0 || openPoints(s).length > 0)
+
+/** ¿El cliente pregunta dónde están o dónde recoger? (sobre el texto ya sin acentos) */
+export const asksWhere = (plainText: string) =>
+    /(donde|ubic|direccion)[^.?!]{0,40}(recog|recoj|pasar|paso|estan|encuentr|quedan|local|negocio|puntos?)|(recog|recoj|pasar|paso)[^.?!]{0,40}donde/.test(plainText)
+
+/** Dónde se recoge hoy: la escribe el servidor con los puntos abiertos que configuró el dueño. */
+export function pointsInfo(points: PickupPoint[]): string {
+    if (points.length === 1) return `${E.pin} Hoy estamos en *${points[0].name}*${points[0].description ? `: ${points[0].description}` : ''}`
+    return `${E.pin} Hoy estamos en:\n` + points.map(p => `${E.bullet} *${p.name}*${p.description ? ` — ${p.description}` : ''}`).join('\n') +
+        `\n\nAl aceptar tu pedido te confirmamos en cuál te toca pasar.`
+}
+
+/** Aviso de dónde recoger, para el cliente (lo escribe el servidor con los datos del dueño). */
+export const pickupNotice = (point: Pick<PickupPoint, 'name' | 'description'>) =>
+    `${E.pin} Puedes pasar por tu pedido a *${point.name}*${point.description ? `: ${point.description}` : ''}
+Cuando esté listo te aviso por aquí.`
+
 /** Resumen del pedido para que el cliente lo confirme. */
-export function renderSummary(state: ChatState, menu: Menu): string {
+export function renderSummary(state: ChatState, menu: Menu, points: PickupPoint[] = []): string {
     const { lines, total } = orderTotals(state, menu)
     const rows = lines.map(l => `${E.bullet} ${l.quantity} × ${l.name}${l.notes ? ` _(${l.notes})_` : ''} — ${moneyFull(l.amount)}`)
     const parts = [`${E.check} *Tu pedido${state.amending ? ' completo' : ''}*`, rows.join('\n'), `*Total: ${moneyFull(total)}*`]
@@ -100,7 +121,10 @@ export function renderSummary(state: ChatState, menu: Menu): string {
         if (state.address) where.push(`${E.pin} ${state.address}`)
         if (state.location) where.push(`${E.pin} Ubicación recibida`)
     } else if (state.serviceType === 'pickup') {
-        where.push(`${E.bag} *Para recoger en el local*`)
+        if (points.length === 1) where.push(`${E.bag} *Para recoger en ${points[0].name}*`)
+        else if (points.length > 1) where.push(`${E.bag} *Para recoger*
+Te confirmamos en cuál punto pasar.`)
+        else where.push(`${E.bag} *Para recoger en el local*`)
     }
     if (where.length) parts.push(where.join('\n'))
     if (state.customerName) parts.push(`A nombre de: *${state.customerName}*`)
@@ -217,11 +241,18 @@ export const cantChangeMessage = () => 'Eso ya no lo puedo cambiar por aquí por
 
 export const submitFailedMessage = () => 'Tuve un problema para mandar tu pedido. En un momento alguien del equipo te escribe por aquí para tomarlo.'
 
-export const acceptedMessage = (name: string) =>
-    `${E.check} ¡Tu pedido fue aceptado${name ? `, ${name}` : ''}! Ya lo estamos preparando ${E.fire}`
+export const acceptedMessage = (name: string, point?: Pick<PickupPoint, 'name' | 'description'> | null) =>
+    `${E.check} ¡Tu pedido fue aceptado${name ? `, ${name}` : ''}! Ya lo estamos preparando ${E.fire}` + (point ? `
+
+${pickupNotice(point)}` : '')
 
 export const rejectedMessage = (reason: string) =>
     `Lo sentimos, por ahora no pudimos tomar tu pedido${reason ? `: ${reason}` : ''}. Gracias por escribirnos ${E.thanks}`
+
+export const audioFailedMessage = (why: 'largo' | 'error') =>
+    why === 'largo'
+        ? 'Tu audio es un poco largo para mí. ¿Me lo puedes escribir o mandar uno más corto?'
+        : 'No alcancé a escucharte bien. ¿Me lo puedes escribir o mandar el audio otra vez?'
 
 export const noPickupMessage = () => 'Por ahora solo mandamos a domicilio, no se puede recoger en el local.'
 

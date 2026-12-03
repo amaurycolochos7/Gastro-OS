@@ -88,6 +88,9 @@ export interface LocalOrder {
     /** El cliente agregó productos por WhatsApp y el cajero aún no lo ha visto. */
     wa_changed?: boolean
     wa_changed_at?: string | null
+    /** Punto donde el cliente recogerá (pedidos de WhatsApp para recoger) y cuándo se le avisó. */
+    pickup_point?: string | null
+    pickup_notified_at?: string | null
     customer_phone: string | null
     dispatched_at: string | null
     items: LocalOrderItem[]

@@ -105,3 +105,44 @@
 .pos-card-wa-origin { color: var(--success); display: inline-flex; align-items: center; }
 @-webkit-keyframes wa-updated-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 @keyframes wa-updated-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* Pedidos para recoger: avisar en qué punto */
+.pos-card-pickup-alert {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--warning-soft);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+    -webkit-animation: wa-updated-blink 1.4s ease-in-out 4;
+    animation: wa-updated-blink 1.4s ease-in-out 4;
+}
+.pos-card-pickup-alert > svg { flex: none; margin-right: var(--space-2); }
+.pos-card-pickup-alert > span { flex: 1; min-width: 0; }
+.pos-card-pickup-alert > strong { margin-left: var(--space-2); color: var(--accent-ink); }
+.pos-card-pickup-done { display: flex; align-items: center; font-size: var(--text-sm); color: var(--success); }
+.pos-card-pickup-done > svg { margin-right: var(--space-2); }
+
+.wa-pick-list { display: grid; grid-gap: var(--space-3); }
+.wa-pick {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.wa-pick:disabled { opacity: 0.6; cursor: default; }
+.wa-pick__name { font-weight: var(--weight-semibold); font-size: var(--text-md); color: var(--ink); }
+.wa-pick__desc { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }

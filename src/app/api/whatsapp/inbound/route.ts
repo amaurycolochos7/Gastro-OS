@@ -11,7 +11,8 @@ export const maxDuration = 300
  */
 export async function POST(request: Request) {
     const raw = await request.text()
-    if (raw.length > 8_000 || !verifyChatbotRequest(request.headers, raw, process.env.WHATSAPP_BOT_API_KEY)) {
+    // Texto y ubicación son pequeños; solo una nota de voz puede pesar más (hasta ~2 MB en base64).
+    if (raw.length > 2_500_000 || !verifyChatbotRequest(request.headers, raw, process.env.WHATSAPP_BOT_API_KEY)) {
         return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }
     let payload: InboundPayload
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
     } catch {
         return NextResponse.json({ error: 'Formato inválido' }, { status: 400 })
     }
+    if (raw.length > 8_000 && payload?.kind !== 'audio') return NextResponse.json({ error: 'Demasiado grande' }, { status: 413 })
     after(async () => {
         try { await acceptInbound(payload) } catch (e) { console.error('[wa-bot] inbound:', (e as Error).message) }
     })

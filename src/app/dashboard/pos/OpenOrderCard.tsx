@@ -28,6 +28,7 @@ export type OrderCardActions = {
     whatsapp: (o: LocalOrder) => void
     print: (o: LocalOrder) => void
     cancel: (o: LocalOrder) => void
+    pickup: (o: LocalOrder) => void
 }
 
 type Props = {
@@ -41,6 +42,8 @@ type Props = {
     sent: boolean
     processing: boolean
     canPrint: boolean
+    /** El negocio tiene puntos para recoger configurados: las órdenes de WhatsApp para recoger piden avisar en cuál. */
+    pickupAsk: boolean
     actions: OrderCardActions
 }
 
@@ -48,7 +51,7 @@ type Props = {
  * Cuenta abierta del POS. Va en su propio componente memoizado: en un iPad antiguo, escribir en un
  * campo o tocar un producto redibujaba TODAS las tarjetas (decenas) en cada tecla.
  */
-export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, operationMode, waEnabled, resending, sent, processing, canPrint, actions }: Props) {
+export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, operationMode, waEnabled, resending, sent, processing, canPrint, pickupAsk, actions }: Props) {
     const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
     const slaClass = getSlaClass(order.created_at, order.status)
     const isSelected = selected
@@ -86,6 +89,15 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
                     </span>
                     <span className="pos-card-item-count">{order.items.length} {order.items.length === 1 ? 'producto' : 'productos'}</span>
                 </div>
+                {pickupAsk && order.source === 'whatsapp' && order.service_type === 'takeaway' && !order.pickup_notified_at && (
+                    <button type="button" className="pos-card-pickup-alert"
+                        onClick={(e) => { e.stopPropagation(); actions.pickup(order) }}>
+                        <Icon name="pin" size={16} /> <span>Falta avisar dónde recoger</span> <strong>Responder</strong>
+                    </button>
+                )}
+                {order.pickup_notified_at && order.pickup_point && (
+                    <div className="pos-card-pickup-done"><Icon name="pin" size={16} /> Recoge en {order.pickup_point}</div>
+                )}
                 {(order.customer_phone || order.service_type === 'delivery' || order.delivery_address || order.pay_with) && (
                     <div className="pos-card-delivery">
                         {(order.service_type === 'delivery' || order.customer_phone) && (

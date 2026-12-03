@@ -49,6 +49,8 @@ type Settings = {
     bot_off_category_ids: string[]
     bot_ingredients: string | null
     bot_ingredient_category_ids: string[]
+    bot_pickup_points: unknown[]
+    bot_eta: string | null
 }
 
 type OutboxRow = {
@@ -68,7 +70,7 @@ const DEFAULT_SETTINGS: Settings = {
     summary_template: null, ready_template: null, dispatched_template: null, receipt_template: null,
     report_phones: [],
     bot_enabled: false, bot_delivery: true, bot_pickup: true, bot_ask_change: true, bot_upsell: true,
-    bot_notes: null, bot_off_product_ids: [], bot_off_category_ids: [], bot_ingredients: null, bot_ingredient_category_ids: [],
+    bot_notes: null, bot_off_product_ids: [], bot_off_category_ids: [], bot_ingredients: null, bot_ingredient_category_ids: [], bot_pickup_points: [], bot_eta: null,
 }
 
 const STATUS_LABEL: Record<OutboxRow['status'], string> = {

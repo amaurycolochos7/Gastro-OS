@@ -4,6 +4,7 @@ import { botSendMessage, sessionKeyFor } from '@/lib/whatsapp/bot'
 import { toWhatsApp } from '@/lib/whatsapp/phone'
 import { deliveryFields, type WaItem } from '@/lib/whatsapp/chatbot/orders'
 import { acceptedMessage, rejectedMessage } from '@/lib/whatsapp/chatbot/render'
+import { parsePickupPoints } from '@/lib/whatsapp/chatbot/types'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const dynamic = 'force-dynamic'
@@ -34,7 +35,7 @@ async function tell(businessId: string, phone: string, text: string) {
  * El cajero decide una solicitud de pedido que llegó por el bot de WhatsApp.
  *   accept → se crea la orden normal (queda abierta en la cola del POS) y se avisa al cliente.
  *   reject → se cierra la solicitud, se le avisa al cliente y su conversación queda libre para empezar de nuevo.
- * Body: { id, action: 'accept' | 'reject', reason? }
+ * Body: { id, action: 'accept' | 'reject', reason?, pickupPoint? }  (pickupPoint = id del punto para recoger; si solo hay uno abierto se usa solo)
  */
 export async function POST(request: Request) {
     const member = await requireActiveMember()
@@ -101,7 +102,17 @@ export async function POST(request: Request) {
         if (ie) { await undo(order.id); throw new Error(ie.message) }
 
         await db.from('wa_orders').update({ order_id: order.id }).eq('id', req.id)
-        await tell(member.businessId, req.phone, acceptedMessage(req.customer_name || ''))
+
+        // Pedido para recoger: si el cajero eligió punto (o solo hay uno abierto), se avisa junto con la aceptación.
+        let point: { name: string; description: string } | null = null
+        if (req.service_type === 'pickup') {
+            const { data: st } = await db.from('wa_settings').select('bot_pickup_points').eq('business_id', member.businessId).maybeSingle()
+            const open = parsePickupPoints(st?.bot_pickup_points).filter(p => p.open)
+            const wanted = typeof body?.pickupPoint === 'string' ? open.find(p => p.id === body.pickupPoint) : undefined
+            point = wanted || (open.length === 1 ? open[0] : null)
+            if (point) await db.from('orders').update({ pickup_point: point.name, pickup_notified_at: new Date().toISOString() }).eq('id', order.id)
+        }
+        await tell(member.businessId, req.phone, acceptedMessage(req.customer_name || '', point))
         return NextResponse.json({ ok: true, orderId: order.id, folio: order.folio })
     } catch (e) {
         console.error('[wa-orders] no pude aceptar:', (e as Error).message)
