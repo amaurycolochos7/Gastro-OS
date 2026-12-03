@@ -97,6 +97,12 @@ export const pickupAvailable = (s: Pick<BotSettings, 'pickup' | 'pickupPoints'>)
 export const asksWhere = (plainText: string) =>
     /(donde|ubic|direccion)[^.?!]{0,40}(recog|recoj|pasar|paso|estan|encuentr|quedan|local|negocio|puntos?)|(recog|recoj|pasar|paso)[^.?!]{0,40}donde/.test(plainText)
 
+/** ¿Pregunta cuánto tarda el pedido? (sobre el texto ya sin acentos) */
+export const asksEta = (plainText: string) =>
+    /(cuanto (tiempo|tarda|tardar|demora|falta|se tarda)|en cuanto (tiempo )?(estar|llega|esta listo|lo tienen|me lo)|tardaria|tardan|demoran|tiempo (de entrega|de espera|aproximado|estimado))/.test(plainText)
+
+export const etaMessage = (eta: string) => `El tiempo aproximado de preparación es de ${eta}. Si va más rápido, te avisamos por aquí.`
+
 /** Dónde se recoge hoy: la escribe el servidor con los puntos abiertos que configuró el dueño. */
 export function pointsInfo(points: PickupPoint[]): string {
     if (points.length === 1) return `${E.pin} Hoy estamos en *${points[0].name}*${points[0].description ? `: ${points[0].description}` : ''}`

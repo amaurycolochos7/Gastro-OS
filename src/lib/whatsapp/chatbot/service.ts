@@ -28,6 +28,8 @@ export type InboundPayload = {
 
 /** Segundos entre mensajes del bot (se ve más humano y WhatsApp lo ve como conversación normal). */
 export const PACE_MS: [number, number] = [5_000, 8_000]
+/** Una nota de voz de 90 s transcrita mide ~1500 caracteres (los mensajes escritos siguen limitados a 500). */
+const AUDIO_MAX_CHARS = 1_800
 const DEBOUNCE_MS = 2_500
 const SLICE_MS = 400
 const MAX_PER_MINUTE = 12
@@ -126,7 +128,7 @@ export async function acceptInbound(p: InboundPayload): Promise<string> {
             log(phone.slice(-4), 'audio', t.ok ? `transcrito (${t.text.length} caracteres, ${Date.now() - arrivedAt} ms)` : `sin texto: ${t.reason}`)
             if (!t.ok) failedAudio = t.reason === 'muy_grande' ? 'largo' : 'error'
             else {
-                const screen = screenIncoming(t.text.slice(0, 500))
+                const screen = screenIncoming(t.text, AUDIO_MAX_CHARS)
                 if (!screen.ok) return `ignorado:${screen.reason}`
                 text = screen.text
                 fromAudio = true
@@ -207,7 +209,7 @@ async function processTurn(q: Queue) {
 
     const heard = items.filter(i => !i.failedAudio)
     const fromAudio = heard.some(i => i.fromAudio)
-    const text = heard.map(i => i.text).filter(Boolean).join('\n').slice(0, 600)
+    const text = heard.map(i => i.text).filter(Boolean).join('\n').slice(0, fromAudio ? AUDIO_MAX_CHARS : 600)
     const location = [...heard].reverse().find(i => i.location)?.location || null
     const pushname = [...items].reverse().find(i => i.name)?.name || ''
     const userHistory = [fromAudio ? '[audio]' : '', text, location ? '[ubicación]' : ''].filter(Boolean).join(' ').slice(0, 320)

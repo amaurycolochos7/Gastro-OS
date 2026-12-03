@@ -16,10 +16,11 @@ export type Screen =
     | { ok: false; reason: 'empty' | 'too_long' | 'manipulation' | 'technical' | 'link' }
 
 /** ¿Vale la pena leer este texto con la IA? */
-export function screenIncoming(raw: string): Screen {
+/** @param maxChars largo máximo: un audio de 90 s transcrito mide ~1500 caracteres, un texto escrito se limita a MAX_INCOMING_CHARS */
+export function screenIncoming(raw: string, maxChars = MAX_INCOMING_CHARS): Screen {
     const text = String(raw || '').replace(/\s+/g, ' ').trim()
     if (!text) return { ok: false, reason: 'empty' }
-    if (text.length > MAX_INCOMING_CHARS) return { ok: false, reason: 'too_long' }
+    if (text.length > maxChars) return { ok: false, reason: 'too_long' }
     const n = norm(text)
     if (LINK.test(n)) return { ok: false, reason: 'link' }
     if (MANIPULATION.test(n)) return { ok: false, reason: 'manipulation' }

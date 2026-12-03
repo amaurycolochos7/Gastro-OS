@@ -5,7 +5,7 @@ import { LIMITS, checkReply, norm } from './guard'
 import { buildSchema, buildSystemPrompt, type ModelOutput } from './prompt'
 import {
     CONFIRM_ASK, CONFIRM_ASK_UPDATE, FALLBACK_REPLY, asksIngredients, cantChangeMessage, closingMessage, humanMessage, ingredientQuestion, missingFields, noServiceMessage,
-    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, asksWhere, openPoints, orderHash, pendingIngredientItems, pendingProposal, pickupAvailable, pointsInfo, proposalQuestion, renderLlevas, orderTotals, totalMessage, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
+    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, asksEta, asksWhere, etaMessage, openPoints, orderHash, pendingIngredientItems, pendingProposal, pickupAvailable, pointsInfo, proposalQuestion, renderLlevas, orderTotals, totalMessage, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
 } from './render'
 import type { BotSettings, ChatState, HistoryMsg, IngredientAnswer, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
 
@@ -367,7 +367,12 @@ export async function runTurn(args: {
     const mentionsPoint = (t: string) => pts.some(p => norm(t).includes(norm(p.name)))
     const whereInfo = pts.length > 0 && asksWhere(norm(input.text)) ? pointsInfo(pts) : null
     // Cuando pregunta dónde, esa respuesta la da el servidor tal cual la escribió el dueño: se descarta la versión de la IA.
-    const answers = [...replies.filter(r => !r.includes('?') && !ACK_LIKE.test(norm(r)) && !(whereInfo && mentionsPoint(r))).slice(0, 2), ...(whereInfo ? [whereInfo] : [])]
+    // Lo mismo con «¿cuánto tarda?»: el tiempo lo escribe el dueño en Ajustes (20 a 25 minutos por defecto).
+    const etaInfo = asksEta(norm(input.text)) ? etaMessage(settings.eta) : null
+    const answers = [
+        ...replies.filter(r => !r.includes('?') && !ACK_LIKE.test(norm(r)) && !(whereInfo && mentionsPoint(r)) && !(etaInfo && /minuto/.test(norm(r)))).slice(0, 2),
+        ...(whereInfo ? [whereInfo] : []), ...(etaInfo ? [etaInfo] : []),
+    ]
     const llevas = itemsChanged && state.items.length > 0 ? [...answers, renderLlevas(state, menu)] : null
 
     // Ingredientes: la pregunta la pone el servidor (con la lista del dueño), una vez; si el cliente contesta otra cosa, se retoma abajo.
@@ -434,6 +439,7 @@ ${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...(second ? [
         parts.push(...replies); historyParts.push(...replies)
     }
     if (whereInfo && !llevas) { parts.push(whereInfo); historyParts.push(whereInfo) }
+    if (etaInfo && !llevas && !parts.some(p => /minuto/.test(norm(p)))) { parts.push(etaInfo); historyParts.push(etaInfo) }
     if (notice) { parts.push(notice); historyParts.push(notice) }
     // Si la IA solo comentó y no hizo la pregunta que sigue, la pone el servidor (así el pedido no se estanca).
     if (givingData && state.stage === 'chatting' && (!settings.upsell || state.upsellAsked)) {

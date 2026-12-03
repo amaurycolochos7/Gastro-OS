@@ -11,8 +11,9 @@ export type Transcription = { ok: true; text: string } | { ok: false; reason: 's
 const extFor = (mime: string) => (/ogg|opus/i.test(mime) ? 'ogg' : /mp4|m4a|aac/i.test(mime) ? 'm4a' : /mpeg|mp3/i.test(mime) ? 'mp3' : /webm/i.test(mime) ? 'webm' : /wav/i.test(mime) ? 'wav' : 'ogg')
 
 const clean = (raw: unknown): string => {
-    let text = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 1500) : ''
-    if (HALLUCINATIONS.some(re => re.test(text))) text = ''
+    let text = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 1800) : ''
+    // Esas frases solo son inventadas cuando son TODO lo que salió (silencio o ruido); dentro de un mensaje largo son palabras normales.
+    if (text.length < 80 && HALLUCINATIONS.some(re => re.test(text))) text = ''
     return text
 }
 
