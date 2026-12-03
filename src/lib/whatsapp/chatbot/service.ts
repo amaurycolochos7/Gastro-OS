@@ -1,0 +1,251 @@
+// Bot conversacional: lo que pasa cuando LLEGA un mensaje al WhatsApp de un negocio con el bot activo.
+// Solo servidor. Flujo: el bot reenvía el mensaje firmado → acceptInbound → pequeña espera para juntar mensajes seguidos
+// → runTurn (IA con formato fijo, ver engine.ts) → se manda cada mensaje con «escribiendo…» y 5–8 s entre uno y otro.
+import { createAdminClient } from '@/lib/supabase/admin'
+import { botSendMessage, botSendTyping, sessionKeyFor } from '../bot'
+import { normalizePhone, toWhatsApp } from '../phone'
+import { afterConfirmMessage, chatGate, runTurn } from './engine'
+import { LIMITS, screenIncoming } from './guard'
+import { loadMenu } from './menu'
+import { openAiModel } from './openai'
+import { botSettingsFromRow, emptyState, type BotSettings, type ChatState, type HistoryMsg } from './types'
+
+export type InboundPayload = {
+    sessionKey: string
+    from: string
+    name: string
+    kind: 'text' | 'location'
+    body: string
+    location: { lat: number; lng: number; label: string } | null
+    msgId: string | null
+    timestamp: number | null
+}
+
+/** Segundos entre mensajes del bot (se ve más humano y WhatsApp lo ve como conversación normal). */
+export const PACE_MS: [number, number] = [5_000, 8_000]
+const DEBOUNCE_MS = 2_500
+const SLICE_MS = 400
+const MAX_PER_MINUTE = 12
+
+type Pending = { text: string; location: InboundPayload['location']; name: string }
+type Queue = {
+    key: string
+    businessId: string
+    phone: string
+    sessionKey: string
+    buffer: Pending[]
+    timer: ReturnType<typeof setTimeout> | null
+    running: boolean
+    rerun: boolean
+    epoch: number
+    lastInAt: number
+    hits: number[]
+}
+
+const queues = new Map<string, Queue>()
+const seenMsgs = new Map<string, number>()
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+const rand = ([a, b]: [number, number]) => a + Math.floor(Math.random() * (b - a))
+const log = (...a: unknown[]) => console.log('[wa-bot]', ...a)
+const mxDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(d)
+
+// ── Quién es quién: sessionKey → negocio con el bot activo (se refresca cada 20 s) ──
+type BizRow = { businessId: string; settings: BotSettings }
+let bizCache: { at: number; byKey: Map<string, BizRow> } | null = null
+
+async function activeBusinesses(): Promise<Map<string, BizRow>> {
+    if (bizCache && Date.now() - bizCache.at < 20_000) return bizCache.byKey
+    const { data } = await createAdminClient().from('wa_settings').select('*').eq('bot_enabled', true)
+    const byKey = new Map<string, BizRow>()
+    for (const row of data || []) {
+        byKey.set(sessionKeyFor(row.business_id as string), { businessId: row.business_id as string, settings: botSettingsFromRow(row) })
+    }
+    bizCache = { at: Date.now(), byKey }
+    return byKey
+}
+export const forgetBotCache = () => { bizCache = null }
+
+/** Entrada de un mensaje del cliente. Rápido: solo filtra y encola; lo demás ocurre en segundo plano. */
+export async function acceptInbound(p: InboundPayload): Promise<string> {
+    if (!p || typeof p.sessionKey !== 'string' || typeof p.from !== 'string') return 'ignorado:formato'
+    const biz = (await activeBusinesses()).get(p.sessionKey)
+    if (!biz) return 'ignorado:bot_apagado'
+
+    const phone = normalizePhone(p.from)
+    if (!phone) return 'ignorado:telefono'
+
+    if (p.msgId) {
+        const now = Date.now()
+        for (const [k, t] of seenMsgs) if (now - t > 10 * 60_000) seenMsgs.delete(k)
+        if (seenMsgs.has(p.msgId)) return 'ignorado:repetido'
+        seenMsgs.set(p.msgId, now)
+    }
+
+    let text = ''
+    let location: InboundPayload['location'] = null
+    if (p.kind === 'location' && p.location && Number.isFinite(p.location.lat) && Number.isFinite(p.location.lng)
+        && Math.abs(p.location.lat) <= 90 && Math.abs(p.location.lng) <= 180) {
+        location = { lat: p.location.lat, lng: p.location.lng, label: String(p.location.label || '').slice(0, 200) }
+    } else if (p.kind === 'text') {
+        const screen = screenIncoming(p.body)
+        if (!screen.ok) return `ignorado:${screen.reason}`
+        text = screen.text
+    } else return 'ignorado:tipo'
+
+    const key = `${biz.businessId}:${phone}`
+    let q = queues.get(key)
+    if (!q) {
+        q = { key, businessId: biz.businessId, phone, sessionKey: p.sessionKey, buffer: [], timer: null, running: false, rerun: false, epoch: 0, lastInAt: 0, hits: [] }
+        queues.set(key, q)
+    }
+    const now = Date.now()
+    q.hits = q.hits.filter(t => now - t < 60_000)
+    if (q.hits.length >= MAX_PER_MINUTE) return 'ignorado:demasiados'
+    q.hits.push(now)
+
+    q.buffer.push({ text, location, name: String(p.name || '') })
+    q.lastInAt = now
+    q.epoch += 1 // interrumpe lo que el bot estuviera por mandar: el cliente escribió algo nuevo
+    if (q.timer) clearTimeout(q.timer)
+    q.timer = setTimeout(() => { void run(q!) }, DEBOUNCE_MS)
+    return 'en_cola'
+}
+
+async function run(q: Queue) {
+    q.timer = null
+    if (q.running) { q.rerun = true; return }
+    q.running = true
+    try {
+        await processTurn(q)
+    } catch (e) {
+        console.error('[wa-bot] error en el turno:', (e as Error).message)
+    } finally {
+        q.running = false
+        if (q.rerun || q.buffer.length > 0) {
+            q.rerun = false
+            void run(q)
+        } else if (!q.timer) {
+            queues.delete(q.key)
+        }
+    }
+}
+
+type ChatRow = { state: unknown; history: unknown; paused_until: string | null; last_in_at: string | null }
+
+const hydrate = (raw: unknown): ChatState => ({ ...emptyState(), ...((raw && typeof raw === 'object') ? raw as Partial<ChatState> : {}) })
+const hydrateHistory = (raw: unknown): HistoryMsg[] =>
+    Array.isArray(raw) ? raw.filter((h): h is HistoryMsg => !!h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string').slice(-12) : []
+
+async function processTurn(q: Queue) {
+    const db = createAdminClient()
+    const items = q.buffer.splice(0)
+    if (items.length === 0) return
+    const myEpoch = q.epoch
+    const startedAt = q.lastInAt
+    const now = new Date()
+
+    // Ajustes frescos: si el dueño apagó el bot hace un momento, no contesta.
+    const { data: srow } = await db.from('wa_settings').select('*').eq('business_id', q.businessId).maybeSingle()
+    const settings = botSettingsFromRow(srow)
+    if (!settings.enabled) return
+
+    const { data: crow } = await db.from('wa_bot_chats').select('state, history, paused_until, last_in_at')
+        .eq('business_id', q.businessId).eq('phone', q.phone).maybeSingle()
+    const row = (crow || null) as ChatRow | null
+    let state = hydrate(row?.state)
+    let history = hydrateHistory(row?.history)
+    let pausedUntil = row?.paused_until ? new Date(row.paused_until) : null
+
+    const text = items.map(i => i.text).filter(Boolean).join('\n').slice(0, 600)
+    const location = [...items].reverse().find(i => i.location)?.location || null
+    const pushname = [...items].reverse().find(i => i.name)?.name || ''
+    const userHistory = [text, location ? '[ubicación de WhatsApp]' : ''].filter(Boolean).join(' ').slice(0, 300)
+
+    const save = async (patch: { pausedUntil?: Date | null } = {}) => {
+        if (patch.pausedUntil !== undefined) pausedUntil = patch.pausedUntil
+        await db.from('wa_bot_chats').upsert({
+            business_id: q.businessId,
+            phone: q.phone,
+            state,
+            history: history.slice(-12),
+            paused_until: pausedUntil ? pausedUntil.toISOString() : null,
+            last_in_at: new Date(q.lastInAt || Date.now()).toISOString(),
+            last_out_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+        }, { onConflict: 'business_id,phone' })
+    }
+
+    const gate = chatGate({ state, pausedUntil, lastInAt: row?.last_in_at ? new Date(row.last_in_at) : null, now })
+    if (gate.action === 'reset') { state = emptyState(); history = []; pausedUntil = null }
+    if (gate.action === 'paused') { await save(); log(q.phone.slice(-4), 'en pausa'); return }
+    if (gate.action === 'after_confirm') {
+        const msg = afterConfirmMessage()
+        history.push({ role: 'user', content: userHistory }, { role: 'assistant', content: msg })
+        await save({ pausedUntil: new Date(now.getTime() + 30 * 60_000) })
+        await sendParts(q, [msg], [msg], myEpoch, startedAt, [])
+        return
+    }
+
+    // Topes de gasto: pasados, el bot se calla (no se gastan más tokens).
+    const day = mxDay(now)
+    if (state.day !== day) { state.day = day; state.dayCalls = 0 }
+    if (state.dayCalls >= LIMITS.perPhonePerDay) { await save(); log(q.phone.slice(-4), 'tope diario del cliente'); return }
+    const { data: usage } = await db.from('wa_bot_usage').select('calls').eq('business_id', q.businessId).eq('day', day).maybeSingle()
+    if ((usage?.calls ?? 0) >= LIMITS.perBusinessPerDay) { await save(); log('tope diario del negocio'); return }
+
+    const callModel = openAiModel()
+    if (!callModel) { log('falta OPENAI_API_KEY'); return }
+
+    const [menu, { data: biz }] = await Promise.all([
+        loadMenu(db, q.businessId, settings),
+        db.from('businesses').select('name').eq('id', q.businessId).maybeSingle(),
+    ])
+    const businessName = (biz?.name as string) || 'nuestro negocio'
+
+    const result = await runTurn({ businessName, settings, menu, state, history, input: { text, location, pushname }, callModel, now })
+    log(q.phone.slice(-4), result.reason, `mensajes=${result.parts.length}`, `tokens=${result.tokens}`)
+    if (result.aiCalls > 0) {
+        void db.rpc('wa_bot_usage_add', { p_business_id: q.businessId, p_day: day, p_tokens: result.tokens })
+    }
+
+    const before = { state, history: [...history] }
+    state = result.state
+    state.dayCalls += result.aiCalls
+    history.push({ role: 'user', content: userHistory })
+    const pause = result.pauseMinutes > 0 ? new Date(now.getTime() + result.pauseMinutes * 60_000) : undefined
+
+    if (result.parts.length === 0) { await save({ pausedUntil: pause }); return }
+
+    const sent: HistoryMsg[] = []
+    const complete = await sendParts(q, result.parts, result.historyParts, myEpoch, startedAt, sent)
+    if (!complete) {
+        // Se interrumpió (el cliente escribió otra cosa o falló el envío): no se da por hecho nada de este turno,
+        // salvo lo que de verdad llegó al cliente.
+        state = { ...before.state, day, dayCalls: state.dayCalls }
+        history = [...before.history, { role: 'user', content: userHistory }]
+    }
+    history.push(...sent)
+    await save({ pausedUntil: complete ? pause : undefined })
+}
+
+/** Manda los mensajes uno por uno: «escribiendo…», espera de 5–8 s y envío. Se corta si el cliente escribe algo nuevo. */
+async function sendParts(q: Queue, parts: string[], historyParts: string[], myEpoch: number, startedAt: number, sent: HistoryMsg[]): Promise<boolean> {
+    for (let i = 0; i < parts.length; i++) {
+        if (q.epoch !== myEpoch) return false
+        void botSendTyping(q.sessionKey, toWhatsApp(q.phone)).catch(() => undefined)
+        const wait = i === 0 ? Math.max(1_500, rand(PACE_MS) - (Date.now() - startedAt)) : rand(PACE_MS)
+        for (let w = 0; w < wait; w += SLICE_MS) {
+            if (q.epoch !== myEpoch) return false
+            await sleep(Math.min(SLICE_MS, wait - w))
+        }
+        if (q.epoch !== myEpoch) return false
+        try {
+            await botSendMessage(q.sessionKey, toWhatsApp(q.phone), parts[i])
+        } catch (e) {
+            console.error('[wa-bot] no pude enviar:', (e as Error).message)
+            return false
+        }
+        sent.push({ role: 'assistant', content: historyParts[i] })
+    }
+    return true
+}

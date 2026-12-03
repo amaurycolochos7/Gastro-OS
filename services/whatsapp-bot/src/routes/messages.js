@@ -32,6 +32,21 @@ router.post('/send', async (req, res) => {
     }
 });
 
+// POST /messages/typing
+// Body: { sessionKey, phone }   → «escribiendo…» en el chat (lo usa el bot conversacional)
+router.post('/typing', async (req, res) => {
+    const { sessionKey, phone } = req.body || {};
+    if (sessionKey !== undefined && !SESSION_KEY_RE.test(String(sessionKey))) return res.status(400).json({ error: 'bad_session_key' });
+    if (!sessionKey || !phone) return res.status(400).json({ error: 'missing_fields', code: 'MISSING_FIELDS', required: ['sessionKey', 'phone'] });
+    const session = ready(req, res);
+    if (!session) return;
+    try {
+        res.json(await session.sendTyping(phone));
+    } catch (err) {
+        res.status(500).json({ error: err.message, code: 'TYPING_FAILED' });
+    }
+});
+
 // POST /messages/send-image
 // Body: { sessionKey, phone, message, base64, mimetype?, filename? }
 router.post('/send-image', async (req, res) => {

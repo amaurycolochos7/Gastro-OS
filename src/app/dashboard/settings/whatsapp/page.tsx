@@ -7,6 +7,8 @@ import { useDialog } from '@/lib/context/DialogContext'
 import { DEFAULT_TEMPLATES, SAMPLE_DATA, TEMPLATE_VARS, WA_KINDS, renderTemplate, type WaKind } from '@/lib/whatsapp/templates'
 import { formatPhone, normalizePhone } from '@/lib/whatsapp/phone'
 import { WaCodeLink, type WaLinkStatus } from './WaPair'
+import { BotSettings } from './BotSettings'
+import { botSettingsFromRow } from '@/lib/whatsapp/chatbot/types'
 import s from './whatsapp.module.css'
 import { Page, PageHeader, Section } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
@@ -36,6 +38,15 @@ type Settings = {
     receipt_template: string | null
     /** Teléfonos (10 dígitos) que reciben el reporte al cerrar un turno de caja. */
     report_phones: string[]
+    // Bot conversacional (ver BotSettings.tsx)
+    bot_enabled: boolean
+    bot_delivery: boolean
+    bot_pickup: boolean
+    bot_ask_change: boolean
+    bot_upsell: boolean
+    bot_notes: string | null
+    bot_off_product_ids: string[]
+    bot_off_category_ids: string[]
 }
 
 type OutboxRow = {
@@ -54,6 +65,8 @@ const DEFAULT_SETTINGS: Settings = {
     summary_enabled: true, ready_enabled: true, dispatched_enabled: true, receipt_enabled: true,
     summary_template: null, ready_template: null, dispatched_template: null, receipt_template: null,
     report_phones: [],
+    bot_enabled: false, bot_delivery: true, bot_pickup: true, bot_ask_change: true, bot_upsell: true,
+    bot_notes: null, bot_off_product_ids: [], bot_off_category_ids: [],
 }
 
 const STATUS_LABEL: Record<OutboxRow['status'], string> = {
@@ -355,6 +368,14 @@ export default function WhatsAppSettingsPage() {
                     </div>
                 )}
             </Section>
+
+            {/* ── Bot conversacional ── */}
+            <BotSettings
+                bot={botSettingsFromRow(settings as unknown as Record<string, unknown>)}
+                connected={connected}
+                saveSettings={saveSettings}
+                onToggled={loadSettings}
+            />
 
             {/* ── Reporte de cierre de turno ── */}
             <Section

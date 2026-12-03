@@ -86,3 +86,14 @@ agregado después); RLS (el navegador no escribe `wa_outbox` ni ve `print_*`); w
 empaquetado en modo archivo (ESC/POS, copias, efectivo/cambio, reimprimir, cancelar, clave revocada → 401);
 `create-member` (401 sin sesión, 403 negocio ajeno, 400 rol OWNER, 200 caso normal); pantallas nuevas en Chrome sin
 errores de JS y sin scroll horizontal en celular.
+
+## Bot conversacional (supabase/chatbot.sql)
+
+Orden: 1) respaldo (`pg_dump`), 2) `supabase/chatbot.sql` en la base, 3) empujar a `main` (se despliegan la app y el bot).
+
+- **Qué hace:** contesta a quien escribe al WhatsApp del negocio (saluda, enseña el menú del día, junta el pedido). No crea pedidos: el cajero los captura a mano.
+- **Interruptor:** Ajustes → WhatsApp → Bot conversacional (viene APAGADO). Ahí mismo: domicilio, recoger, cambio, sugerir algo más, indicaciones, menú de hoy (apagar productos/categorías) y un probador sin mandar nada.
+- **Entorno de la app:** usa `OPENAI_API_KEY` (la del dictado). Opcional `OPENAI_BOT_MODEL` (por defecto `gpt-4.1-mini`) y `CHATBOT_INBOUND_URL` (si no, el bot reenvía al nombre del contenedor del panel).
+- **Cómo llegan los mensajes:** el bot SOLO reenvía de las sesiones que el panel marcó con el bot activo (`PUT /chatbot/flags`, cada minuto y al mover el interruptor; se guarda en el volumen del bot). Mensajes firmados con HMAC (`inbound-auth.ts`).
+- **Que no se salga:** la IA responde con JSON de formato fijo y elige productos por código del menú de HOY; los precios, totales y el menú los escribe el servidor; revisión de cada respuesta (sin montos, enlaces ni hablar de la IA); filtros previos sin gastar tokens (técnico/manipulación/enlaces); fuera de tema = un aviso y luego silencio; topes por cliente (40/día) y por negocio (500/día).
+- **Apagar de emergencia:** el interruptor en Ajustes, o `WA_WORKER=off` en la app (apaga también el worker de avisos).

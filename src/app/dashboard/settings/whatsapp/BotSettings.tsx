@@ -1,0 +1,362 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { useDialog } from '@/lib/context/DialogContext'
+import { Section } from '@/components/ui/Page'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Data'
+import { FormField, Input, Switch, Textarea } from '@/components/ui/Field'
+import { Badge, InlineAlert, LoadingState } from '@/components/ui/Feedback'
+import { Icon } from '@/components/ui/Icon'
+import type { BotSettings as BotValues, ChatState, HistoryMsg } from '@/lib/whatsapp/chatbot/types'
+
+type SavePatch = {
+    bot_delivery?: boolean
+    bot_pickup?: boolean
+    bot_ask_change?: boolean
+    bot_upsell?: boolean
+    bot_notes?: string | null
+    bot_off_product_ids?: string[]
+    bot_off_category_ids?: string[]
+}
+
+type CatRow = { id: string; name: string; position: number | null }
+type ProdRow = { id: string; name: string; price: number; category_id: string | null; active: boolean | null }
+
+type Line = { from: 'me' | 'bot' | 'note'; text: string }
+
+const FEATURES = [
+    'Contesta solo cuando un cliente te escribe. Nunca manda mensajes por su cuenta.',
+    'Responde con pausas de 5 a 8 segundos y el aviso de «escribiendo…», como una persona.',
+    'Los precios y totales los pone el sistema con tu menú de hoy. La inteligencia artificial no los inventa.',
+    'Solo habla de tu menú y de pedidos. Preguntas técnicas o de otros temas no se contestan.',
+    'Si alguien pide hablar con una persona, el bot se calla 2 horas en ese chat.',
+    'No crea pedidos: junta lo que el cliente quiere y le manda un resumen. Tú o tu cajero lo capturan en el punto de venta.',
+]
+
+/** Vista previa como la pinta WhatsApp: *negritas* y _cursivas_. */
+function waFormat(text: string) {
+    return text.split(/(\*[^*\n]+\*|_[^_\n]+_)/g).map((part, i) =>
+        /^\*[^*]+\*$/.test(part) ? <strong key={i}>{part.slice(1, -1)}</strong>
+            : /^_[^_]+_$/.test(part) ? <em key={i}>{part.slice(1, -1)}</em>
+                : part)
+}
+
+const NOTE_REASON: Record<string, string> = {
+    'filtro:link': 'El bot no contestaría esto (mensaje con enlace).',
+    'filtro:technical': 'El bot no contestaría esto (pregunta técnica).',
+    'filtro:manipulation': 'El bot no contestaría esto (intento de cambiar sus reglas).',
+    'filtro:too_long': 'El bot no contestaría esto (mensaje demasiado largo).',
+    'filtro:empty': 'Escribe un mensaje.',
+    abuse: 'El bot no contestaría esto (fuera de lo permitido).',
+    off_topic_silencio: 'El bot ya no contesta temas ajenos al negocio.',
+    off_topic_pausa: 'El bot dejaría de contestar a este cliente por un rato.',
+}
+
+export function BotSettings({ bot, connected, saveSettings, onToggled }: {
+    bot: BotValues
+    connected: boolean
+    saveSettings: (patch: SavePatch) => Promise<boolean>
+    /** Se llama después de encender o apagar, para recargar los ajustes. */
+    onToggled: () => void
+}) {
+    const supabase = useMemo(() => createClient(), [])
+    const { alert } = useDialog()
+    const [ai, setAi] = useState<boolean | null>(null)
+    const [toggling, setToggling] = useState(false)
+    // null = sin tocar: se muestra lo guardado; así no hace falta copiar el valor en un efecto.
+    const [draft, setDraft] = useState<string | null>(null)
+    const notes = draft ?? bot.notes
+    const [savingNotes, setSavingNotes] = useState(false)
+    const [cats, setCats] = useState<CatRow[] | null>(null)
+    const [prods, setProds] = useState<ProdRow[]>([])
+
+    useEffect(() => {
+        let alive = true
+        fetch('/api/whatsapp/bot', { cache: 'no-store' })
+            .then(r => (r.ok ? r.json() : null))
+            .then(d => { if (alive) setAi(d ? !!d.ai : null) })
+            .catch(() => undefined)
+        return () => { alive = false }
+    }, [])
+
+    const loadMenu = useCallback(async () => {
+        const [c, p] = await Promise.all([
+            supabase.from('categories').select('id, name, position').order('position'),
+            supabase.from('products').select('id, name, price, category_id, active').is('deleted_at', null).order('name'),
+        ])
+        setCats((c.data as CatRow[]) || [])
+        setProds(((p.data as ProdRow[]) || []).filter(x => x.active !== false))
+    }, [supabase])
+
+    useEffect(() => {
+        if (!bot.enabled) return
+        const t = setTimeout(loadMenu, 0)
+        return () => clearTimeout(t)
+    }, [bot.enabled, loadMenu])
+
+    const toggle = async (enabled: boolean) => {
+        setToggling(true)
+        const r = await fetch('/api/whatsapp/bot', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+        }).then(x => x.json()).catch(() => ({ ok: false, error: 'No hay conexión. Revisa tu internet.' }))
+        setToggling(false)
+        if (!r.ok) { await alert({ title: 'No se pudo cambiar', message: r.error || 'Intenta de nuevo.', variant: 'warning' }); return }
+        onToggled()
+    }
+
+    // ── Menú de hoy ──
+    const off = useMemo(() => new Set(bot.offProductIds), [bot.offProductIds])
+    const offCats = useMemo(() => new Set(bot.offCategoryIds), [bot.offCategoryIds])
+    const groups = useMemo(() => {
+        const list = (cats || []).map(c => ({ id: c.id as string | null, name: c.name, items: prods.filter(p => p.category_id === c.id) }))
+        const loose = prods.filter(p => !p.category_id || !(cats || []).some(c => c.id === p.category_id))
+        if (loose.length) list.push({ id: null, name: 'Otros', items: loose })
+        return list.filter(g => g.items.length > 0)
+    }, [cats, prods])
+
+    const toggleProduct = (id: string, on: boolean) =>
+        saveSettings({ bot_off_product_ids: on ? bot.offProductIds.filter(x => x !== id) : [...bot.offProductIds, id] })
+    const toggleCategory = (id: string, on: boolean) =>
+        saveSettings({ bot_off_category_ids: on ? bot.offCategoryIds.filter(x => x !== id) : [...bot.offCategoryIds, id] })
+    const allOn = () => saveSettings({ bot_off_product_ids: [], bot_off_category_ids: [] })
+    const onlyThis = (id: string) =>
+        saveSettings({ bot_off_product_ids: [], bot_off_category_ids: groups.filter(g => g.id && g.id !== id).map(g => g.id as string) })
+    const offCount = prods.filter(p => off.has(p.id) || (p.category_id ? offCats.has(p.category_id) : false)).length
+
+    const saveNotes = async () => {
+        setSavingNotes(true)
+        const ok = await saveSettings({ bot_notes: notes.trim() || null })
+        setSavingNotes(false)
+        if (ok) setDraft(null)
+    }
+
+    // ── Probador ──
+    const [lines, setLines] = useState<Line[]>([])
+    const [msg, setMsg] = useState('')
+    const [busy, setBusy] = useState(false)
+    const [chatState, setChatState] = useState<ChatState | null>(null)
+    const [history, setHistory] = useState<HistoryMsg[]>([])
+    const chatRef = useRef<HTMLDivElement>(null)
+
+    useEffect(() => {
+        const el = chatRef.current
+        if (el) el.scrollTop = el.scrollHeight
+    }, [lines, busy])
+
+    const send = async (shareLocation: boolean) => {
+        const text = msg.trim()
+        if (busy || (!shareLocation && !text)) return
+        setBusy(true)
+        setLines(l => [...l, { from: 'me', text: shareLocation ? 'Ubicación de WhatsApp enviada' : text }])
+        setMsg('')
+        try {
+            const res = await fetch('/api/whatsapp/bot/test', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: text, shareLocation, state: chatState, history }),
+            })
+            const d = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                setLines(l => [...l, { from: 'note', text: d.error || 'No se pudo probar. Intenta de nuevo.' }])
+            } else {
+                setChatState(d.state as ChatState)
+                setHistory(d.history as HistoryMsg[])
+                const parts = (d.parts as string[]) || []
+                if (parts.length === 0) setLines(l => [...l, { from: 'note', text: NOTE_REASON[d.reason as string] || 'El bot no contestaría esto.' }])
+                else setLines(l => [...l, ...parts.map(p => ({ from: 'bot' as const, text: p }))])
+            }
+        } catch {
+            setLines(l => [...l, { from: 'note', text: 'No hay conexión. Revisa tu internet.' }])
+        }
+        setBusy(false)
+    }
+    const resetChat = () => { setLines([]); setChatState(null); setHistory([]); setMsg('') }
+
+    return (
+        <Section
+            title="Bot conversacional"
+            description="Atiende a tus clientes por WhatsApp: saluda, enseña el menú del día y junta el pedido. Tú lo capturas en el punto de venta."
+            id="bot"
+        >
+            <Card>
+                <div className="bot-stack">
+                    <div className="ui-settings__row">
+                        <span className="ui-setting__text">
+                            <label className="ui-setting__title" htmlFor="bot-enabled">Activar bot conversacional</label>
+                            <span className="ui-setting__desc">
+                                {bot.enabled ? 'Está contestando a quien escribe a tu WhatsApp.' : 'Apagado: no contesta a nadie.'}
+                            </span>
+                        </span>
+                        <Switch id="bot-enabled" label="Activar bot conversacional" checked={bot.enabled} disabled={toggling || (ai === false && !bot.enabled)}
+                            onChange={toggle} />
+                    </div>
+                    {ai === false && (
+                        <InlineAlert tone="warning" title="Falta la inteligencia artificial en el servidor">
+                            El servicio todavía no tiene la llave de OpenAI configurada. Contacta a soporte.
+                        </InlineAlert>
+                    )}
+                    {!connected && (
+                        <InlineAlert tone="warning" title="Tu WhatsApp no está conectado">
+                            El bot solo contesta cuando WhatsApp está conectado. Conéctalo arriba, en Conexión.
+                        </InlineAlert>
+                    )}
+                    {!bot.enabled && (
+                        <ul className="bot-features">
+                            {FEATURES.map(f => (
+                                <li key={f}><Icon name="checkCircle" size={18} /><span>{f}</span></li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            </Card>
+
+            {bot.enabled && (
+                <>
+                    <Card>
+                        <div className="bot-stack">
+                            <h3 className="bot-heading">Cómo se comporta</h3>
+                            <ul className="bot-features">
+                                {FEATURES.map(f => (
+                                    <li key={f}><Icon name="checkCircle" size={18} /><span>{f}</span></li>
+                                ))}
+                            </ul>
+                        </div>
+                    </Card>
+
+                    <div className="ui-settings">
+                        <div className="ui-settings__row">
+                            <span className="ui-setting__text">
+                                <label className="ui-setting__title" htmlFor="bot-delivery">Pedidos a domicilio</label>
+                                <span className="ui-setting__desc">Pide la dirección o la ubicación de WhatsApp del cliente.</span>
+                            </span>
+                            <Switch id="bot-delivery" label="Pedidos a domicilio" checked={bot.delivery} onChange={v => saveSettings({ bot_delivery: v })} />
+                        </div>
+                        <div className="ui-settings__row">
+                            <span className="ui-setting__text">
+                                <label className="ui-setting__title" htmlFor="bot-pickup">Pedidos para recoger</label>
+                                <span className="ui-setting__desc">El cliente pasa por su pedido al local.</span>
+                            </span>
+                            <Switch id="bot-pickup" label="Pedidos para recoger" checked={bot.pickup} onChange={v => saveSettings({ bot_pickup: v })} />
+                        </div>
+                        <div className="ui-settings__row">
+                            <span className="ui-setting__text">
+                                <label className="ui-setting__title" htmlFor="bot-change">Preguntar con cuánto paga</label>
+                                <span className="ui-setting__desc">Para que el repartidor lleve cambio.</span>
+                            </span>
+                            <Switch id="bot-change" label="Preguntar con cuánto paga" checked={bot.askChange} onChange={v => saveSettings({ bot_ask_change: v })} />
+                        </div>
+                        <div className="ui-settings__row">
+                            <span className="ui-setting__text">
+                                <label className="ui-setting__title" htmlFor="bot-upsell">Sugerir algo más</label>
+                                <span className="ui-setting__desc">Antes de cerrar pregunta si desea agregar algo y le dice qué más tienes.</span>
+                            </span>
+                            <Switch id="bot-upsell" label="Sugerir algo más" checked={bot.upsell} onChange={v => saveSettings({ bot_upsell: v })} />
+                        </div>
+                    </div>
+                    {!bot.delivery && !bot.pickup && (
+                        <InlineAlert tone="warning" title="Apagaste las dos formas de entrega">
+                            El bot no podrá cerrar pedidos. Activa al menos una.
+                        </InlineAlert>
+                    )}
+
+                    <Card>
+                        <div className="bot-stack">
+                            <FormField
+                                label="Indicaciones para el bot"
+                                htmlFor="bot-notes"
+                                hint="Lo que quieres que sepa: horario, costo de envío, zonas, promociones. Si no lo escribes aquí, el bot dice que el equipo lo confirma."
+                            >
+                                <Textarea id="bot-notes" rows={3} maxLength={600} value={notes} placeholder="Ej. Abrimos de 6 pm a 11 pm. Envío $20 en la colonia centro."
+                                    onChange={e => setDraft(e.target.value)} />
+                            </FormField>
+                            {notes.trim() !== bot.notes.trim() && (
+                                <div className="bot-tools">
+                                    <Button variant="primary" onClick={saveNotes} loading={savingNotes}>Guardar indicaciones</Button>
+                                    <Button variant="secondary" onClick={() => setDraft(null)} disabled={savingNotes}>Descartar</Button>
+                                </div>
+                            )}
+                        </div>
+                    </Card>
+
+                    <Card>
+                        <div className="bot-menu">
+                            <div>
+                                <h3 className="bot-heading">Menú de hoy</h3>
+                                <p className="bot-note">
+                                    Apaga lo que hoy no tienes. El bot dirá que hoy no lo hay y no lo ofrecerá. Tu menú del punto de venta no cambia.
+                                </p>
+                            </div>
+                            {cats === null ? (
+                                <LoadingState inline label="Cargando tu menú…" />
+                            ) : groups.length === 0 ? (
+                                <p className="bot-note">Todavía no tienes productos en el menú.</p>
+                            ) : (
+                                <>
+                                    <div className="bot-menu__actions">
+                                        <Badge tone={offCount ? 'warning' : 'success'}>{offCount ? `${offCount} apagados hoy` : 'Todo el menú activo'}</Badge>
+                                        {offCount > 0 && <Button size="sm" variant="secondary" onClick={allOn}>Activar todo el menú</Button>}
+                                    </div>
+                                    {groups.map(g => {
+                                        const catOff = !!g.id && offCats.has(g.id)
+                                        return (
+                                            <div key={g.id || 'otros'} className={`bot-cat${catOff ? ' is-off' : ''}`}>
+                                                <div className="bot-cat__head">
+                                                    <span className="bot-cat__title">{g.name}</span>
+                                                    <span className="bot-cat__right">
+                                                        {g.id && groups.length > 1 && (
+                                                            <Button size="sm" variant="plain" onClick={() => onlyThis(g.id as string)}>Solo esta</Button>
+                                                        )}
+                                                        {g.id && (
+                                                            <Switch label={`Categoría ${g.name}`} checked={!catOff} onChange={v => toggleCategory(g.id as string, v)} />
+                                                        )}
+                                                    </span>
+                                                </div>
+                                                {g.items.map(p => {
+                                                    const prodOff = off.has(p.id) || catOff
+                                                    return (
+                                                        <div key={p.id} className={`bot-prod${prodOff ? ' is-off' : ''}`}>
+                                                            <span className="bot-prod__name">
+                                                                {p.name}
+                                                                <span className="bot-prod__price">${Number(p.price).toFixed(2)}</span>
+                                                            </span>
+                                                            <Switch label={p.name} checked={!prodOff} disabled={catOff} onChange={v => toggleProduct(p.id, v)} />
+                                                        </div>
+                                                    )
+                                                })}
+                                            </div>
+                                        )
+                                    })}
+                                </>
+                            )}
+                        </div>
+                    </Card>
+
+                    <Card>
+                        <div className="bot-stack">
+                            <div>
+                                <h3 className="bot-heading">Probar el bot</h3>
+                                <p className="bot-note">Escribe como si fueras un cliente. No se manda nada por WhatsApp.</p>
+                            </div>
+                            <div className="bot-chat" ref={chatRef} aria-live="polite" aria-label="Conversación de prueba">
+                                {lines.length === 0 && <p className="bot-chat__empty">Prueba con «hola» o «¿tienen servicio?»</p>}
+                                {lines.map((l, i) => (
+                                    <div key={i} className={`bot-msg bot-msg--${l.from}`}>{l.from === 'bot' ? waFormat(l.text) : l.text}</div>
+                                ))}
+                                {busy && <div className="bot-msg bot-msg--note">Escribiendo…</div>}
+                            </div>
+                            <form className="bot-send" onSubmit={e => { e.preventDefault(); void send(false) }}>
+                                <Input aria-label="Mensaje de prueba" placeholder="Escribe un mensaje…" value={msg} onChange={e => setMsg(e.target.value)} autoComplete="off" maxLength={500} />
+                                <Button type="submit" variant="primary" leadingIcon="send" loading={busy} disabled={!msg.trim()}>Enviar</Button>
+                            </form>
+                            <div className="bot-tools">
+                                <Button size="sm" variant="secondary" leadingIcon="pin" onClick={() => send(true)} disabled={busy}>Enviar mi ubicación</Button>
+                                <Button size="sm" variant="plain" onClick={resetChat} disabled={busy || lines.length === 0}>Empezar otra conversación</Button>
+                            </div>
+                        </div>
+                    </Card>
+                </>
+            )}
+        </Section>
+    )
+}

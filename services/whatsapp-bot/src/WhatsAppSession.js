@@ -11,6 +11,7 @@ import { BOOT_ID, nextGeneration, currentGeneration, snapshotProfile, storageAva
 import { READY_STALL_MS, stateIsHealthy } from './supervisor.js';
 import { MAX_MEDIA_BYTES, MEDIA_ERRORS, downloadMediaFromStore } from './wa-media.js';
 import { forwardInbound } from './inbound.js';
+import { forwardChatbot } from './chatbot.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -363,6 +364,7 @@ class WhatsAppSession extends EventEmitter {
             // Mensajes que llegan: solo el WhatsApp de la empresa reenvía respuestas cortas al panel (ver inbound.js).
             this.client.on('message', (msg) => {
                 void forwardInbound(this, msg);
+                void forwardChatbot(this, msg);
             });
 
             this.client.on('disconnected', (reason) => {
@@ -468,6 +470,17 @@ class WhatsAppSession extends EventEmitter {
         const formatted = this._formatPhone(phone);
         const numberId = await this.client.getNumberId(formatted.replace('@c.us', ''));
         return { registered: !!numberId };
+    }
+
+    /** Muestra «escribiendo…» en el chat del cliente (dura unos segundos o hasta que se manda el mensaje). No envía nada. */
+    async sendTyping(phone) {
+        this._assertReady();
+        const formatted = this._formatPhone(phone);
+        const numberId = await this.client.getNumberId(formatted.replace('@c.us', ''));
+        if (!numberId) return { success: false };
+        const chat = await this.client.getChatById(numberId._serialized);
+        await chat.sendStateTyping();
+        return { success: true };
     }
 
     async sendMessage(phone, message) {

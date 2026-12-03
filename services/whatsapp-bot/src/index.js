@@ -11,6 +11,7 @@ import { BOOT_ID, volumeMarker } from './diagnostico.js';
 import sessionsRouter from './routes/sessions.js';
 import messagesRouter from './routes/messages.js';
 import chatsRouter from './routes/chats.js';
+import chatbotRouter from './routes/chatbot.js';
 
 // Bot de WhatsApp de GastroOS (copia del de Forbice). Mismo diseño que el de Joinfy: un servicio
 // aparte con whatsapp-web.js al que el panel le habla por HTTP con x-api-key.
@@ -127,6 +128,7 @@ app.use('/chats/:key', sendRateLimit);
 app.use('/sessions', sessionsRouter);
 app.use('/messages', messagesRouter);
 app.use('/chats', chatsRouter);
+app.use('/chatbot', chatbotRouter);
 
 // Diario de eventos de las sesiones (sobrevive a los despliegues): GET /events?lines=200
 app.get('/events', (req, res) => {

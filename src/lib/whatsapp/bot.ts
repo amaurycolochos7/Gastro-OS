@@ -141,3 +141,14 @@ export function explainPairError(e: unknown): string {
     if (e instanceof BotUnreachableError) return 'El servicio de WhatsApp no está disponible ahora. Inténtalo en un momento.'
     return pairErrorText(e instanceof BotSendError ? e.botCode : undefined)
 }
+
+/** «Escribiendo…» en el chat del cliente (bot conversacional). Mejor esfuerzo: si falla, no pasa nada. */
+export const botSendTyping = (sessionKey: string, phone: string) =>
+    botFetch<{ success: boolean }>('/messages/typing', { method: 'POST', body: JSON.stringify({ sessionKey, phone }) }, 10_000)
+
+/**
+ * Le dice al bot de qué sesiones reenviar los mensajes que llegan (las que tienen el bot conversacional activo)
+ * y a qué dirección interna del panel. Es la lista COMPLETA: lo que no esté, deja de reenviarse.
+ */
+export const botSetChatbotFlags = (sessionKeys: string[], inboundUrl: string) =>
+    botFetch<{ ok: boolean; sessions: number }>('/chatbot/flags', { method: 'PUT', body: JSON.stringify({ sessionKeys, inboundUrl }) }, 10_000)

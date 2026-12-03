@@ -1,0 +1,261 @@
+// Un turno del bot: recibe lo que escribió el cliente, le pregunta a la IA con un formato fijo, VALIDA todo lo que
+// devuelve y decide qué se manda. La IA propone; este archivo manda. Es puro (la llamada a OpenAI se inyecta),
+// así que se prueba sin red y lo usa igual el bot real y el probador de Ajustes.
+import { LIMITS, checkReply } from './guard'
+import { buildSchema, buildSystemPrompt, type ModelOutput } from './prompt'
+import {
+    CONFIRM_ASK, FALLBACK_REPLY, afterConfirmMessage, closingMessage, humanMessage, missingFields, noServiceMessage,
+    bigOrderMessage, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, orderHash, renderMenu, renderSummary, upsellQuestion, welcomeFallback,
+} from './render'
+import type { BotSettings, ChatState, HistoryMsg, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
+
+const MAX_HISTORY = 8
+const MAX_LINE_QTY = 30
+const MAX_TOTAL_QTY = 60
+const MENU_MARK = '[menú enviado al cliente]'
+const SUMMARY_MARK = '[resumen del pedido enviado al cliente]'
+const CANCEL = /\b(cancel\w*|mejor no|ya no|quita\w* todo|borra\w*|empez\w* de nuevo|nada)\b/i
+
+export const cleanName = (s: string) =>
+    s.replace(/[^\p{L}\s.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30)
+const cleanNotes = (s: string) => s.replace(/[^\p{L}\p{N}\s,.'-]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60)
+const cleanAddress = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 200)
+
+const silent = (state: ChatState, reason: string, extra: Partial<TurnResult> = {}): TurnResult =>
+    ({ parts: [], historyParts: [], state, pauseMinutes: 0, reason, tokens: 0, aiCalls: 0, ...extra })
+
+function mergeItems(prev: OrderItem[], out: ModelOutput['order']['items'], menu: Menu, customerText: string): { items: OrderItem[]; overLimit: boolean } {
+    const merged = new Map<string, OrderItem>()
+    let total = 0
+    let overLimit = false
+    for (const it of out) {
+        const p = menu.byCode.get(it.code)
+        if (!p) continue
+        const asked = Math.round(Number(it.quantity) || 1)
+        if (asked > MAX_LINE_QTY) overLimit = true
+        const quantity = Math.max(1, Math.min(MAX_LINE_QTY, asked))
+        const notes = cleanNotes(it.notes || '')
+        const key = `${p.id}|${notes}`
+        const cur = merged.get(key)
+        const next = Math.min(MAX_LINE_QTY, (cur?.quantity || 0) + quantity)
+        const delta = next - (cur?.quantity || 0)
+        if (total + delta > MAX_TOTAL_QTY) { overLimit = true; continue }
+        total += delta
+        merged.set(key, { productId: p.id, quantity: next, notes })
+    }
+    // La IA nunca borra el pedido por su cuenta: solo si el cliente lo pidió.
+    if (merged.size === 0 && prev.length > 0 && !CANCEL.test(customerText)) return { items: prev, overLimit }
+    return { items: [...merged.values()], overLimit }
+}
+
+function parseOutput(content: string): ModelOutput | null {
+    try {
+        const o = JSON.parse(content) as ModelOutput
+        if (!o || typeof o !== 'object' || !Array.isArray(o.replies) || !o.order || !Array.isArray(o.order.items)) return null
+        return o
+    } catch {
+        return null
+    }
+}
+
+export async function runTurn(args: {
+    businessName: string
+    settings: BotSettings
+    menu: Menu
+    state: ChatState
+    history: HistoryMsg[]
+    input: TurnInput
+    callModel: ModelCall
+    now?: Date
+}): Promise<TurnResult> {
+    const { businessName, settings, menu, history, input, callModel } = args
+    const now = args.now || new Date()
+    const state: ChatState = JSON.parse(JSON.stringify(args.state))
+    const prevStage = state.stage
+    const prevHash = state.summaryHash
+    const priorUpsellAsked = state.upsellAsked
+    const prevItemsHash = orderHash(state)
+
+    if (menu.available.length === 0) return silent(state, 'sin_menu', { parts: [noServiceMessage(businessName)], historyParts: [noServiceMessage(businessName)] })
+
+    if (input.location) state.location = input.location
+
+    const userText = [
+        input.text,
+        input.location ? '[El cliente envió su ubicación de WhatsApp]' : '',
+    ].filter(Boolean).join('\n')
+    const pushname = input.pushname.replace(/[^\p{L}\s]/gu, '').trim().slice(0, 25)
+    const userMessage = `${pushname ? `(Nombre del perfil de WhatsApp: ${pushname})\n` : ''}Cliente: ${userText}`
+
+    const schema = buildSchema(menu)
+    const system = buildSystemPrompt({ businessName, settings, menu, state })
+    const base: ModelMessage[] = [
+        { role: 'system', content: system },
+        ...history.slice(-MAX_HISTORY).map((h): ModelMessage => ({ role: h.role, content: h.content })),
+        { role: 'user', content: userMessage },
+    ]
+
+    // ── Pregunta a la IA (máx. 2 intentos si lo que devuelve no pasa la revisión) ──
+    let out: ModelOutput | null = null
+    let tokens = 0
+    let calls = 0
+    let problem = ''
+    for (let attempt = 0; attempt < 2 && !out; attempt++) {
+        const messages = attempt === 0 ? base : [...base, { role: 'system' as const, content: `CORRECCIÓN: tu respuesta anterior no se pudo usar (${problem}). Responde de nuevo con el JSON, sin precios ni montos, sin enlaces y sin hablar de ti como IA.` }]
+        let res: { content: string; tokens: number }
+        try {
+            calls += 1
+            res = await callModel(messages, schema)
+        } catch {
+            problem = 'error de la IA'
+            break
+        }
+        tokens += res.tokens
+        const parsed = parseOutput(res.content)
+        if (!parsed) { problem = 'formato inválido'; continue }
+        const bad = parsed.replies.map(r => checkReply(String(r), input.text)).find(Boolean)
+        if (bad) { problem = bad; continue }
+        out = parsed
+    }
+
+    if (!out) {
+        // La IA falló o no respetó las reglas dos veces: nunca se manda su texto. Primer contacto: bienvenida fija; después, silencio.
+        if (!state.greeted) {
+            state.greeted = true
+            const msg = welcomeFallback(businessName)
+            return { parts: [msg], historyParts: [msg], state, pauseMinutes: 0, reason: `ia_fallo:${problem}`, tokens, aiCalls: calls }
+        }
+        return silent(state, `ia_fallo:${problem}`, { tokens, aiCalls: calls })
+    }
+
+    const done = (parts: string[], historyParts: string[], reason: string, extra: Partial<TurnResult> = {}): TurnResult =>
+        ({ parts, historyParts, state, pauseMinutes: 0, reason, tokens, aiCalls: calls, ...extra })
+
+    // ── Intents que se resuelven SIN usar el texto de la IA ──
+    if (out.intent === 'abuse') return done([], [], 'abuse')
+
+    if (out.intent === 'off_topic') {
+        state.offtopicStreak += 1
+        if (state.offtopicStreak >= 3) return done([], [], 'off_topic_pausa', { pauseMinutes: LIMITS.offTopicPauseMinutes })
+        if (state.offtopicStreak === 2) return done([], [], 'off_topic_silencio')
+        const msg = offTopicMessage(businessName)
+        return done([msg], [msg], 'off_topic')
+    }
+    state.offtopicStreak = 0
+
+    if (out.intent === 'human_request') {
+        const msg = humanMessage()
+        return done([msg], [msg], 'human', { pauseMinutes: LIMITS.humanPauseMinutes })
+    }
+
+    // ── Aplicar lo que la IA entendió del pedido (todo validado contra el menú y los ajustes) ──
+    const itemsBefore = JSON.stringify(state.items)
+    const merged = mergeItems(state.items, out.order.items, menu, input.text)
+    if (merged.overLimit) {
+        // Pedido enorme: no se anota nada de esta petición y lo ve una persona (el texto de la IA podría decir otra cantidad).
+        const msg = bigOrderMessage()
+        return done([msg], [msg], 'pedido_grande', { pauseMinutes: LIMITS.humanPauseMinutes })
+    }
+    state.items = merged.items
+    const itemsChanged = JSON.stringify(state.items) !== itemsBefore
+
+    const service = out.order.service_type
+    const notice = service === 'delivery' && !settings.delivery ? noDeliveryMessage(settings.pickup)
+        : service === 'pickup' && !settings.pickup ? noPickupMessage() : ''
+    if ((service === 'delivery' && settings.delivery) || (service === 'pickup' && settings.pickup)) state.serviceType = service
+    const addr = cleanAddress(out.order.address || '')
+    if (addr) state.address = addr
+    const name = cleanName(out.order.customer_name || '')
+    if (name) state.customerName = name
+    if (out.order.pay_kind === 'exact') state.pay = { kind: 'exact', amount: 0 }
+    else if (out.order.pay_kind === 'amount' && out.order.pay_amount > 0 && out.order.pay_amount <= 100000) {
+        state.pay = { kind: 'amount', amount: Math.round(out.order.pay_amount * 100) / 100 }
+    }
+    if (out.asked_anything_else) state.upsellAsked = true
+
+    const hash = orderHash(state)
+    const missing = missingFields(state, settings)
+    const changed = hash !== prevItemsHash
+    if (prevStage === 'awaiting_confirmation' && hash !== prevHash) state.stage = 'chatting'
+
+    // ── Cliente confirma el resumen que ya vio ──
+    if (out.customer_confirmed && prevStage === 'awaiting_confirmation' && hash === prevHash && !changed) {
+        state.stage = 'confirmed'
+        state.confirmedAt = now.toISOString()
+        const msg = closingMessage(state.customerName, businessName, state.serviceType)
+        return done([msg], [msg], 'pedido_confirmado')
+    }
+
+    // ── Ya está todo: se manda el resumen para que lo confirme ──
+    const upsellDone = !settings.upsell || priorUpsellAsked
+    // La IA no siempre marca «listo»: si ya no falta nada y el cliente solo estaba dando datos del pedido, se manda el resumen.
+    const givingData = ['order_update', 'delivery_info', 'payment_info', 'anything_else_answer'].includes(out.intent)
+    if ((out.ready_to_confirm || givingData) && missing.length === 0 && upsellDone && state.items.length > 0 && state.stage === 'chatting') {
+        state.stage = 'awaiting_confirmation'
+        state.summaryHash = hash
+        state.greeted = true
+        const intro = '¡Perfecto! Revisa que todo esté bien:'
+        const summary = renderSummary(state, menu)
+        return done([intro, summary, CONFIRM_ASK], [intro, SUMMARY_MARK, CONFIRM_ASK], 'resumen')
+    }
+
+    // ── Conversación normal: el texto lo escribió la IA (ya revisado), el menú lo arma el servidor ──
+    // Si el pedido acaba de crecer no se manda el menú completo: tampoco se dice «aquí te dejo el menú».
+    const orderGrewWithMenu = itemsChanged && out.show_menu === 'full'
+    const replies = out.replies.map(r => String(r).trim()).filter(Boolean).filter(r => !(orderGrewWithMenu && /men[uú]/i.test(r))).slice(0, 3)
+
+    // «¿Algo más?»: la pregunta la pone el servidor (la IA no siempre se acuerda), una sola vez por pedido.
+    if (settings.upsell && !priorUpsellAsked && state.items.length > 0 && state.stage === 'chatting') {
+        state.upsellAsked = true
+        state.greeted = true
+        const modelAsked = out.asked_anything_else && /(algo m[aá]s|agregar|a[nñ]adir)/i.test(replies.join(' '))
+        if (!modelAsked) {
+            const ack = replies.find(r => !r.includes('?'))
+            const q = upsellQuestion(state, menu, !!ack)
+            const upParts = [...(ack ? [ack, q] : [q]), ...(notice ? [notice] : [])]
+            return done(upParts, upParts, 'ok:upsell')
+        }
+    }
+    const parts: string[] = []
+    const historyParts: string[] = []
+
+    const recentMenu = history.slice(-6).some(h => h.role === 'assistant' && h.content.includes(MENU_MARK))
+    const orderGrew = itemsChanged && out.show_menu === 'full'
+    const wantsMenu = out.show_menu !== 'none' && !orderGrew && (!recentMenu || out.intent === 'menu_question' || out.show_menu === 'category')
+    const menuParts = wantsMenu ? renderMenu(menu, businessName, out.show_menu === 'category' ? out.menu_category : null) : []
+
+    if (replies.length === 0 && menuParts.length === 0) {
+        const msg = missing.length && state.items.length > 0 ? `Para seguir con tu pedido, ¿me dices ${missing[0]}?` : FALLBACK_REPLY
+        parts.push(msg); historyParts.push(msg)
+    } else {
+        // Primer mensaje, luego el menú, luego el resto (así la pregunta final queda al final).
+        replies.forEach((r, i) => {
+            parts.push(r); historyParts.push(r)
+            if (i === 0 && menuParts.length) { parts.push(...menuParts); historyParts.push(MENU_MARK) }
+        })
+        if (replies.length === 0) { parts.push(...menuParts); historyParts.push(MENU_MARK) }
+    }
+    if (notice) { parts.push(notice); historyParts.push(notice) }
+    // Si la IA solo comentó y no hizo la pregunta que sigue, la pone el servidor (así el pedido no se estanca).
+    if (givingData && state.stage === 'chatting' && !parts.some(p => p.includes('?'))) {
+        const q = nextQuestion(state, settings)
+        if (q && (!settings.upsell || state.upsellAsked)) { parts.push(q); historyParts.push(q) }
+    }
+    state.greeted = true
+    return done(parts, historyParts, `ok:${out.intent}`)
+}
+
+/** Reglas de ciclo de vida del chat, antes de pedirle nada a la IA. */
+export function chatGate(args: { state: ChatState; pausedUntil: Date | null; lastInAt: Date | null; now: Date }):
+    { action: 'reset' | 'paused' | 'after_confirm' | 'go'; } {
+    const { state, pausedUntil, lastInAt, now } = args
+    if (lastInAt && now.getTime() - lastInAt.getTime() > LIMITS.resetAfterHours * 3600_000) return { action: 'reset' }
+    if (pausedUntil && pausedUntil.getTime() > now.getTime()) return { action: 'paused' }
+    if (state.stage === 'confirmed' && state.confirmedAt) {
+        const mins = (now.getTime() - new Date(state.confirmedAt).getTime()) / 60_000
+        return { action: mins < LIMITS.afterConfirmMinutes ? 'after_confirm' : 'reset' }
+    }
+    return { action: 'go' }
+}
+
+export { afterConfirmMessage }

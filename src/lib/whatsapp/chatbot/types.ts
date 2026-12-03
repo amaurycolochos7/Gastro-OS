@@ -1,0 +1,115 @@
+// Tipos del bot conversacional de WhatsApp. Sin imports del servidor: se usan también en la pantalla de ajustes.
+
+export type BotSettings = {
+    enabled: boolean
+    delivery: boolean
+    pickup: boolean
+    askChange: boolean
+    upsell: boolean
+    notes: string
+    offProductIds: string[]
+    offCategoryIds: string[]
+}
+
+export const DEFAULT_BOT_SETTINGS: BotSettings = {
+    enabled: false, delivery: true, pickup: true, askChange: true, upsell: true, notes: '', offProductIds: [], offCategoryIds: [],
+}
+
+/** Fila de wa_settings → ajustes del bot. */
+export function botSettingsFromRow(row: Record<string, unknown> | null | undefined): BotSettings {
+    const r = row || {}
+    const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+    return {
+        enabled: r.bot_enabled === true,
+        delivery: r.bot_delivery !== false,
+        pickup: r.bot_pickup !== false,
+        askChange: r.bot_ask_change !== false,
+        upsell: r.bot_upsell !== false,
+        notes: typeof r.bot_notes === 'string' ? r.bot_notes : '',
+        offProductIds: ids(r.bot_off_product_ids),
+        offCategoryIds: ids(r.bot_off_category_ids),
+    }
+}
+
+export type MenuProduct = {
+    id: string
+    /** Código corto que ve la IA (P1, P2…): menos texto y nada de UUID. */
+    code: string
+    name: string
+    price: number
+    description: string
+    categoryName: string
+    categoryCode: string
+}
+
+export type MenuCategory = { code: string; id: string | null; name: string; products: MenuProduct[] }
+
+export type Menu = {
+    /** Solo lo que HOY se ofrece, agrupado por categoría. */
+    categories: MenuCategory[]
+    available: MenuProduct[]
+    /** Nombres de lo que existe en el menú pero hoy está apagado para el bot. */
+    unavailableNames: string[]
+    byId: Map<string, MenuProduct>
+    byCode: Map<string, MenuProduct>
+}
+
+export type ServiceType = 'unknown' | 'delivery' | 'pickup'
+
+export type OrderItem = { productId: string; quantity: number; notes: string }
+
+export type ChatStage = 'chatting' | 'awaiting_confirmation' | 'confirmed'
+
+export type ChatState = {
+    stage: ChatStage
+    items: OrderItem[]
+    serviceType: ServiceType
+    address: string
+    location: { lat: number; lng: number; label: string } | null
+    customerName: string
+    pay: { kind: 'unknown' | 'exact' | 'amount'; amount: number }
+    upsellAsked: boolean
+    greeted: boolean
+    /** Mensajes seguidos fuera de tema: tras 2 el bot deja de contestar (no gasta tokens). */
+    offtopicStreak: number
+    /** Huella del pedido que se le mostró al cliente para confirmar. */
+    summaryHash: string
+    confirmedAt: string | null
+    /** Cuántos turnos con IA lleva este cliente hoy (YYYY-MM-DD). */
+    day: string
+    dayCalls: number
+    /** Últimos mensajes ya procesados (para ignorar repetidos). */
+    seen: string[]
+}
+
+export const emptyState = (): ChatState => ({
+    stage: 'chatting', items: [], serviceType: 'unknown', address: '', location: null, customerName: '',
+    pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, greeted: false, offtopicStreak: 0,
+    summaryHash: '', confirmedAt: null, day: '', dayCalls: 0, seen: [],
+})
+
+export type HistoryMsg = { role: 'user' | 'assistant'; content: string }
+
+export type TurnInput = {
+    text: string
+    location: { lat: number; lng: number; label: string } | null
+    /** Nombre del perfil de WhatsApp del cliente (solo como pista). */
+    pushname: string
+}
+
+export type ModelMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+export type ModelCall = (messages: ModelMessage[], schema: Record<string, unknown>) => Promise<{ content: string; tokens: number }>
+
+export type TurnResult = {
+    /** Mensajes a mandar, en orden. Vacío = no contestar nada. */
+    parts: string[]
+    state: ChatState
+    /** Texto de cada mensaje que va al historial (el menú largo se resume). */
+    historyParts: string[]
+    /** Segundos de silencio del bot en este chat (pidió una persona, o se está pasando de tema). */
+    pauseMinutes: number
+    /** Por qué no contesta o qué hizo (para los registros). */
+    reason: string
+    tokens: number
+    aiCalls: number
+}

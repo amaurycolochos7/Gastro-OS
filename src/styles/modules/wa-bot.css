@@ -1,0 +1,85 @@
+/* ==========================================================================
+   Ajustes · WhatsApp · Bot conversacional (BotSettings)
+   Solo tokens. Sin gap en flex ni inset (Safari 12): rejillas con grid-gap.
+   ========================================================================== */
+
+.bot-stack { display: grid; grid-gap: var(--space-4); }
+.bot-note { margin: 0; font-size: var(--text-sm); color: var(--ink-2); line-height: var(--leading-normal); }
+.bot-heading {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    color: var(--ink);
+}
+
+/* Lista de lo que hace el bot */
+.bot-features { list-style: none; margin: 0; padding: 0; display: grid; grid-gap: var(--space-3); }
+.bot-features li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-gap: var(--space-3);
+    align-items: start;
+    font-size: var(--text-sm);
+    color: var(--ink);
+    line-height: var(--leading-normal);
+}
+.bot-features svg { color: var(--success); margin-top: 2px; }
+
+/* Menú de hoy */
+.bot-menu { display: grid; grid-gap: var(--space-4); }
+.bot-menu__actions { display: flex; flex-wrap: wrap; align-items: center; }
+.bot-menu__actions > * { margin: 0 var(--space-3) var(--space-2) 0; }
+.bot-cat { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+.bot-cat__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-2);
+}
+.bot-cat__title { font-weight: var(--weight-semibold); color: var(--ink); font-size: var(--text-sm); }
+.bot-cat__right { display: flex; align-items: center; }
+.bot-cat__right > * { margin-left: var(--space-3); }
+.bot-prod {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--line);
+}
+.bot-prod__name { min-width: 0; font-size: var(--text-sm); color: var(--ink); }
+.bot-prod__price { display: block; font-size: var(--text-xs); color: var(--ink-2); }
+.bot-prod.is-off .bot-prod__name { color: var(--ink-3); text-decoration: line-through; }
+.bot-cat.is-off .bot-cat__title { color: var(--ink-3); }
+
+/* Probador */
+.bot-chat {
+    display: grid;
+    grid-gap: var(--space-2);
+    align-content: start;
+    min-height: 160px;
+    max-height: 360px;
+    overflow: auto;
+    padding: var(--space-4);
+    background: var(--surface-2);
+    border-radius: var(--radius-md);
+}
+.bot-msg {
+    max-width: 85%;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--ink);
+}
+.bot-msg--me { justify-self: end; background: var(--accent-soft); }
+.bot-msg--bot { justify-self: start; background: var(--surface); border: 1px solid var(--line); }
+.bot-msg--note { justify-self: center; background: transparent; color: var(--ink-2); font-size: var(--text-xs); text-align: center; }
+.bot-chat__empty { margin: 0; color: var(--ink-2); font-size: var(--text-sm); text-align: center; align-self: center; }
+.bot-send { display: flex; align-items: flex-start; }
+.bot-send > .ui-field, .bot-send > .ui-input, .bot-send > div:first-child { flex: 1; min-width: 0; }
+.bot-send > button { margin-left: var(--space-3); }
+.bot-tools { display: flex; flex-wrap: wrap; align-items: center; }
+.bot-tools > * { margin: 0 var(--space-3) var(--space-2) 0; }

@@ -25,7 +25,7 @@ export function scopeOf(method, rawPath) {
     const p = String(rawPath || '/').split('?')[0].replace(/\/+$/, '') || '/';
     if (p === '/health') return 'public';
     if (p === '/debug' || p === '/events') return 'diag';
-    if (method === 'POST' && (p === '/messages/send' || p === '/messages/send-image')) return 'send';
+    if (method === 'POST' && (p === '/messages/send' || p === '/messages/send-image' || p === '/messages/typing')) return 'send';
     if (p === '/chats' || p.startsWith('/chats/')) return 'chats';
     if (p === '/sessions' || p === '/sessions/disk') return 'session';
     const m = /^\/sessions\/[^/]+\/(status|qr|check-number|start|logout|pause|resume|pair)$/.exec(p);

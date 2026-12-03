@@ -1,0 +1,159 @@
+// Mensajes que arma el SERVIDOR (no la IA): menú, resumen del pedido y avisos fijos.
+// Todos los precios y totales salen de aquí, calculados con los precios de la base.
+import type { BotSettings, ChatState, Menu } from './types'
+
+// Emojis por código (el proyecto no permite emojis escritos en el código de la interfaz).
+const E = {
+    wave: '\u{1F44B}',
+    menu: '\u{1F4CB}',
+    check: '\u{2705}',
+    pin: '\u{1F4CD}',
+    scooter: '\u{1F6F5}',
+    bag: '\u{1F6CD}\u{FE0F}',
+    cash: '\u{1F4B5}',
+    thanks: '\u{1F64F}',
+    bullet: '\u{2022}',
+}
+
+export const money = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2)}`
+const moneyFull = (n: number) => `$${n.toFixed(2)}`
+
+const MAX_CHUNK = 3000
+
+/** Menú bonito para WhatsApp. Con `categoryCode` solo esa categoría. Devuelve uno o más mensajes. */
+export function renderMenu(menu: Menu, businessName: string, categoryCode?: string | null): string[] {
+    const cats = categoryCode ? menu.categories.filter(c => c.code === categoryCode) : menu.categories
+    const shown = cats.length ? cats : menu.categories
+    const blocks = shown.map(c => {
+        const lines = c.products.map(p => {
+            const desc = p.description ? `\n   _${p.description}_` : ''
+            return `${E.bullet} ${p.name} — *${money(p.price)}*${desc}`
+        })
+        return `*${c.name.toUpperCase()}*\n${lines.join('\n')}`
+    })
+    const header = shown.length === menu.categories.length
+        ? `${E.menu} *Menú de ${businessName}*`
+        : `${E.menu} *${shown.map(c => c.name).join(' y ')}* de ${businessName}`
+
+    const out: string[] = []
+    let cur = header
+    for (const b of blocks) {
+        if (cur.length + b.length + 2 > MAX_CHUNK && cur !== header) { out.push(cur); cur = b }
+        else cur += `\n\n${b}`
+    }
+    out.push(cur)
+    return out
+}
+
+export type Totals = { lines: { name: string; quantity: number; notes: string; amount: number }[]; total: number }
+
+export function orderTotals(state: ChatState, menu: Menu): Totals {
+    const lines: Totals['lines'] = []
+    let total = 0
+    for (const it of state.items) {
+        const p = menu.byId.get(it.productId)
+        if (!p) continue
+        const amount = Math.round(p.price * it.quantity * 100) / 100
+        total += amount
+        lines.push({ name: p.name, quantity: it.quantity, notes: it.notes, amount })
+    }
+    return { lines, total: Math.round(total * 100) / 100 }
+}
+
+export const mapsLink = (lat: number, lng: number) => `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`
+
+/** Resumen del pedido para que el cliente lo confirme. */
+export function renderSummary(state: ChatState, menu: Menu): string {
+    const { lines, total } = orderTotals(state, menu)
+    const rows = lines.map(l => `${E.bullet} ${l.quantity} × ${l.name}${l.notes ? ` _(${l.notes})_` : ''} — ${moneyFull(l.amount)}`)
+    const parts = [`${E.check} *Tu pedido*`, rows.join('\n'), `*Total: ${moneyFull(total)}*`]
+
+    const where: string[] = []
+    if (state.serviceType === 'delivery') {
+        where.push(`${E.scooter} *A domicilio*`)
+        if (state.address) where.push(`${E.pin} ${state.address}`)
+        if (state.location) where.push(`${E.pin} Ubicación de WhatsApp recibida`)
+    } else if (state.serviceType === 'pickup') {
+        where.push(`${E.bag} *Para recoger en el local*`)
+    }
+    if (where.length) parts.push(where.join('\n'))
+    if (state.customerName) parts.push(`A nombre de: *${state.customerName}*`)
+    if (state.pay.kind === 'exact') parts.push(`${E.cash} Pago exacto`)
+    if (state.pay.kind === 'amount') {
+        const change = Math.round((state.pay.amount - total) * 100) / 100
+        parts.push(`${E.cash} Pagas con ${moneyFull(state.pay.amount)}${change > 0 ? ` — tu cambio: ${moneyFull(change)}` : ''}`)
+    }
+    return parts.join('\n\n')
+}
+
+/** Qué falta preguntarle al cliente antes de poder cerrar el pedido. */
+export function missingFields(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'>): string[] {
+    const m: string[] = []
+    if (state.items.length === 0) m.push('productos')
+    if (state.serviceType === 'unknown') m.push('si es a domicilio o para recoger')
+    if (state.serviceType === 'delivery' && !state.address && !state.location) m.push('domicilio (dirección escrita o ubicación de WhatsApp)')
+    if (!state.customerName) m.push('nombre para el pedido')
+    if (settings.askChange && state.pay.kind === 'unknown') m.push('con cuánto paga (para llevar cambio) o si es pago exacto')
+    return m
+}
+
+/** Huella del pedido: si cambia después de mostrar el resumen, hay que volver a confirmarlo. */
+export function orderHash(state: ChatState): string {
+    const items = [...state.items].sort((a, b) => a.productId.localeCompare(b.productId)).map(i => `${i.productId}x${i.quantity}:${i.notes}`).join('|')
+    return [items, state.serviceType, state.address, state.location ? `${state.location.lat},${state.location.lng}` : '', state.customerName, state.pay.kind, state.pay.amount].join('#')
+}
+
+// ── Avisos fijos (no pasan por la IA) ──────────────────────────────────────
+
+export const CONFIRM_ASK = 'Si todo está bien, respóndeme *sí* y dejo tu pedido confirmado. Si quieres cambiar algo, dime qué.'
+
+export const closingMessage = (name: string, business: string, serviceType: ChatState['serviceType']) =>
+    `${E.check} ¡Listo${name ? `, ${name}` : ''}! Tu pedido quedó anotado.\n` +
+    (serviceType === 'delivery'
+        ? 'En unos minutos te confirmamos el tiempo de entrega.'
+        : 'En unos minutos te confirmamos cuándo pasar por él.') +
+    `\nGracias por pedir en *${business}* ${E.thanks}`
+
+export const offTopicMessage = (business: string) =>
+    `Hola ${E.wave} Soy el asistente de *${business}* y solo puedo ayudarte con nuestro menú y tus pedidos. ¿Se te antoja algo?`
+
+export const humanMessage = () => 'Claro, en un momento alguien del equipo te escribe por aquí.'
+
+/** «¿Algo más?» con sugerencias de categorías que todavía no pidió, tomadas del menú de hoy. */
+export function upsellQuestion(state: ChatState, menu: Menu, withAck: boolean): string {
+    const ordered = new Set(state.items.map(i => menu.byId.get(i.productId)?.categoryCode))
+    const picks = menu.categories.filter(c => !ordered.has(c.code) && c.products.length > 0).slice(0, 3).map(c => c.products[0].name)
+    const list = picks.length === 0 ? ''
+        : ` Tenemos también ${picks.length > 1 ? `${picks.slice(0, -1).join(', ')} y ${picks[picks.length - 1]}` : picks[0]}.`
+    return `${withAck ? '' : 'Anotado. '}¿Deseas agregar algo más a tu pedido?${list}`
+}
+
+/** La siguiente pregunta del pedido, fija: se usa cuando la IA contesta pero se le olvida preguntar lo que sigue. */
+export function nextQuestion(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'>): string | null {
+    if (state.items.length === 0) return null
+    if (state.serviceType === 'unknown') {
+        return settings.delivery && settings.pickup ? '¿Tu pedido es para recoger en el local o a domicilio?'
+            : settings.delivery ? '¿Tu pedido lo mandamos a domicilio?' : '¿Pasarías por tu pedido al local?'
+    }
+    if (state.serviceType === 'delivery' && !state.address && !state.location) return '¿Me das tu dirección completa (calle, número, colonia y referencias) o me mandas tu ubicación de WhatsApp?'
+    if (!state.customerName) return '¿A nombre de quién anoto el pedido?'
+    if (settings.askChange && state.pay.kind === 'unknown') return '¿Con cuánto vas a pagar? Así te llevo tu cambio (o dime si es pago exacto).'
+    return null
+}
+
+export const noDeliveryMessage = (pickup: boolean) =>
+    pickup ? 'Por ahora no tenemos servicio a domicilio. Si gustas, puedes pasar por tu pedido al local.' : 'Por ahora no tenemos servicio a domicilio.'
+
+export const noPickupMessage = () => 'Por ahora solo mandamos a domicilio, no se puede recoger en el local.'
+
+export const bigOrderMessage = () => 'Para pedidos grandes te atiende directamente alguien del equipo. En un momento te escribe por aquí.'
+
+export const afterConfirmMessage = () => 'Tu pedido ya quedó anotado. Si necesitas cambiar algo, en un momento alguien del equipo te contesta por aquí.'
+
+export const welcomeFallback = (business: string) =>
+    `Hola ${E.wave} Gracias por escribir a *${business}*. En un momento te atendemos.`
+
+export const noServiceMessage = (business: string) =>
+    `Hola ${E.wave} Por hoy no estamos tomando pedidos por WhatsApp en *${business}*. ¡Gracias por escribirnos!`
+
+export const FALLBACK_REPLY = '¡Con gusto te ayudo! ¿Qué se te antoja hoy?'
