@@ -4,7 +4,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { botSendMessage, botSendTyping, sessionKeyFor } from '../bot'
 import { normalizePhone, toWhatsApp } from '../phone'
-import { afterConfirmMessage, chatGate, runTurn } from './engine'
+import { MENU_MARK, afterConfirmMessage, chatGate, runTurn } from './engine'
 import { LIMITS, screenIncoming } from './guard'
 import { loadMenu } from './menu'
 import { openAiModel } from './openai'
@@ -221,7 +221,8 @@ async function processTurn(q: Queue) {
     if (!complete) {
         // Se interrumpió (el cliente escribió otra cosa o falló el envío): no se da por hecho nada de este turno,
         // salvo lo que de verdad llegó al cliente.
-        state = { ...before.state, day, dayCalls: state.dayCalls }
+        const menuSent = sent.some(m => m.content.includes(MENU_MARK))
+        state = { ...before.state, day, dayCalls: state.dayCalls, menuAt: menuSent ? new Date().toISOString() : before.state.menuAt }
         history = [...before.history, { role: 'user', content: userHistory }]
     }
     history.push(...sent)

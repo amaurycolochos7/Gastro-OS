@@ -44,14 +44,15 @@ export const LIMITS = {
 }
 
 /** Revisa lo que la IA quiere decir: nada de precios inventados, enlaces ni hablar de la IA. */
-export function checkReply(text: string, customerText: string): string | null {
+export function checkReply(text: string, customerText: string, ownerNotes = ''): string | null {
     const t = text.trim()
     if (!t) return 'vacío'
     if (t.length > 700) return 'muy largo'
     if (LINK.test(norm(t))) return 'enlace'
     if (/\b(openai|chatgpt|gpt-?\d|modelo de lenguaje|prompt)\b/i.test(t)) return 'habla de la IA'
     // Precios: el servidor pone todos los montos. Solo se permite repetir un monto que el cliente escribió (con cuánto paga).
-    const said = new Set((customerText.match(/\d+(?:[.,]\d+)?/g) || []).map(n => Number(n.replace(',', '.'))))
+    // Montos permitidos: los que escribió el cliente (con cuánto paga) y los que el dueño puso en sus indicaciones (costo de envío…).
+    const said = new Set(`${customerText} ${ownerNotes}`.match(/\d+(?:[.,]\d+)?/g)?.map(n => Number(n.replace(',', '.'))) || [])
     for (const m of t.matchAll(/\$\s*(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*(?:pesos|mxn|varos)/gi)) {
         const n = Number((m[1] || m[2]).replace(',', '.'))
         if (!said.has(n)) return `monto ${n}`

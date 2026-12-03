@@ -146,6 +146,8 @@ export const noDeliveryMessage = (pickup: boolean) =>
 
 export const noPickupMessage = () => 'Por ahora solo mandamos a domicilio, no se puede recoger en el local.'
 
+export const menuAlreadySent = () => 'Ese es nuestro menú, justo arriba. ¿Qué se te antoja?'
+
 export const bigOrderMessage = () => 'Para pedidos grandes te atiende directamente alguien del equipo. En un momento te escribe por aquí.'
 
 export const afterConfirmMessage = () => 'Tu pedido ya quedó anotado. Si necesitas cambiar algo, en un momento alguien del equipo te contesta por aquí.'

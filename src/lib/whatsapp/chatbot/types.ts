@@ -70,6 +70,8 @@ export type ChatState = {
     pay: { kind: 'unknown' | 'exact' | 'amount'; amount: number }
     upsellAsked: boolean
     greeted: boolean
+    /** Cuándo se mandó el menú por última vez (para no repetirlo si el cliente lo pide justo después). */
+    menuAt: string
     /** Mensajes seguidos fuera de tema: tras 2 el bot deja de contestar (no gasta tokens). */
     offtopicStreak: number
     /** Huella del pedido que se le mostró al cliente para confirmar. */
@@ -84,7 +86,7 @@ export type ChatState = {
 
 export const emptyState = (): ChatState => ({
     stage: 'chatting', items: [], serviceType: 'unknown', address: '', location: null, customerName: '',
-    pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, greeted: false, offtopicStreak: 0,
+    pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, greeted: false, menuAt: '', offtopicStreak: 0,
     summaryHash: '', confirmedAt: null, day: '', dayCalls: 0, seen: [],
 })
 
