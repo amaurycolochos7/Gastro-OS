@@ -48,6 +48,14 @@ function mergeItems(prev: OrderItem[], out: ModelOutput['order']['items'], menu:
     return { items: [...merged.values()], overLimit }
 }
 
+/** Separa la pregunta final de un mensaje: «Hola, bienvenido. ¿Qué se te antoja?» → saludo + pregunta. */
+function splitQuestion(text: string): { lead: string; question: string } {
+    const i = text.lastIndexOf('¿')
+    if (i < 0 || !text.includes('?', i)) return { lead: text.trim(), question: '' }
+    const question = text.slice(i).trim().replace(/^¿(.)/, (_m, c: string) => `¿${c.toUpperCase()}`)
+    return { lead: text.slice(0, i).trim().replace(/[,;:]$/, '').trim(), question }
+}
+
 function parseOutput(content: string): ModelOutput | null {
     try {
         const o = JSON.parse(content) as ModelOutput
@@ -221,14 +229,14 @@ export async function runTurn(args: {
     const parts: string[] = []
     const historyParts: string[] = []
 
-    const recentMenu = history.slice(-6).some(h => h.role === 'assistant' && h.content.includes(MENU_MARK))
-    const menuJustSent = !!state.menuAt && now.getTime() - Date.parse(state.menuAt) < 90_000
+    // El menú se repite si pasaron más de 10 min (aunque el historial diga que ya se mandó) o si el cliente saluda / lo pide.
+    const menuAgeMs = state.menuAt ? now.getTime() - Date.parse(state.menuAt) : Infinity
+    const menuJustSent = menuAgeMs < 90_000
+    const menuRecent = menuAgeMs < 10 * 60_000
     const orderGrew = itemsChanged && out.show_menu === 'full'
-    const wantsMenu = out.show_menu !== 'none' && !orderGrew && !menuJustSent && (!recentMenu || out.intent === 'menu_question' || out.show_menu === 'category')
+    const asksMenu = out.intent === 'menu_question' || out.intent === 'greeting'
+    const wantsMenu = out.show_menu !== 'none' && !orderGrew && !menuJustSent && (!menuRecent || asksMenu || out.show_menu === 'category')
     const menuParts = wantsMenu ? renderMenu(menu, businessName, out.show_menu === 'category' ? out.menu_category : null) : []
-
-    // Con menú: máximo 2 mensajes. El menú va PEGADO al primero (saludo + menú en un solo mensaje) y el segundo trae la información útil y la pregunta.
-    if (menuParts.length > 0) replies.splice(2)
 
     // El cliente pidió el menú justo después de recibirlo (escribió mientras llegaba): no se repite.
     if (menuJustSent && out.intent === 'menu_question') {
@@ -241,12 +249,18 @@ export async function runTurn(args: {
         const msg = missing.length && state.items.length > 0 ? `Para seguir con tu pedido, ¿me dices ${missing[0]}?` : FALLBACK_REPLY
         parts.push(msg); historyParts.push(msg)
     } else if (menuParts.length > 0) {
-        const lead = replies[0] ? `${replies[0]}
+        // Un solo mensaje con el saludo y el menú; después, otro con lo útil (indicaciones del dueño) y la pregunta.
+        const first = splitQuestion(replies[0] || '')
+        let tail = replies.slice(1).join(' ').trim()
+        if (out.intent === 'greeting' && !tail && settings.notes.trim()) tail = settings.notes.trim().slice(0, 300)
+        const question = tail.includes('?') ? '' : first.question || (asksMenu ? '¿Qué se te antoja?' : '')
+        const second = [tail, question].filter(Boolean).join(' ')
+        const lead = first.lead || (out.intent === 'greeting' ? `¡Hola! Bienvenido a *${businessName}*` : '')
+        parts.push(lead ? `${lead}
 
-` : ''
-        parts.push(`${lead}${menuParts[0]}`, ...menuParts.slice(1), ...replies.slice(1))
-        historyParts.push(`${replies[0] || ''}
-${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...replies.slice(1))
+${menuParts[0]}` : menuParts[0], ...menuParts.slice(1), ...(second ? [second] : []))
+        historyParts.push(`${lead}
+${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...(second ? [second] : []))
         state.menuAt = now.toISOString()
     } else {
         parts.push(...replies); historyParts.push(...replies)
