@@ -9,10 +9,15 @@ export type BotSettings = {
     notes: string
     offProductIds: string[]
     offCategoryIds: string[]
+    /** Ingredientes que lleva «todo» (separados por coma). Vacío = el bot no pregunta por ingredientes. */
+    ingredients: string
+    /** Categorías cuyos productos llevan esos ingredientes (p. ej. Hamburguesas). */
+    ingredientCategoryIds: string[]
 }
 
 export const DEFAULT_BOT_SETTINGS: BotSettings = {
     enabled: false, delivery: true, pickup: true, askChange: true, upsell: true, notes: '', offProductIds: [], offCategoryIds: [],
+    ingredients: '', ingredientCategoryIds: [],
 }
 
 /** Fila de wa_settings → ajustes del bot. */
@@ -28,6 +33,8 @@ export function botSettingsFromRow(row: Record<string, unknown> | null | undefin
         notes: typeof r.bot_notes === 'string' ? r.bot_notes : '',
         offProductIds: ids(r.bot_off_product_ids),
         offCategoryIds: ids(r.bot_off_category_ids),
+        ingredients: typeof r.bot_ingredients === 'string' ? r.bot_ingredients : '',
+        ingredientCategoryIds: ids(r.bot_ingredient_category_ids),
     }
 }
 
@@ -56,7 +63,10 @@ export type Menu = {
 
 export type ServiceType = 'unknown' | 'delivery' | 'pickup'
 
-export type OrderItem = { productId: string; quantity: number; notes: string }
+/** ing: '' = sin preguntar todavía · 'all' = con todos los ingredientes · 'custom' = el cliente quitó alguno (va en notes). */
+export type IngredientAnswer = '' | 'all' | 'custom'
+
+export type OrderItem = { productId: string; quantity: number; notes: string; ing: IngredientAnswer }
 
 export type ChatStage = 'chatting' | 'awaiting_confirmation' | 'confirmed'
 
@@ -69,6 +79,14 @@ export type ChatState = {
     customerName: string
     pay: { kind: 'unknown' | 'exact' | 'amount'; amount: number }
     upsellAsked: boolean
+    /** Ya se le preguntó si el pedido lleva todos los ingredientes (y falta su respuesta). */
+    ingAsked: boolean
+    /** Lo que ya se mandó al local (la solicitud o la orden): para saber qué agregó el cliente después. */
+    sentItems: OrderItem[]
+    /** El cliente está agregando cosas a un pedido que ya está en cola. */
+    amending: boolean
+    /** Id de la solicitud en wa_orders. */
+    waOrderId: string
     greeted: boolean
     /** Cuándo se mandó el menú por última vez (para no repetirlo si el cliente lo pide justo después). */
     menuAt: string
@@ -86,7 +104,8 @@ export type ChatState = {
 
 export const emptyState = (): ChatState => ({
     stage: 'chatting', items: [], serviceType: 'unknown', address: '', location: null, customerName: '',
-    pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, greeted: false, menuAt: '', offtopicStreak: 0,
+    pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, ingAsked: false, sentItems: [], amending: false, waOrderId: '',
+    greeted: false, menuAt: '', offtopicStreak: 0,
     summaryHash: '', confirmedAt: null, day: '', dayCalls: 0, seen: [],
 })
 
@@ -102,6 +121,9 @@ export type TurnInput = {
 export type ModelMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 export type ModelCall = (messages: ModelMessage[], schema: Record<string, unknown>) => Promise<{ content: string; tokens: number }>
 
+/** Lo que hay que mandar al local cuando el cliente confirma: la solicitud completa, o solo lo que agregó después. */
+export type Submit = { kind: 'create' | 'update'; items: OrderItem[] }
+
 export type TurnResult = {
     /** Mensajes a mandar, en orden. Vacío = no contestar nada. */
     parts: string[]
@@ -114,4 +136,6 @@ export type TurnResult = {
     reason: string
     tokens: number
     aiCalls: number
+    /** El cliente confirmó: el servidor lo manda al punto de venta antes de contestarle. */
+    submit?: Submit
 }

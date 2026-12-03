@@ -1,0 +1,111 @@
+import { NextResponse } from 'next/server'
+import { requireActiveMember } from '@/lib/whatsapp/auth'
+import { botSendMessage, sessionKeyFor } from '@/lib/whatsapp/bot'
+import { toWhatsApp } from '@/lib/whatsapp/phone'
+import { deliveryFields, type WaItem } from '@/lib/whatsapp/chatbot/orders'
+import { acceptedMessage, rejectedMessage } from '@/lib/whatsapp/chatbot/render'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+export const dynamic = 'force-dynamic'
+
+type Req = {
+    id: string
+    business_id: string
+    phone: string
+    customer_name: string | null
+    service_type: 'delivery' | 'pickup'
+    address: string | null
+    location_lat: number | null
+    location_lng: number | null
+    pay_with: number | null
+    items: WaItem[]
+    total: number
+    status: string
+}
+
+/** Avisa al cliente por el mismo chat. Si no sale, no pasa nada: el pedido ya quedó decidido. */
+async function tell(businessId: string, phone: string, text: string) {
+    try { await botSendMessage(sessionKeyFor(businessId), toWhatsApp(phone), text) } catch (e) {
+        console.error('[wa-orders] no pude avisar al cliente:', (e as Error).message)
+    }
+}
+
+/**
+ * El cajero decide una solicitud de pedido que llegó por el bot de WhatsApp.
+ *   accept → se crea la orden normal (queda abierta en la cola del POS) y se avisa al cliente.
+ *   reject → se cierra la solicitud, se le avisa al cliente y su conversación queda libre para empezar de nuevo.
+ * Body: { id, action: 'accept' | 'reject', reason? }
+ */
+export async function POST(request: Request) {
+    const member = await requireActiveMember()
+    if (!member) return NextResponse.json({ ok: false, error: 'No autorizado' }, { status: 401 })
+    const body = await request.json().catch(() => ({}))
+    const id = typeof body?.id === 'string' ? body.id : ''
+    const action = body?.action === 'reject' ? 'reject' : body?.action === 'accept' ? 'accept' : ''
+    if (!id || !action) return NextResponse.json({ ok: false, error: 'Faltan datos' }, { status: 400 })
+
+    const db = createAdminClient()
+    const now = new Date().toISOString()
+
+    // «Reclamar» la solicitud: solo una persona puede decidirla (si dos cajeros tocan a la vez, gana uno).
+    const { data: claimed } = await db.from('wa_orders')
+        .update({ status: action === 'accept' ? 'accepted' : 'rejected', decided_by: member.userId, decided_at: now, updated_at: now,
+            reject_reason: action === 'reject' ? String(body?.reason || '').trim().slice(0, 120) || null : null })
+        .eq('id', id).eq('business_id', member.businessId).eq('status', 'pending')
+        .select('*').maybeSingle()
+    if (!claimed) return NextResponse.json({ ok: false, error: 'Esta solicitud ya fue atendida o no existe.' }, { status: 409 })
+    const req = claimed as Req
+
+    if (action === 'reject') {
+        // Su conversación se libera: si escribe otra vez, empieza un pedido nuevo.
+        await db.from('wa_bot_chats').delete().eq('business_id', member.businessId).eq('phone', req.phone)
+        await tell(member.businessId, req.phone, rejectedMessage(String(body?.reason || '').trim().slice(0, 120)))
+        return NextResponse.json({ ok: true })
+    }
+
+    // ── Aceptar: se crea la orden en la cola ──
+    const undo = async (orderId?: string) => {
+        if (orderId) await db.from('orders').delete().eq('id', orderId)
+        await db.from('wa_orders').update({ status: 'pending', decided_by: null, decided_at: null, order_id: null }).eq('id', req.id)
+    }
+    try {
+        const { data: folio, error: fe } = await db.rpc('get_next_folio', { p_business_id: member.businessId })
+        if (fe || !folio) throw new Error(fe?.message || 'sin folio')
+        const { address, reference } = deliveryFields(req)
+        const total = Math.round(Number(req.total) * 100) / 100
+        const { data: order, error: oe } = await db.from('orders').insert({
+            business_id: member.businessId,
+            folio,
+            status: 'OPEN',
+            service_type: req.service_type === 'delivery' ? 'delivery' : 'takeaway',
+            customer_name: req.customer_name,
+            customer_phone: req.phone,
+            delivery_address: req.service_type === 'delivery' ? address : null,
+            delivery_reference: req.service_type === 'delivery' ? reference : null,
+            pay_with: req.pay_with,
+            subtotal_snapshot: total,
+            discount_amount: 0,
+            total_snapshot: total,
+            notes: 'Pedido por WhatsApp',
+            created_by: member.userId,
+            source: 'whatsapp',
+            wa_order_id: req.id,
+        }).select('id, folio').single()
+        if (oe || !order) throw new Error(oe?.message || 'no se creó la orden')
+
+        const rows = (req.items || []).map(i => ({
+            order_id: order.id, business_id: member.businessId, product_id: i.product_id,
+            name_snapshot: i.name, price_snapshot: i.price, quantity: i.quantity, notes: i.notes || null,
+        }))
+        const { error: ie } = await db.from('order_items').insert(rows)
+        if (ie) { await undo(order.id); throw new Error(ie.message) }
+
+        await db.from('wa_orders').update({ order_id: order.id }).eq('id', req.id)
+        await tell(member.businessId, req.phone, acceptedMessage(req.customer_name || ''))
+        return NextResponse.json({ ok: true, orderId: order.id, folio: order.folio })
+    } catch (e) {
+        console.error('[wa-orders] no pude aceptar:', (e as Error).message)
+        await undo()
+        return NextResponse.json({ ok: false, error: 'No se pudo crear la orden. Intenta de nuevo.' }, { status: 500 })
+    }
+}

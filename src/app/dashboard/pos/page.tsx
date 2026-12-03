@@ -25,6 +25,7 @@ import { newId } from '@/lib/offline/store'
 import { baseKey, openKey, loadCached, saveCached, nextLocalFolio, syncCustomers, searchCustomersLocal, rememberCustomerLocal } from '@/lib/offline/pos-cache'
 import { SyncStatus } from './SyncStatus'
 import { OpenOrderCard, type OrderCardActions } from './OpenOrderCard'
+import { WaOrderInbox, useWaUpdateChime } from './WaOrderInbox'
 import { ProductTile } from './ProductTile'
 
 // ── Types ──
@@ -381,7 +382,7 @@ export default function POSPage() {
                 // Órdenes + productos + pagos en UNA consulta (embebidos por la FK order_id).
                 const { data, error, status } = await withTimeout(supabase
                     .from('orders')
-                    .select('id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id), payments(id, amount, status, deleted_at)')
+                    .select('id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, source, wa_changed, wa_changed_at, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id), payments(id, amount, status, deleted_at)')
                     .eq('business_id', businessId)
                     .in('status', OPEN_STATUSES)
                     .is('deleted_at', null)
@@ -497,6 +498,15 @@ export default function POSPage() {
         return () => clearTimeout(t)
     }, [typedPhone, waEnabled])
     useEffect(() => { if (businessId) loadOpenOrders() }, [businessId, loadOpenOrders])
+
+    // Órdenes que el cliente actualizó por WhatsApp: suenan una vez y se pintan de otro color hasta que el cajero las abre.
+    useWaUpdateChime(openOrders, o => showToast(`La orden ${o.table_number || o.folio} se actualizó por WhatsApp`))
+    const markWaSeen = (order: OpenOrder) => {
+        if (!order.wa_changed) return
+        if (serverOrdersRef.current) serverOrdersRef.current = serverOrdersRef.current.map(o => (o.id === order.id ? { ...o, wa_changed: false } : o))
+        setOpenOrders(prev => prev.map(o => (o.id === order.id ? { ...o, wa_changed: false } : o)))
+        void supabase.from('orders').update({ wa_changed: false }).eq('id', order.id).then(() => undefined)
+    }
 
     // ── Realtime ──
 
@@ -777,6 +787,7 @@ export default function POSPage() {
     // ── Retomar (select open order) ──
 
     const handleRetomar = async (order: OpenOrder) => {
+        markWaSeen(order)
         setEditingOrderId(order.id)
         setEditingOrderLabel(order.table_number || order.folio)
         setEditingOrderItems(order.items)
@@ -1144,6 +1155,7 @@ export default function POSPage() {
     return (
         <div className="pos-layout-v2">
             <SyncStatus online={online} variant="float" />
+            {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} onAccepted={loadOpenOrders} />}
             {/* ═══ LEFT: Catalog ═══ */}
             <div className={`pos-products ${mobileTab === 'catalog' ? 'pos-tab-active' : ''}`}>
                 <div className="pos-catalog-head">

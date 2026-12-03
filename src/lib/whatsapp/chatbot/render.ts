@@ -1,6 +1,6 @@
 // Mensajes que arma el SERVIDOR (no la IA): menú, resumen del pedido y avisos fijos.
 // Todos los precios y totales salen de aquí, calculados con los precios de la base.
-import type { BotSettings, ChatState, Menu } from './types'
+import type { BotSettings, ChatState, Menu, OrderItem } from './types'
 
 // Emojis por código (el proyecto no permite emojis escritos en el código de la interfaz).
 const E = {
@@ -12,6 +12,7 @@ const E = {
     bag: '\u{1F6CD}\u{FE0F}',
     cash: '\u{1F4B5}',
     thanks: '\u{1F64F}',
+    fire: '\u{1F525}',
     bullet: '\u{2022}',
 }
 
@@ -47,15 +48,25 @@ export function renderMenu(menu: Menu, businessName: string, categoryCode?: stri
 
 export type Totals = { lines: { name: string; quantity: number; notes: string; amount: number }[]; total: number }
 
-export function orderTotals(state: ChatState, menu: Menu): Totals {
+/** Texto de la nota de una línea para el cliente y para la orden: «con todo», «sin cebolla»… */
+export const itemNote = (it: Pick<OrderItem, 'notes' | 'ing'>) => it.notes || (it.ing === 'all' ? 'con todo' : '')
+
+export function orderTotals(state: Pick<ChatState, 'items'>, menu: Menu): Totals {
     const lines: Totals['lines'] = []
+    const byKey = new Map<string, Totals['lines'][number]>()
     let total = 0
     for (const it of state.items) {
         const p = menu.byId.get(it.productId)
         if (!p) continue
         const amount = Math.round(p.price * it.quantity * 100) / 100
         total += amount
-        lines.push({ name: p.name, quantity: it.quantity, notes: it.notes, amount })
+        const note = itemNote(it)
+        const key = `${p.id}|${note}`
+        const cur = byKey.get(key)
+        if (cur) { cur.quantity += it.quantity; cur.amount = Math.round((cur.amount + amount) * 100) / 100; continue }
+        const line = { name: p.name, quantity: it.quantity, notes: note, amount }
+        byKey.set(key, line)
+        lines.push(line)
     }
     return { lines, total: Math.round(total * 100) / 100 }
 }
@@ -66,7 +77,7 @@ export const mapsLink = (lat: number, lng: number) => `https://maps.google.com/?
 export function renderSummary(state: ChatState, menu: Menu): string {
     const { lines, total } = orderTotals(state, menu)
     const rows = lines.map(l => `${E.bullet} ${l.quantity} × ${l.name}${l.notes ? ` _(${l.notes})_` : ''} — ${moneyFull(l.amount)}`)
-    const parts = [`${E.check} *Tu pedido*`, rows.join('\n'), `*Total: ${moneyFull(total)}*`]
+    const parts = [`${E.check} *Tu pedido${state.amending ? ' completo' : ''}*`, rows.join('\n'), `*Total: ${moneyFull(total)}*`]
 
     const where: string[] = []
     if (state.serviceType === 'delivery') {
@@ -87,9 +98,10 @@ export function renderSummary(state: ChatState, menu: Menu): string {
 }
 
 /** Qué falta preguntarle al cliente antes de poder cerrar el pedido. */
-export function missingFields(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'>): string[] {
+export function missingFields(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'> & Partial<Pick<BotSettings, 'ingredients' | 'ingredientCategoryIds'>>, menu?: Menu): string[] {
     const m: string[] = []
     if (state.items.length === 0) m.push('productos')
+    if (menu && pendingIngredientItems(state, menu, settings).length > 0) m.push('si lo quiere con todos los ingredientes o sin alguno')
     if (state.serviceType === 'unknown') m.push('si es a domicilio o para recoger')
     if (state.serviceType === 'delivery' && !state.address && !state.location) m.push('domicilio (dirección escrita o ubicación de WhatsApp)')
     if (!state.customerName) m.push('nombre para el pedido')
@@ -99,7 +111,7 @@ export function missingFields(state: ChatState, settings: Pick<BotSettings, 'del
 
 /** Huella del pedido: si cambia después de mostrar el resumen, hay que volver a confirmarlo. */
 export function orderHash(state: ChatState): string {
-    const items = [...state.items].sort((a, b) => a.productId.localeCompare(b.productId)).map(i => `${i.productId}x${i.quantity}:${i.notes}`).join('|')
+    const items = [...state.items].sort((a, b) => a.productId.localeCompare(b.productId) || a.notes.localeCompare(b.notes)).map(i => `${i.productId}x${i.quantity}:${i.notes}:${i.ing}`).join('|')
     return [items, state.serviceType, state.address, state.location ? `${state.location.lat},${state.location.lng}` : '', state.customerName, state.pay.kind, state.pay.amount].join('#')
 }
 
@@ -107,12 +119,9 @@ export function orderHash(state: ChatState): string {
 
 export const CONFIRM_ASK = 'Si todo está bien, respóndeme *sí* y dejo tu pedido confirmado. Si quieres cambiar algo, dime qué.'
 
-export const closingMessage = (name: string, business: string, serviceType: ChatState['serviceType']) =>
-    `${E.check} ¡Listo${name ? `, ${name}` : ''}! Tu pedido quedó anotado.\n` +
-    (serviceType === 'delivery'
-        ? 'En unos minutos te confirmamos el tiempo de entrega.'
-        : 'En unos minutos te confirmamos cuándo pasar por él.') +
-    `\nGracias por pedir en *${business}* ${E.thanks}`
+export const closingMessage = (name: string, serviceType: ChatState['serviceType']) =>
+    `${E.check} ¡Listo${name ? `, ${name}` : ''}! Ya mandé tu pedido al local.\n` +
+    `En cuanto lo acepten te aviso por aquí${serviceType === 'delivery' ? ' y te confirmamos el tiempo de entrega' : ''}.`
 
 export const offTopicMessage = (business: string) =>
     `Hola ${E.wave} Soy el asistente de *${business}* y solo puedo ayudarte con nuestro menú y tus pedidos. ¿Se te antoja algo?`
@@ -125,8 +134,9 @@ export function upsellQuestion(withAck: boolean): string {
 }
 
 /** La siguiente pregunta del pedido, fija: se usa cuando la IA contesta pero se le olvida preguntar lo que sigue. */
-export function nextQuestion(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'>): string | null {
+export function nextQuestion(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'> & IngSettings, menu?: Menu): string | null {
     if (state.items.length === 0) return null
+    if (menu) { const q = ingredientQuestion(state, menu, settings); if (q) return q }
     if (state.serviceType === 'unknown') {
         return settings.delivery && settings.pickup ? '¿Tu pedido es para recoger en el local o a domicilio?'
             : settings.delivery ? '¿Tu pedido lo mandamos a domicilio?' : '¿Pasarías por tu pedido al local?'
@@ -139,6 +149,53 @@ export function nextQuestion(state: ChatState, settings: Pick<BotSettings, 'deli
 
 export const noDeliveryMessage = (pickup: boolean) =>
     pickup ? 'Por ahora no tenemos servicio a domicilio. Si gustas, puedes pasar por tu pedido al local.' : 'Por ahora no tenemos servicio a domicilio.'
+
+// ── Ingredientes ───────────────────────────────────────────────────────────
+
+type IngSettings = Partial<Pick<BotSettings, 'ingredients' | 'ingredientCategoryIds'>>
+
+export const ingredientList = (settings: IngSettings): string[] =>
+    (settings.ingredients || '').split(/,|\n|\s+y\s+/).map(x => x.trim()).filter(Boolean).slice(0, 20)
+
+/** ¿Este producto lleva ingredientes que hay que confirmar? (su categoría está marcada en Ajustes) */
+export function asksIngredients(productId: string, menu: Menu, settings: IngSettings): boolean {
+    if (ingredientList(settings).length === 0) return false
+    const p = menu.byId.get(productId)
+    if (!p) return false
+    const cat = menu.categories.find(c => c.code === p.categoryCode)
+    return !!cat?.id && (settings.ingredientCategoryIds || []).includes(cat.id)
+}
+
+/** Líneas del pedido a las que todavía no se les confirma si llevan todos los ingredientes. */
+export const pendingIngredientItems = (state: Pick<ChatState, 'items'>, menu: Menu, settings: IngSettings): OrderItem[] =>
+    state.items.filter(i => !i.ing && !/\bsin\b/.test(i.notes) && asksIngredients(i.productId, menu, settings))
+
+const joinList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : xs[0] || '')
+
+/** La pregunta fija de ingredientes: la arma el servidor con la lista que escribió el dueño. */
+export function ingredientQuestion(state: Pick<ChatState, 'items'>, menu: Menu, settings: IngSettings): string | null {
+    const pending = pendingIngredientItems(state, menu, settings)
+    if (pending.length === 0) return null
+    const list = joinList(ingredientList(settings))
+    const names = [...new Set(pending.map(i => menu.byId.get(i.productId)?.name).filter(Boolean))] as string[]
+    return names.length === 1
+        ? `¿Tu *${names[0]}* va con todos los ingredientes (${list})? Si quieres quitarle alguno, dime cuál.`
+        : `¿Tus productos van con todos los ingredientes (${list})? Si quieres quitarle alguno a alguno, dime cuál.`
+}
+
+export const CONFIRM_ASK_UPDATE = 'Si todo está bien, respóndeme *sí* y actualizo tu pedido. Si quieres cambiar algo, dime qué.'
+
+export const updatedMessage = () => `${E.check} ¡Listo! Ya agregué eso a tu pedido.`
+
+export const cantChangeMessage = () => 'Eso ya no lo puedo cambiar por aquí porque tu pedido está en preparación. En un momento alguien del equipo te escribe para ayudarte.'
+
+export const submitFailedMessage = () => 'Tuve un problema para mandar tu pedido. En un momento alguien del equipo te escribe por aquí para tomarlo.'
+
+export const acceptedMessage = (name: string) =>
+    `${E.check} ¡Tu pedido fue aceptado${name ? `, ${name}` : ''}! Ya lo estamos preparando ${E.fire}`
+
+export const rejectedMessage = (reason: string) =>
+    `Lo sentimos, por ahora no pudimos tomar tu pedido${reason ? `: ${reason}` : ''}. Gracias por escribirnos ${E.thanks}`
 
 export const noPickupMessage = () => 'Por ahora solo mandamos a domicilio, no se puede recoger en el local.'
 

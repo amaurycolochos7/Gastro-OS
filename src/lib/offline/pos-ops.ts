@@ -83,6 +83,11 @@ export interface LocalOrder {
     delivery_address?: string | null
     delivery_reference?: string | null
     pay_with?: number | null
+    /** 'whatsapp' si la tomó el bot. */
+    source?: string | null
+    /** El cliente agregó productos por WhatsApp y el cajero aún no lo ha visto. */
+    wa_changed?: boolean
+    wa_changed_at?: string | null
     customer_phone: string | null
     dispatched_at: string | null
     items: LocalOrderItem[]

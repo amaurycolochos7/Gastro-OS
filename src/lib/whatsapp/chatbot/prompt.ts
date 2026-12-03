@@ -1,7 +1,7 @@
 // Instrucciones y formato de respuesta de la IA. La IA solo puede contestar con este JSON fijo (JSON Schema estricto):
 // elige productos por CÓDIGO del menú de hoy, nunca escribe precios y no tiene forma de salirse de los intents permitidos.
 import type { BotSettings, ChatState, Menu } from './types'
-import { missingFields } from './render'
+import { ingredientList, missingFields, pendingIngredientItems } from './render'
 
 export const INTENTS = [
     'greeting', 'availability_question', 'menu_question', 'order_update', 'delivery_info', 'payment_info',
@@ -15,7 +15,7 @@ export function buildSchema(menu: Menu): Record<string, unknown> {
     return {
         type: 'object',
         additionalProperties: false,
-        required: ['intent', 'replies', 'show_menu', 'menu_category', 'order', 'asked_anything_else', 'ready_to_confirm', 'customer_confirmed'],
+        required: ['intent', 'replies', 'show_menu', 'menu_category', 'order', 'asked_anything_else', 'ingredients', 'ready_to_confirm', 'customer_confirmed'],
         properties: {
             intent: { type: 'string', enum: [...INTENTS] },
             replies: { type: 'array', items: { type: 'string' } },
@@ -47,6 +47,7 @@ export function buildSchema(menu: Menu): Record<string, unknown> {
                 },
             },
             asked_anything_else: { type: 'boolean' },
+            ingredients: { type: 'string', enum: ['unanswered', 'all', 'custom'] },
             ready_to_confirm: { type: 'boolean' },
             customer_confirmed: { type: 'boolean' },
         },
@@ -67,14 +68,17 @@ export type ModelOutput = {
         pay_amount: number
     }
     asked_anything_else: boolean
+    ingredients: 'unanswered' | 'all' | 'custom'
     ready_to_confirm: boolean
     customer_confirmed: boolean
 }
 
 /** Lo que toca hacer ahora, decidido por el servidor según lo que ya se sabe. Evita que la IA repita o se salte pasos. */
-export function nextStep(state: ChatState, settings: BotSettings): string {
+export function nextStep(state: ChatState, settings: BotSettings, menu: Menu): string {
     if (state.stage === 'awaiting_confirmation') return 'Ya se mandó el resumen: espera la respuesta del cliente (confirmar o pedir cambios).'
+    if (state.stage === 'confirmed') return 'El pedido YA está confirmado y en cola en el local. Atiende lo que pida el cliente: si agrega productos, ponlos en order.items (suma al pedido y conserva lo que ya estaba) y confírmalo en una frase corta; el sistema le manda el resumen.'
     if (state.items.length === 0) return 'Resolver lo que el cliente preguntó y, si no ha pedido nada, preguntarle qué se le antoja.'
+    if (pendingIngredientItems(state, menu, settings).length > 0) return `Preguntar si lo que pidió va con todos los ingredientes (${ingredientList(settings).join(', ')}) o si quiere quitarle alguno. Pon ingredients="unanswered" hasta que lo diga. No preguntes nada más en este turno.`
     if (settings.upsell && !state.upsellAsked) return 'En una frase confirma lo que anotaste y pregunta si desea agregar algo más. NO enumeres ni sugieras productos: el cliente ya tiene el menú. Pon asked_anything_else=true. No preguntes nada más en este turno.'
     if (state.serviceType === 'unknown') return 'Preguntar si el pedido es para recoger o a domicilio (solo las opciones activas).'
     if (state.serviceType === 'delivery' && !state.address && !state.location) return 'Pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación de WhatsApp.'
@@ -87,7 +91,8 @@ export function buildSystemPrompt(ctx: { businessName: string; settings: BotSett
     const { businessName, settings, menu, state } = ctx
     const menuLines = menu.available.map(p => `${p.code} | ${p.categoryCode} ${p.categoryName} | ${p.name}${p.description ? ` (${p.description})` : ''}`).join('\n')
     const services = [settings.delivery ? 'a domicilio' : null, settings.pickup ? 'para recoger en el local' : null].filter(Boolean).join(' y ')
-    const missing = missingFields(state, settings)
+    const missing = missingFields(state, settings, menu)
+    const ingList = ingredientList(settings)
 
     const current = state.items.length
         ? state.items.map(i => {
@@ -98,7 +103,9 @@ export function buildSystemPrompt(ctx: { businessName: string; settings: BotSett
 
     const stageText = state.stage === 'awaiting_confirmation'
         ? 'Ya se le mostró el RESUMEN al cliente y se espera su respuesta: customer_confirmed=true solo si acepta claramente (sí, va, correcto, así está bien). Si pide un cambio, actualiza el pedido y deja ready_to_confirm=true.'
-        : 'Todavía se está armando el pedido.'
+        : state.stage === 'confirmed'
+            ? 'El pedido ya está confirmado y en cola en el local. Solo se pueden AGREGAR productos (los suma el sistema). Si quiere quitar o cambiar algo de lo que ya pidió, o cambiar la dirección, el nombre o el pago: intent="human_request". No vuelvas a preguntar datos ni "algo más".'
+            : 'Todavía se está armando el pedido.'
 
     return `Eres el asistente de WhatsApp de "${businessName}", un negocio de comida en México. Atiendes a clientes que escriben al WhatsApp del negocio. Hablas como alguien amable del local: casual, cálido y breve, de "tú". Como mucho 1 emoji por mensaje y no en todos.
 
@@ -127,6 +134,8 @@ CÓMO RESPONDER
 - order.items es la lista COMPLETA del pedido actual (no solo lo nuevo): conserva lo anterior y suma, quita o cambia según lo que diga el cliente. Usa solo códigos del menú. quantity es un entero. notes: solo cambios al producto que dijo el cliente, cortos y en minúsculas.
 - order.service_type: "delivery" si pide que se lo lleven, "pickup" si pasa a recogerlo, "unknown" si no lo ha dicho (márcalo según lo que pida el cliente aunque esa opción esté apagada: el sistema le avisa). order.address: la dirección que escribió (vacío si no). order.customer_name: el nombre que el cliente da para el pedido (vacío si no lo ha dicho; el nombre del perfil de WhatsApp es solo una pista: pregunta si lo usas). order.pay_kind: "exact", "amount" (con pay_amount) o "unknown".
 - Si el cliente mandó su ubicación de WhatsApp, ya cuenta como dirección: no la pidas otra vez.
+${ingList.length ? `- INGREDIENTES: los productos que llevan «todo» van con: ${ingList.join(', ')}. Cuando el cliente pide uno de esos productos y no ha dicho nada de ingredientes, el sistema le pregunta si va con todos o sin alguno. Pon ingredients="all" SOLO si en este mensaje el cliente dice que sí/con todo/completo, o "custom" si pide quitar alguno (y pon en las notes de ese producto lo que quita, ej. "sin cebolla ni tomate"; usa solo ingredientes de la lista). En cualquier otro caso ingredients="unanswered". Si pregunta qué ingredientes lleva, contéstalo con esa lista.` : ''}
+- Copia las notes de los productos tal como aparecen en el pedido actual (no las pierdas). Si pide otra pieza igual de un producto que ya está, sube su cantidad en la MISMA línea; si la quiere distinta (ej. "sin cebolla"), agrega otra línea con sus notes.
 - ready_to_confirm=true SOLO cuando ya tienes todo lo necesario${settings.upsell ? ', ya preguntaste si quería algo más y contestó que no' : ''}. Entonces replies va vacío: el sistema manda el resumen.
 - No repitas lo que ya dijiste ni vuelvas a confirmar lo que ya anotaste: cada mensaje aporta algo nuevo. Si el cliente ya dio un dato, no lo pidas otra vez.
 - Si el cliente hace pedido en su primer mensaje, saluda en media frase y atiéndelo directo (sin enseñar todo el menú).
@@ -143,7 +152,7 @@ Pedido actual:
 ${current}
 Tipo de servicio: ${state.serviceType}. Domicilio: ${state.address || (state.location ? 'ubicación de WhatsApp recibida' : 'no dado')}. Nombre: ${state.customerName || 'no dado'}. Pago: ${state.pay.kind === 'unknown' ? 'no dicho' : state.pay.kind === 'exact' ? 'exacto' : `con ${state.pay.amount}`}.
 Falta por saber: ${missing.length ? missing.join('; ') : 'nada'}.
-SIGUIENTE PASO (haz esto, salvo que el cliente pida otra cosa): ${nextStep(state, settings)}
+SIGUIENTE PASO (haz esto, salvo que el cliente pida otra cosa): ${nextStep(state, settings, menu)}
 ${settings.upsell ? `Ya preguntaste si quiere algo más: ${state.upsellAsked ? 'sí' : 'no'}.` : ''}
 ${state.greeted ? 'Ya saludaste.' : 'Todavía no has saludado.'} ${stageText}`
 }

@@ -4,10 +4,12 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { botSendMessage, botSendTyping, sessionKeyFor } from '../bot'
 import { normalizePhone, toWhatsApp } from '../phone'
-import { MENU_MARK, afterConfirmMessage, chatGate, runTurn } from './engine'
+import { MENU_MARK, chatGate, runTurn } from './engine'
 import { LIMITS, screenIncoming } from './guard'
 import { loadMenu } from './menu'
 import { openAiModel } from './openai'
+import { submitToPos } from './orders'
+import { cantChangeMessage, submitFailedMessage } from './render'
 import { botSettingsFromRow, emptyState, type BotSettings, type ChatState, type HistoryMsg } from './types'
 
 export type InboundPayload = {
@@ -178,13 +180,6 @@ async function processTurn(q: Queue) {
     const gate = chatGate({ state, pausedUntil, lastInAt: row?.last_in_at ? new Date(row.last_in_at) : null, now })
     if (gate.action === 'reset') { state = emptyState(); history = []; pausedUntil = null }
     if (gate.action === 'paused') { await save(); log(q.phone.slice(-4), 'en pausa'); return }
-    if (gate.action === 'after_confirm') {
-        const msg = afterConfirmMessage()
-        history.push({ role: 'user', content: userHistory }, { role: 'assistant', content: msg })
-        await save({ pausedUntil: new Date(now.getTime() + 30 * 60_000) })
-        await sendParts(q, [msg], [msg], myEpoch, startedAt, [])
-        return
-    }
 
     // Topes de gasto: pasados, el bot se calla (no se gastan más tokens).
     const day = mxDay(now)
@@ -212,13 +207,32 @@ async function processTurn(q: Queue) {
     state = result.state
     state.dayCalls += result.aiCalls
     history.push({ role: 'user', content: userHistory })
-    const pause = result.pauseMinutes > 0 ? new Date(now.getTime() + result.pauseMinutes * 60_000) : undefined
+    let parts = result.parts
+    let historyParts = result.historyParts
+    let pauseMinutes = result.pauseMinutes
 
-    if (result.parts.length === 0) { await save({ pausedUntil: pause }); return }
+    // El cliente confirmó: el pedido (o lo que agregó) se manda al punto de venta ANTES de contestarle.
+    let submitted = false
+    if (result.submit) {
+        const r = await submitToPos(db, { businessId: q.businessId, phone: q.phone, state, submit: result.submit, menu })
+        if (r.ok) {
+            submitted = true
+            state.waOrderId = r.waOrderId
+            log(q.phone.slice(-4), result.submit.kind === 'create' ? 'solicitud enviada al POS' : r.accepted ? 'orden actualizada en el POS' : 'solicitud actualizada')
+        } else {
+            log(q.phone.slice(-4), 'no se pudo mandar al POS:', r.reason)
+            const msg = result.submit.kind === 'update' && (r.reason === 'closed' || r.reason === 'rejected') ? cantChangeMessage() : submitFailedMessage()
+            parts = [msg]; historyParts = [msg]; pauseMinutes = LIMITS.humanPauseMinutes
+            state = { ...before.state, day, dayCalls: state.dayCalls }
+        }
+    }
+    const pause = pauseMinutes > 0 ? new Date(now.getTime() + pauseMinutes * 60_000) : undefined
+
+    if (parts.length === 0) { await save({ pausedUntil: pause }); return }
 
     const sent: HistoryMsg[] = []
-    const complete = await sendParts(q, result.parts, result.historyParts, myEpoch, startedAt, sent)
-    if (!complete) {
+    const complete = await sendParts(q, parts, historyParts, myEpoch, startedAt, sent)
+    if (!complete && !submitted) {
         // Se interrumpió (el cliente escribió otra cosa o falló el envío): no se da por hecho nada de este turno,
         // salvo lo que de verdad llegó al cliente.
         const menuSent = sent.some(m => m.content.includes(MENU_MARK))

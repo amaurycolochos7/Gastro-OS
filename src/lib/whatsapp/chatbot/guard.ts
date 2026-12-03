@@ -35,8 +35,8 @@ export const LIMITS = {
     perBusinessPerDay: 500,
     /** Horas sin escribir para que la conversación empiece de cero. */
     resetAfterHours: 6,
-    /** Minutos tras confirmar un pedido en los que el bot ya no toma otro. */
-    afterConfirmMinutes: 45,
+    /** Minutos tras confirmar un pedido en los que el cliente todavía puede agregarle cosas por el chat. */
+    afterConfirmMinutes: 90,
     /** Minutos de silencio cuando piden hablar con una persona. */
     humanPauseMinutes: 120,
     /** Silencio tras varios mensajes seguidos fuera de tema. */

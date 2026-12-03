@@ -91,9 +91,19 @@ errores de JS y sin scroll horizontal en celular.
 
 Orden: 1) respaldo (`pg_dump`), 2) `supabase/chatbot.sql` en la base, 3) empujar a `main` (se despliegan la app y el bot).
 
-- **Qué hace:** contesta a quien escribe al WhatsApp del negocio (saluda, enseña el menú del día, junta el pedido). No crea pedidos: el cajero los captura a mano.
+- **Qué hace:** contesta a quien escribe al WhatsApp del negocio (saluda, enseña el menú del día, junta el pedido). Al confirmar el cliente su resumen, el pedido llega al POS como solicitud (ver «Pedidos por WhatsApp» abajo).
 - **Interruptor:** Ajustes → WhatsApp → Bot conversacional (viene APAGADO). Ahí mismo: domicilio, recoger, cambio, sugerir algo más, indicaciones, menú de hoy (apagar productos/categorías) y un probador sin mandar nada.
 - **Entorno de la app:** usa `OPENAI_API_KEY` (la del dictado). Opcional `OPENAI_BOT_MODEL` (por defecto `gpt-4.1-mini`) y `CHATBOT_INBOUND_URL` (si no, el bot reenvía al nombre del contenedor del panel).
 - **Cómo llegan los mensajes:** el bot SOLO reenvía de las sesiones que el panel marcó con el bot activo (`PUT /chatbot/flags`, cada minuto y al mover el interruptor; se guarda en el volumen del bot). Mensajes firmados con HMAC (`inbound-auth.ts`).
 - **Que no se salga:** la IA responde con JSON de formato fijo y elige productos por código del menú de HOY; los precios, totales y el menú los escribe el servidor; revisión de cada respuesta (sin montos, enlaces ni hablar de la IA); filtros previos sin gastar tokens (técnico/manipulación/enlaces); fuera de tema = un aviso y luego silencio; topes por cliente (40/día) y por negocio (500/día).
 - **Apagar de emergencia:** el interruptor en Ajustes, o `WA_WORKER=off` en la app (apaga también el worker de avisos).
+
+## Pedidos por WhatsApp (supabase/wa-orders.sql)
+
+Orden: 1) respaldo (`pg_dump`), 2) `supabase/wa-orders.sql` en la base (después de `chatbot.sql`, `whatsapp.sql` y `realtime.sql`), 3) empujar a `main`. **No empujar antes de migrar:** el POS lee `orders.source/wa_changed` y fallaría.
+
+- **Flujo:** el cliente confirma su resumen → se guarda una solicitud en `wa_orders` (`pending`) → el POS (realtime) muestra una notificación tipo chat y suena cada 9 s hasta que se atiende → **Aceptar** (`POST /api/whatsapp/orders`) crea la orden normal (`orders` + `order_items`, `source='whatsapp'`) y avisa al cliente; **Rechazar** avisa y libera su chat.
+- **Cambios después:** si el cliente agrega productos y confirma el nuevo resumen, se suman solos a la orden en la cola y se marca `orders.wa_changed` (el POS la pinta de otro color y suena un toque suave) hasta que el cajero la abre. Solo se aceptan productos nuevos; quitar o cambiar dirección/pago lo atiende una persona. Ventana: 90 min tras confirmar.
+- **Ingredientes:** Ajustes → WhatsApp → Ingredientes (lista + categorías, p. ej. Hamburguesas). El bot pregunta «¿con todos los ingredientes o sin alguno?» y lo anota en la nota del producto.
+- **Avisos al cliente:** a las órdenes de WhatsApp ya no se les manda el «resumen» al crearse (lo vio en el chat); «lista», «en camino» y el ticket final siguen igual (`enqueue_wa_for_order`).
+

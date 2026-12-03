@@ -4,10 +4,10 @@
 import { LIMITS, checkReply, norm } from './guard'
 import { buildSchema, buildSystemPrompt, type ModelOutput } from './prompt'
 import {
-    CONFIRM_ASK, FALLBACK_REPLY, afterConfirmMessage, closingMessage, humanMessage, missingFields, noServiceMessage,
-    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, orderHash, renderMenu, renderSummary, upsellQuestion, welcomeFallback,
+    CONFIRM_ASK, CONFIRM_ASK_UPDATE, FALLBACK_REPLY, asksIngredients, cantChangeMessage, closingMessage, humanMessage, ingredientQuestion, missingFields, noServiceMessage,
+    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, orderHash, pendingIngredientItems, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
 } from './render'
-import type { BotSettings, ChatState, HistoryMsg, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
+import type { BotSettings, ChatState, HistoryMsg, IngredientAnswer, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
 
 const MAX_HISTORY = 8
 const MAX_LINE_QTY = 30
@@ -41,7 +41,9 @@ function mergeItems(prev: OrderItem[], out: ModelOutput['order']['items'], menu:
         const delta = next - (cur?.quantity || 0)
         if (total + delta > MAX_TOTAL_QTY) { overLimit = true; continue }
         total += delta
-        merged.set(key, { productId: p.id, quantity: next, notes })
+        // Lo que el cliente ya contestó de ingredientes se conserva (por línea; si la IA soltó las notas, por producto).
+        const before = prev.find(x => x.productId === p.id && x.notes === notes) || (notes === '' ? prev.find(x => x.productId === p.id) : undefined)
+        merged.set(key, { productId: p.id, quantity: next, notes, ing: cur?.ing || before?.ing || '' })
     }
     // La IA nunca borra el pedido por su cuenta: solo si el cliente lo pidió.
     if (merged.size === 0 && prev.length > 0 && !CANCEL.test(customerText)) return { items: prev, overLimit }
@@ -55,6 +57,29 @@ function splitQuestion(text: string): { lead: string; question: string } {
     const question = text.slice(i).trim().replace(/^¿(.)/, (_m, c: string) => `¿${c.toUpperCase()}`)
     return { lead: text.slice(0, i).trim().replace(/[,;:]$/, '').trim(), question }
 }
+
+const lineKey = (i: Pick<OrderItem, 'productId' | 'notes'>) => `${i.productId}|${i.notes}`
+
+/** Lo que el cliente agregó (o quitó) respecto a lo que ya se mandó al local. */
+export function diffItems(now: OrderItem[], sent: OrderItem[]): { added: OrderItem[]; removed: boolean } {
+    const have = new Map<string, number>()
+    for (const i of sent) have.set(lineKey(i), (have.get(lineKey(i)) || 0) + i.quantity)
+    const cur = new Map<string, OrderItem>()
+    for (const i of now) {
+        const k = lineKey(i)
+        const c = cur.get(k)
+        cur.set(k, c ? { ...c, quantity: c.quantity + i.quantity } : { ...i })
+    }
+    const added: OrderItem[] = []
+    for (const [k, i] of cur) {
+        const extra = i.quantity - (have.get(k) || 0)
+        if (extra > 0) added.push({ ...i, quantity: extra })
+    }
+    const removed = [...have].some(([k, q]) => (cur.get(k)?.quantity || 0) < q)
+    return { added, removed }
+}
+
+const INGREDIENT_WORDS = /\b(todo|todos|toda|completa|completo|ingrediente\w*|sin|normal|asi|asi como|asi mero)\b/
 
 function parseOutput(content: string): ModelOutput | null {
     try {
@@ -83,6 +108,10 @@ export async function runTurn(args: {
     const prevHash = state.summaryHash
     const priorUpsellAsked = state.upsellAsked
     const prevItemsHash = orderHash(state)
+    // Con el pedido ya en el local solo se pueden AGREGAR productos: lo demás (dirección, nombre, pago) no cambia por aquí.
+    const hasSent = state.sentItems.length > 0
+    const frozen = { serviceType: state.serviceType, address: state.address, location: state.location, customerName: state.customerName, pay: { ...state.pay } }
+    const prevItems: OrderItem[] = JSON.parse(JSON.stringify(state.items))
 
     if (menu.available.length === 0) return silent(state, 'sin_menu', { parts: [noServiceMessage(businessName)], historyParts: [noServiceMessage(businessName)] })
 
@@ -165,6 +194,29 @@ export async function runTurn(args: {
         return done([msg], [msg], 'pedido_grande', { pauseMinutes: LIMITS.humanPauseMinutes })
     }
     state.items = merged.items
+
+    // ── Ingredientes: ¿con todo o sin alguno? ──
+    // «Contestada» solo si la IA lo marca Y el cliente habló de eso (o ya se le había preguntado): así no se da por hecho.
+    const customerAnswered = out.ingredients !== 'unanswered' && (state.ingAsked || INGREDIENT_WORDS.test(norm(input.text)))
+    for (const it of state.items) {
+        if (it.ing || !asksIngredients(it.productId, menu, settings)) continue
+        if (/\bsin\b/.test(it.notes)) it.ing = 'custom'
+        else if (customerAnswered) it.ing = (it.notes ? 'custom' : 'all') as IngredientAnswer
+    }
+    if (pendingIngredientItems(state, menu, settings).length === 0) state.ingAsked = false
+
+    // ── Pedido que ya está en el local: solo se aceptan productos nuevos ──
+    if (hasSent && (prevStage === 'confirmed' || state.amending)) {
+        const diff = diffItems(state.items, state.sentItems)
+        if (diff.removed || ['delivery_info', 'payment_info'].includes(out.intent)) {
+            state.items = prevItems
+            const msg = cantChangeMessage()
+            return done([msg], [msg], 'cambio_no_permitido', { pauseMinutes: LIMITS.humanPauseMinutes })
+        }
+        state.amending = diff.added.length > 0
+        if (prevStage === 'confirmed') state.stage = state.amending ? 'chatting' : 'confirmed'
+        else if (!state.amending) state.stage = 'confirmed'
+    }
     const itemsChanged = JSON.stringify(state.items) !== itemsBefore
 
     const service = out.order.service_type
@@ -182,37 +234,61 @@ export async function runTurn(args: {
         state.pay = { kind: 'amount', amount: Math.round(out.order.pay_amount * 100) / 100 }
     }
     if (out.asked_anything_else) state.upsellAsked = true
+    if (hasSent) {
+        state.serviceType = frozen.serviceType; state.address = frozen.address; state.location = frozen.location
+        state.customerName = frozen.customerName; state.pay = frozen.pay
+        state.upsellAsked = true
+    }
 
     const hash = orderHash(state)
-    const missing = missingFields(state, settings)
+    const missing = missingFields(state, settings, menu)
     const changed = hash !== prevItemsHash
     if (prevStage === 'awaiting_confirmation' && hash !== prevHash) state.stage = 'chatting'
 
     // ── Cliente confirma el resumen que ya vio ──
     if (out.customer_confirmed && prevStage === 'awaiting_confirmation' && hash === prevHash && !changed) {
+        const isUpdate = state.amending && hasSent
+        const added = diffItems(state.items, state.sentItems).added
         state.stage = 'confirmed'
         state.confirmedAt = now.toISOString()
-        const msg = closingMessage(state.customerName, businessName, state.serviceType)
-        return done([msg], [msg], 'pedido_confirmado')
+        state.amending = false
+        state.upsellAsked = true
+        state.sentItems = JSON.parse(JSON.stringify(state.items))
+        const msg = isUpdate ? updatedMessage() : closingMessage(state.customerName, state.serviceType)
+        return done([msg], [msg], isUpdate ? 'pedido_actualizado' : 'pedido_confirmado', {
+            submit: isUpdate ? { kind: 'update', items: added } : { kind: 'create', items: JSON.parse(JSON.stringify(state.items)) },
+        })
     }
 
     // ── Ya está todo: se manda el resumen para que lo confirme ──
     const upsellDone = !settings.upsell || priorUpsellAsked
     // La IA no siempre marca «listo»: si ya no falta nada y el cliente solo estaba dando datos del pedido, se manda el resumen.
     const givingData = ['order_update', 'delivery_info', 'payment_info', 'anything_else_answer'].includes(out.intent)
-    if ((out.ready_to_confirm || givingData) && missing.length === 0 && upsellDone && state.items.length > 0 && state.stage === 'chatting') {
+    // Si el cliente agregó cosas a un pedido que ya está en cola, el resumen sale solo (sin esperar a que la IA lo marque).
+    if ((out.ready_to_confirm || givingData || state.amending) && missing.length === 0 && upsellDone && state.items.length > 0 && state.stage === 'chatting') {
         state.stage = 'awaiting_confirmation'
         state.summaryHash = hash
         state.greeted = true
-        const intro = '¡Perfecto! Revisa que todo esté bien:'
+        const intro = state.amending ? '¡Va! Así queda tu pedido con lo que agregaste:' : '¡Perfecto! Revisa que todo esté bien:'
+        const ask = state.amending ? CONFIRM_ASK_UPDATE : CONFIRM_ASK
         const summary = renderSummary(state, menu)
-        return done([intro, summary, CONFIRM_ASK], [intro, SUMMARY_MARK, CONFIRM_ASK], 'resumen')
+        return done([intro, summary, ask], [intro, SUMMARY_MARK, ask], 'resumen')
     }
 
     // ── Conversación normal: el texto lo escribió la IA (ya revisado), el menú lo arma el servidor ──
     // Si el pedido acaba de crecer no se manda el menú completo: tampoco se dice «aquí te dejo el menú».
     const orderGrewWithMenu = itemsChanged && out.show_menu === 'full'
     const replies = out.replies.map(r => String(r).trim()).filter(Boolean).filter(r => !(orderGrewWithMenu && /men[uú]/i.test(r))).slice(0, 3)
+
+    // Ingredientes: la pregunta la pone el servidor (con la lista del dueño), una vez; si el cliente contesta otra cosa, se retoma abajo.
+    const ingQ = ingredientQuestion(state, menu, settings)
+    if (ingQ && !state.ingAsked && state.stage === 'chatting') {
+        state.ingAsked = true
+        state.greeted = true
+        const ack = replies.find(r => !r.includes('?'))
+        const ingParts = [...(ack ? [ack, ingQ] : [ingQ]), ...(notice ? [notice] : [])]
+        return done(ingParts, ingParts, 'ok:ingredientes')
+    }
 
     // «¿Algo más?»: la pregunta la pone el servidor (la IA no siempre se acuerda), una sola vez por pedido.
     if (settings.upsell && !priorUpsellAsked && state.items.length > 0 && state.stage === 'chatting') {
@@ -268,7 +344,7 @@ ${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...(second ? [
     if (notice) { parts.push(notice); historyParts.push(notice) }
     // Si la IA solo comentó y no hizo la pregunta que sigue, la pone el servidor (así el pedido no se estanca).
     if (givingData && state.stage === 'chatting' && !parts.some(p => p.includes('?'))) {
-        const q = nextQuestion(state, settings)
+        const q = nextQuestion(state, settings, menu)
         if (q && (!settings.upsell || state.upsellAsked)) { parts.push(q); historyParts.push(q) }
     }
     state.greeted = true
@@ -277,15 +353,14 @@ ${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...(second ? [
 
 /** Reglas de ciclo de vida del chat, antes de pedirle nada a la IA. */
 export function chatGate(args: { state: ChatState; pausedUntil: Date | null; lastInAt: Date | null; now: Date }):
-    { action: 'reset' | 'paused' | 'after_confirm' | 'go'; } {
+    { action: 'reset' | 'paused' | 'go'; } {
     const { state, pausedUntil, lastInAt, now } = args
     if (lastInAt && now.getTime() - lastInAt.getTime() > LIMITS.resetAfterHours * 3600_000) return { action: 'reset' }
     if (pausedUntil && pausedUntil.getTime() > now.getTime()) return { action: 'paused' }
     if (state.stage === 'confirmed' && state.confirmedAt) {
         const mins = (now.getTime() - new Date(state.confirmedAt).getTime()) / 60_000
-        return { action: mins < LIMITS.afterConfirmMinutes ? 'after_confirm' : 'reset' }
+        return { action: mins < LIMITS.afterConfirmMinutes ? 'go' : 'reset' }
     }
     return { action: 'go' }
 }
 
-export { afterConfirmMessage }

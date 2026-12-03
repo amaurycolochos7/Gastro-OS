@@ -19,6 +19,8 @@ type SavePatch = {
     bot_notes?: string | null
     bot_off_product_ids?: string[]
     bot_off_category_ids?: string[]
+    bot_ingredients?: string | null
+    bot_ingredient_category_ids?: string[]
 }
 
 type CatRow = { id: string; name: string; position: number | null }
@@ -32,7 +34,8 @@ const FEATURES = [
     'Los precios y totales los pone el sistema con tu menú de hoy. La inteligencia artificial no los inventa.',
     'Solo habla de tu menú y de pedidos. Preguntas técnicas o de otros temas no se contestan.',
     'Si alguien pide hablar con una persona, el bot se calla 2 horas en ese chat.',
-    'No crea pedidos: junta lo que el cliente quiere y le manda un resumen. Tú o tu cajero lo capturan en el punto de venta.',
+    'Cuando el cliente confirma su resumen, el pedido llega a tu punto de venta con aviso y sonido. Tú o tu cajero lo aceptan y entra a la cola.',
+    'Si el cliente agrega algo después, el bot le manda el resumen otra vez y, al confirmar, la orden se actualiza sola y se marca de otro color.',
 ]
 
 /** Vista previa como la pinta WhatsApp: *negritas* y _cursivas_. */
@@ -125,6 +128,20 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
         saveSettings({ bot_off_product_ids: [], bot_off_category_ids: groups.filter(g => g.id && g.id !== id).map(g => g.id as string) })
     const offCount = prods.filter(p => off.has(p.id) || (p.category_id ? offCats.has(p.category_id) : false)).length
 
+    // Ingredientes (para productos como hamburguesas que llevan «todo»)
+    const [ingDraft, setIngDraft] = useState<string | null>(null)
+    const ingredients = ingDraft ?? bot.ingredients
+    const [savingIng, setSavingIng] = useState(false)
+    const saveIngredients = async () => {
+        setSavingIng(true)
+        const ok = await saveSettings({ bot_ingredients: ingredients.trim() || null })
+        setSavingIng(false)
+        if (ok) setIngDraft(null)
+    }
+    const ingCats = useMemo(() => new Set(bot.ingredientCategoryIds), [bot.ingredientCategoryIds])
+    const toggleIngCategory = (id: string, on: boolean) =>
+        saveSettings({ bot_ingredient_category_ids: on ? [...bot.ingredientCategoryIds, id] : bot.ingredientCategoryIds.filter(x => x !== id) })
+
     const saveNotes = async () => {
         setSavingNotes(true)
         const ok = await saveSettings({ bot_notes: notes.trim() || null })
@@ -164,7 +181,8 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
                 setHistory(d.history as HistoryMsg[])
                 const parts = (d.parts as string[]) || []
                 if (parts.length === 0) setLines(l => [...l, { from: 'note', text: NOTE_REASON[d.reason as string] || 'El bot no contestaría esto.' }])
-                else setLines(l => [...l, ...parts.map(p => ({ from: 'bot' as const, text: p }))])
+                else setLines(l => [...l, ...parts.map(p => ({ from: 'bot' as const, text: p })),
+                    ...(d.submit ? [{ from: 'note' as const, text: d.submit === 'create' ? 'En el chat real, aquí el pedido llegaría a tu punto de venta con aviso y sonido.' : 'En el chat real, aquí se actualizaría la orden que está en cola.' }] : [])])
             }
         } catch {
             setLines(l => [...l, { from: 'note', text: 'No hay conexión. Revisa tu internet.' }])
@@ -275,6 +293,38 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
                                     <Button variant="primary" onClick={saveNotes} loading={savingNotes}>Guardar indicaciones</Button>
                                     <Button variant="secondary" onClick={() => setDraft(null)} disabled={savingNotes}>Descartar</Button>
                                 </div>
+                            )}
+                        </div>
+                    </Card>
+
+                    <Card>
+                        <div className="bot-stack">
+                            <div>
+                                <h3 className="bot-heading">Ingredientes</h3>
+                                <p className="bot-note">
+                                    Para productos que llevan «todo» (como las hamburguesas), el bot pregunta si va con todos los ingredientes o sin alguno, y lo anota en la orden.
+                                </p>
+                            </div>
+                            <FormField label="Ingredientes" htmlFor="bot-ingredients" hint="Sepáralos con coma. Déjalo vacío si no quieres que pregunte.">
+                                <Input id="bot-ingredients" maxLength={400} value={ingredients} placeholder="Ej. tomate, cebolla, aderezos, jamón, queso amarillo, quesillo, tocino, piña y mayonesa"
+                                    onChange={e => setIngDraft(e.target.value)} />
+                            </FormField>
+                            {ingredients.trim() !== bot.ingredients.trim() && (
+                                <div className="bot-tools">
+                                    <Button variant="primary" onClick={saveIngredients} loading={savingIng}>Guardar ingredientes</Button>
+                                    <Button variant="secondary" onClick={() => setIngDraft(null)} disabled={savingIng}>Descartar</Button>
+                                </div>
+                            )}
+                            {bot.ingredients.trim() !== '' && (cats || []).length > 0 && (
+                                <>
+                                    <p className="bot-note">¿En qué categorías preguntar por los ingredientes?</p>
+                                    {(cats || []).map(c => (
+                                        <div key={c.id} className="bot-prod">
+                                            <span className="bot-prod__name">{c.name}</span>
+                                            <Switch label={`Preguntar ingredientes en ${c.name}`} checked={ingCats.has(c.id)} onChange={v => toggleIngCategory(c.id, v)} />
+                                        </div>
+                                    ))}
+                                </>
                             )}
                         </div>
                     </Card>

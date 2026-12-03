@@ -63,13 +63,14 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
 
     return (
             <div key={order.id}
-                className={`pos-sidebar-card ${slaClass} ${isSelected ? 'card-selected' : ''}`}
+                className={`pos-sidebar-card ${slaClass} ${isSelected ? 'card-selected' : ''}${order.wa_changed ? ' is-wa-updated' : ''}`}
                 onClick={() => actions.retomar(order)}>
     
                 {/* Status strip header */}
                 <div className={`pos-card-status-strip ${slaClass}`}>
                     <span className="pos-card-status-label">{statusIcon}<span>{statusLabel}</span></span>
                     <span className="pos-card-strip-end">
+                        {order.wa_changed && <span className="pos-card-wa-updated" title="El cliente agregó productos por WhatsApp. Toca la orden para marcarla como vista."><Icon name="message" size={16} /> Actualizada</span>}
                         {order.pending && <span className="pos-card-pending" title="Hecha sin internet: se sube sola al volver la conexión"><Icon name="wifiOff" size={16} /> Por subir</span>}
                         <span className={`pos-time-badge ${slaClass}`}>
                             {getTimeSince(order.created_at)}
@@ -81,6 +82,7 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
                 <div className="pos-card-identity">
                     <span className="pos-card-folio">
                         {order.table_number || `#${order.folio}`}
+                        {order.source === 'whatsapp' && <span className="pos-card-wa-origin" title="Pedido hecho por WhatsApp"> <Icon name="message" size={16} /></span>}
                     </span>
                     <span className="pos-card-item-count">{order.items.length} {order.items.length === 1 ? 'producto' : 'productos'}</span>
                 </div>
