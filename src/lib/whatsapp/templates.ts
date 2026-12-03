@@ -1,12 +1,13 @@
 // Textos de los avisos automáticos. Se usan en el servidor (worker) y en la pantalla de
 // ajustes (vista previa), así que no importa nada del servidor.
 
-export type WaKind = 'summary' | 'ready' | 'dispatched'
+export type WaKind = 'summary' | 'ready' | 'dispatched' | 'receipt'
 
 export const WA_KINDS: { kind: WaKind; title: string; when: string }[] = [
     { kind: 'summary', title: 'Resumen del pedido', when: 'Al levantar el pedido con teléfono' },
     { kind: 'ready', title: 'Pedido listo', when: 'Pedido para llevar: cuando cocina lo marca como Lista' },
     { kind: 'dispatched', title: 'Ya va en camino', when: 'Pedido a domicilio: al tocar «Ya salió»' },
+    { kind: 'receipt', title: 'Ticket de compra', when: 'Al finalizar la orden: se manda la imagen del ticket con este texto' },
 ]
 
 export const DEFAULT_TEMPLATES: Record<WaKind, string> = {
@@ -27,6 +28,12 @@ export const DEFAULT_TEMPLATES: Record<WaKind, string> = {
     dispatched: [
         '¡{cliente}, tu pedido *{folio}* ya va en camino! 🛵',
         'Llega en unos minutos. Gracias por pedir en *{negocio}*.',
+    ].join('\n'),
+    receipt: [
+        '¡Gracias por tu preferencia, {cliente}! 🧾',
+        'Te enviamos el ticket de tu compra en *{negocio}*.',
+        '',
+        '¡Esperamos verte pronto!',
     ].join('\n'),
 }
 

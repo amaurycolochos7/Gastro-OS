@@ -16,6 +16,7 @@
 --        · summary    → al crear la orden (o al agregarle el teléfono después): resumen del pedido.
 --        · ready      → pedido PARA LLEVAR que pasa a READY: "tu pedido está listo".
 --        · dispatched → pedido A DOMICILIO al que se le marca "Ya salió" (dispatched_at).
+--        · receipt    → al FINALIZAR la orden (status CLOSED): imagen del ticket + "gracias por tu preferencia".
 --   3. El worker de Next.js (src/lib/whatsapp/worker.ts) reclama los pendientes uno por uno,
 --      arma el texto en el momento de enviar (con los productos ya guardados) y lo manda
 --      por el bot (services/whatsapp-bot).
@@ -44,10 +45,12 @@ CREATE TABLE IF NOT EXISTS wa_settings (
   summary_enabled boolean NOT NULL DEFAULT true,
   ready_enabled boolean NOT NULL DEFAULT true,
   dispatched_enabled boolean NOT NULL DEFAULT true,
+  receipt_enabled boolean NOT NULL DEFAULT true,
   -- NULL = se usa el texto por defecto (src/lib/whatsapp/templates.ts)
   summary_template text,
   ready_template text,
   dispatched_template text,
+  receipt_template text,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
@@ -76,7 +79,7 @@ CREATE TABLE IF NOT EXISTS wa_outbox (
   id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
   business_id uuid NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
   order_id uuid NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  kind text NOT NULL CHECK (kind IN ('summary', 'ready', 'dispatched')),
+  kind text NOT NULL CHECK (kind IN ('summary', 'ready', 'dispatched', 'receipt')),
   phone text NOT NULL,
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'sending', 'sent', 'failed', 'skipped')),
@@ -136,6 +139,13 @@ BEGIN
       ON CONFLICT (order_id, kind) DO NOTHING;
     END IF;
 
+    -- Orden finalizada: se manda la imagen del ticket (el worker la dibuja al enviar).
+    IF NEW.status = 'CLOSED' AND OLD.status IS DISTINCT FROM 'CLOSED' THEN
+      INSERT INTO wa_outbox (business_id, order_id, kind, phone)
+      VALUES (NEW.business_id, NEW.id, 'receipt', NEW.customer_phone)
+      ON CONFLICT (order_id, kind) DO NOTHING;
+    END IF;
+
     -- A domicilio: botón "Ya salió".
     IF NEW.dispatched_at IS NOT NULL AND OLD.dispatched_at IS NULL THEN
       INSERT INTO wa_outbox (business_id, order_id, kind, phone)
@@ -185,3 +195,11 @@ $$;
 
 REVOKE ALL ON FUNCTION wa_outbox_claim(integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION wa_outbox_claim(integer) TO service_role;
+
+-- ── 6. Ticket por WhatsApp al finalizar la orden (instalaciones que ya tenían las tablas) ──
+ALTER TABLE wa_settings ADD COLUMN IF NOT EXISTS receipt_enabled boolean NOT NULL DEFAULT true;
+ALTER TABLE wa_settings ADD COLUMN IF NOT EXISTS receipt_template text;
+
+ALTER TABLE wa_outbox DROP CONSTRAINT IF EXISTS wa_outbox_kind_check;
+ALTER TABLE wa_outbox ADD CONSTRAINT wa_outbox_kind_check
+  CHECK (kind IN ('summary', 'ready', 'dispatched', 'receipt'));

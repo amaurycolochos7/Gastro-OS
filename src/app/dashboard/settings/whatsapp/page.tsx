@@ -29,9 +29,11 @@ type Settings = {
     summary_enabled: boolean
     ready_enabled: boolean
     dispatched_enabled: boolean
+    receipt_enabled: boolean
     summary_template: string | null
     ready_template: string | null
     dispatched_template: string | null
+    receipt_template: string | null
     /** Teléfonos (10 dígitos) que reciben el reporte al cerrar un turno de caja. */
     report_phones: string[]
 }
@@ -49,15 +51,15 @@ type OutboxRow = {
 
 const DEFAULT_SETTINGS: Settings = {
     enabled: true, linked_phone: null,
-    summary_enabled: true, ready_enabled: true, dispatched_enabled: true,
-    summary_template: null, ready_template: null, dispatched_template: null,
+    summary_enabled: true, ready_enabled: true, dispatched_enabled: true, receipt_enabled: true,
+    summary_template: null, ready_template: null, dispatched_template: null, receipt_template: null,
     report_phones: [],
 }
 
 const STATUS_LABEL: Record<OutboxRow['status'], string> = {
     sent: 'Enviado', pending: 'En espera', sending: 'Enviando', failed: 'Falló', skipped: 'Omitido',
 }
-const KIND_LABEL: Record<WaKind, string> = { summary: 'Resumen', ready: 'Listo', dispatched: 'En camino' }
+const KIND_LABEL: Record<WaKind, string> = { summary: 'Resumen', ready: 'Listo', dispatched: 'En camino', receipt: 'Ticket' }
 
 /** Vista previa como la pinta WhatsApp: *negritas* y _cursivas_. */
 function waFormat(text: string) {
@@ -118,6 +120,7 @@ export default function WhatsAppSettingsPage() {
             summary: next.summary_template || DEFAULT_TEMPLATES.summary,
             ready: next.ready_template || DEFAULT_TEMPLATES.ready,
             dispatched: next.dispatched_template || DEFAULT_TEMPLATES.dispatched,
+            receipt: next.receipt_template || DEFAULT_TEMPLATES.receipt,
         })
         if (next.linked_phone) setTestPhone(prev => prev || next.linked_phone || '')
     }, [businessId, supabase])
@@ -159,7 +162,7 @@ export default function WhatsAppSettingsPage() {
         setSavingTemplates(true)
         // Si el texto es el de fábrica se guarda NULL: así, si mejoramos el texto por defecto, le llega solo.
         const val = (k: WaKind) => (drafts[k].trim() === DEFAULT_TEMPLATES[k].trim() || !drafts[k].trim() ? null : drafts[k])
-        await saveSettings({ summary_template: val('summary'), ready_template: val('ready'), dispatched_template: val('dispatched') })
+        await saveSettings({ summary_template: val('summary'), ready_template: val('ready'), dispatched_template: val('dispatched'), receipt_template: val('receipt') })
         setSavingTemplates(false)
     }
 

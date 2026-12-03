@@ -8,7 +8,7 @@
 //  - Un aviso de pedido solo tiene sentido al momento: si no salió en 2 h, se da por perdido.
 //  - El texto se arma al ENVIAR, no al encolar: así el resumen lleva los productos ya guardados.
 import { adminConfigured, createAdminClient } from '@/lib/supabase/admin'
-import { BotUnreachableError, botConfigured, botSendMessage, sessionKeyFor } from './bot'
+import { BotUnreachableError, botConfigured, botSendImage, botSendMessage, sessionKeyFor } from './bot'
 import { toWhatsApp } from './phone'
 import type { WaKind } from './templates'
 import { buildOrderMessage } from './order-message'
@@ -97,7 +97,15 @@ async function processJob(job: Job) {
     const body = msg.body
 
     try {
-        await botSendMessage(sessionKeyFor(job.business_id), toWhatsApp(job.phone), body)
+        if (job.kind === 'receipt') {
+            // Ticket de compra: se dibuja ahora (con lo que quedó guardado) y se manda como FOTO, con el texto debajo.
+            const { renderTicketImage } = await import('./ticket-image')
+            const img = await renderTicketImage(job.business_id, job.order_id)
+            if (!img) return finish({ status: 'skipped', last_error: 'La orden ya no existe.' })
+            await botSendImage(sessionKeyFor(job.business_id), toWhatsApp(job.phone), body, img.png.toString('base64'), `ticket-${job.order_id.slice(0, 8)}.png`)
+        } else {
+            await botSendMessage(sessionKeyFor(job.business_id), toWhatsApp(job.phone), body)
+        }
         await finish({ status: 'sent', sent_at: new Date().toISOString(), body, last_error: null })
     } catch (e) {
         if (e instanceof BotUnreachableError) {

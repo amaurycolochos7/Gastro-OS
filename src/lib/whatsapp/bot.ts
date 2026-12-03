@@ -120,6 +120,13 @@ export const botSendMessage = (sessionKey: string, phone: string, message: strin
     botFetch<{ success: boolean; messageId?: string | null }>(
         '/messages/send', { method: 'POST', body: JSON.stringify({ sessionKey, phone, message }) }, 60_000)
 
+/** Manda una imagen (PNG en base64) con un texto debajo. Misma sesión y mismas reglas que el texto. */
+export const botSendImage = (sessionKey: string, phone: string, caption: string, base64: string, filename = 'ticket.png') =>
+    botFetch<{ success: boolean; messageId?: string | null }>(
+        '/messages/send-image',
+        { method: 'POST', body: JSON.stringify({ sessionKey, phone, message: caption, base64, mimetype: 'image/png', filename }) },
+        90_000)
+
 /** Texto para la persona según el motivo que da el bot. */
 export function pairErrorText(code: string | null | undefined): string {
     if (code === 'TOO_MANY') return 'Pediste varios códigos seguidos. Espera unos minutos y vuelve a intentarlo.'
