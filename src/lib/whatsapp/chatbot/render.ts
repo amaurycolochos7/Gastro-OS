@@ -1,6 +1,7 @@
 // Mensajes que arma el SERVIDOR (no la IA): menú, resumen del pedido y avisos fijos.
 // Todos los precios y totales salen de aquí, calculados con los precios de la base.
-import type { BotSettings, ChatState, Menu, OrderItem } from './types'
+import { norm } from './guard'
+import type { BotSettings, ChatState, Menu, MenuProduct, OrderItem } from './types'
 
 // Emojis por código (el proyecto no permite emojis escritos en el código de la interfaz).
 const E = {
@@ -177,10 +178,21 @@ export function ingredientQuestion(state: Pick<ChatState, 'items'>, menu: Menu, 
     const pending = pendingIngredientItems(state, menu, settings)
     if (pending.length === 0) return null
     const list = joinList(ingredientList(settings))
-    const names = [...new Set(pending.map(i => menu.byId.get(i.productId)?.name).filter(Boolean))] as string[]
-    return names.length === 1
-        ? `¿Tu *${names[0]}* va con todos los ingredientes (${list})? Si quieres quitarle alguno, dime cuál.`
+    const products = [...new Map(pending.map(i => menu.byId.get(i.productId)).filter((p): p is MenuProduct => !!p).map(p => [p.id, p] as const)).values()]
+    return products.length === 1
+        ? `¿Tu ${productLabel(products[0])} va con todos los ingredientes (${list})? Si quieres quitarle alguno, dime cuál.`
         : `¿Tus productos van con todos los ingredientes (${list})? Si quieres quitarle alguno a alguno, dime cuál.`
+}
+
+const plain = norm
+
+/** «Grande» en la categoría «Hamburguesa» se dice «hamburguesa *Grande*»: suena natural en vez de solo el nombre del producto. */
+export function productLabel(p: Pick<MenuProduct, 'name' | 'categoryName'>): string {
+    const cat = p.categoryName.trim()
+    const singular = cat.length > 4 && /s$/i.test(cat) ? cat.slice(0, -1) : cat
+    const bare = plain(singular)
+    if (!bare || plain(p.name).includes(bare)) return `*${p.name}*`
+    return `${singular.toLowerCase()} *${p.name}*`
 }
 
 export const CONFIRM_ASK_UPDATE = 'Si todo está bien, respóndeme *sí* y actualizo tu pedido. Si quieres cambiar algo, dime qué.'
