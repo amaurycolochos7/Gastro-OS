@@ -150,7 +150,7 @@ export function missingFields(state: ChatState, settings: Pick<BotSettings, 'del
     if (state.serviceType === 'unknown') m.push('si es a domicilio o para recoger')
     if (state.serviceType === 'delivery' && !state.address && !state.location) m.push('domicilio (dirección escrita o ubicación)')
     if (!state.customerName) m.push('nombre para el pedido')
-    if (settings.askChange && state.pay.kind === 'unknown') m.push('con cuánto paga (para llevar cambio) o si es pago exacto')
+    if (settings.askChange && state.serviceType === 'delivery' && state.pay.kind === 'unknown') m.push('con cuánto paga (para llevar cambio) o si es pago exacto')
     return m
 }
 
@@ -189,7 +189,7 @@ export function nextQuestion(state: ChatState, settings: Pick<BotSettings, 'deli
     }
     if (state.serviceType === 'delivery' && !state.address && !state.location) return '¿Me das tu dirección completa (calle, número, colonia y referencias) o me mandas tu ubicación?'
     if (!state.customerName) return '¿A nombre de quién anoto el pedido?'
-    if (settings.askChange && state.pay.kind === 'unknown') return '¿Con cuánto vas a pagar? Así te llevo tu cambio (o dime si es pago exacto).'
+    if (settings.askChange && state.serviceType === 'delivery' && state.pay.kind === 'unknown') return '¿Con cuánto vas a pagar? Así te llevo tu cambio (o dime si es pago exacto).'
     return null
 }
 

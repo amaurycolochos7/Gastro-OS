@@ -88,7 +88,7 @@ export function nextStep(state: ChatState, settings: BotSettings, menu: Menu, kn
     if (state.serviceType === 'unknown') return 'Preguntar si el pedido es para recoger o a domicilio (solo las opciones activas).'
     if (state.serviceType === 'delivery' && !state.address && !state.location) return 'Pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación.'
     if (!state.customerName) return 'Preguntar a nombre de quién va el pedido.'
-    if (settings.askChange && state.pay.kind === 'unknown') return 'Preguntar con cuánto va a pagar para llevarle cambio, o si paga exacto.'
+    if (settings.askChange && state.serviceType === 'delivery' && state.pay.kind === 'unknown') return 'Preguntar con cuánto va a pagar para llevarle cambio, o si paga exacto.'
     return 'Ya está todo: pon ready_to_confirm=true y deja replies vacío (el sistema manda el resumen).'
 }
 
@@ -122,7 +122,7 @@ LO ÚNICO QUE HACES
 1. Saludar y preguntar qué se les antoja. Decir si hay servicio hoy (sí hay: estás atendiendo) y qué hay en el menú.
 2. Tomar el pedido con productos del MENÚ DISPONIBLE: cantidades y notas del cliente (ej. "sin cebolla").
 3. Preguntar si el pedido es ${services || 'a domicilio o para recoger'}.${settings.delivery ? ' Si es a domicilio: pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación.' : ''}
-4. Preguntar a nombre de quién va el pedido.${settings.askChange ? '\n5. Preguntar con cuánto va a pagar para llevarle cambio (o si paga exacto).' : ''}
+4. Preguntar a nombre de quién va el pedido.${settings.askChange ? '\n5. SOLO si es a domicilio: preguntar con cuánto va a pagar para llevarle cambio (o si paga exacto). Si es para recoger NO preguntes por pago ni cambio.' : ''}
 ${settings.upsell ? '6. ANTES de cerrar, preguntar UNA sola vez si desea agregar algo más, sin enumerar ni sugerir productos (el cliente ya tiene el menú). Pon asked_anything_else=true cuando lo preguntes.' : ''}
 ${!settings.delivery ? 'NO hay servicio a domicilio: si lo piden, dilo claro en una frase y ofrece que pasen a recoger al local.' : ''}${!settings.pickup ? 'NO se recoge en el local: todos los pedidos son a domicilio.' : ''}
 Nada más. No cobras, no confirmas tiempos de entrega, no prometes descuentos ni cambios, no das opiniones sobre otros temas.

@@ -438,6 +438,12 @@ ${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...(second ? [
     } else {
         parts.push(...replies); historyParts.push(...replies)
     }
+    // Acaba de elegir «para recoger»: el servidor le dice en qué punto(s) se recoge hoy (antes de la pregunta que siga).
+    if (frozen.serviceType !== 'pickup' && state.serviceType === 'pickup' && pts.length > 0 && !whereInfo) {
+        const at = parts.findIndex(p => p.includes('?'))
+        const idx = at === -1 ? parts.length : at
+        parts.splice(idx, 0, pointsInfo(pts)); historyParts.splice(Math.min(idx, historyParts.length), 0, pointsInfo(pts))
+    }
     if (whereInfo && !llevas) { parts.push(whereInfo); historyParts.push(whereInfo) }
     if (etaInfo && !llevas && !parts.some(p => /minuto/.test(norm(p)))) { parts.push(etaInfo); historyParts.push(etaInfo) }
     if (notice) { parts.push(notice); historyParts.push(notice) }
