@@ -2170,11 +2170,10 @@ SECURITY DEFINER
 AS $$
 DECLARE
   v_admin_id uuid := auth.uid();
-  v_biz record;
-  v_members_affected integer;
-  v_sub_id uuid;
-  v_old_sub_status text;
-  v_blocked_count integer;
+  v_business_name text;
+  v_member_ids uuid[];
+  v_user_id uuid;
+  v_users_deleted integer := 0;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM admin_users WHERE user_id = v_admin_id) THEN
     RETURN jsonb_build_object('success', false, 'message', 'No autorizado');
@@ -2184,51 +2183,52 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'message', 'Motivo de eliminación requerido');
   END IF;
 
-  SELECT id, name, deleted_at INTO v_biz FROM businesses WHERE id = p_business_id FOR UPDATE;
+  SELECT name INTO v_business_name FROM businesses WHERE id = p_business_id;
 
-  IF v_biz IS NULL THEN
+  IF v_business_name IS NULL THEN
     RETURN jsonb_build_object('success', false, 'message', 'Negocio no encontrado');
   END IF;
 
-  IF v_biz.deleted_at IS NOT NULL THEN
-    RETURN jsonb_build_object('success', false, 'message', 'El negocio ya está eliminado');
-  END IF;
-
-  UPDATE businesses SET deleted_at = now() WHERE id = p_business_id;
-
-  UPDATE business_memberships
-  SET status = 'disabled', disabled_reason = 'business_deleted'
-  WHERE business_id = p_business_id AND status = 'active';
-
-  GET DIAGNOSTICS v_members_affected = ROW_COUNT;
-
-  SELECT id, status INTO v_sub_id, v_old_sub_status FROM subscriptions WHERE business_id = p_business_id;
-
-  IF v_sub_id IS NOT NULL THEN
-    UPDATE subscriptions
-    SET status = 'canceled', notes = 'Negocio eliminado por admin: ' || trim(p_notes), updated_at = now()
-    WHERE id = v_sub_id;
-  END IF;
-
-  INSERT INTO blocked_users (user_id, reason, blocked_by, business_id, notes)
-  SELECT bm.user_id, 'business_deleted', v_admin_id, p_business_id, trim(p_notes)
+  -- Miembros que se quedarían sin ninguna otra membresía activa al borrar
+  -- este negocio: a esos se les borra la cuenta de acceso por completo más
+  -- abajo, para que el correo quede libre y puedan registrarse de cero.
+  SELECT array_agg(DISTINCT bm.user_id) INTO v_member_ids
   FROM business_memberships bm
   WHERE bm.business_id = p_business_id
-  ON CONFLICT (user_id) DO NOTHING;
+    AND NOT EXISTS (
+      SELECT 1 FROM business_memberships bm2
+      WHERE bm2.user_id = bm.user_id
+        AND bm2.business_id != p_business_id
+        AND bm2.status = 'active'
+    );
 
-  GET DIAGNOSTICS v_blocked_count = ROW_COUNT;
+  -- Borra el negocio de verdad: en cascada se lleva membresías, categorías,
+  -- productos, inventario, órdenes, pagos, cajas, movimientos, auditoría y
+  -- suscripción de este negocio (todas esas tablas tienen
+  -- business_id ... ON DELETE CASCADE). Esto debe ir ANTES de borrar las
+  -- cuentas de auth.users: mientras existan esas filas (created_by, etc.
+  -- referencian auth.users sin cascada), el borrado del usuario fallaría.
+  DELETE FROM businesses WHERE id = p_business_id;
 
-  INSERT INTO audit_logs (business_id, actor_user_id, action, entity, entity_id, metadata)
-  VALUES (
-    p_business_id, v_admin_id, 'delete_business', 'business', p_business_id,
-    jsonb_build_object('business_name', v_biz.name, 'members_disabled', v_members_affected, 'users_blocked', v_blocked_count, 'previous_sub_status', v_old_sub_status, 'notes', trim(p_notes))
-  );
+  -- Con el negocio ya fuera, borrar la cuenta de acceso de cada miembro que
+  -- se quedó sin ningún otro negocio. Si por algún motivo todavía queda
+  -- algo referenciándolo (ej. actividad vieja en otro negocio del que ya
+  -- lo habían sacado), se deja esa cuenta intacta en vez de tronar todo.
+  IF v_member_ids IS NOT NULL THEN
+    FOREACH v_user_id IN ARRAY v_member_ids LOOP
+      BEGIN
+        DELETE FROM auth.users WHERE id = v_user_id;
+        v_users_deleted := v_users_deleted + 1;
+      EXCEPTION WHEN OTHERS THEN
+        NULL;
+      END;
+    END LOOP;
+  END IF;
 
   RETURN jsonb_build_object(
     'success', true,
-    'message', format('Negocio "%s" eliminado. %s usuarios bloqueados.', v_biz.name, v_blocked_count),
-    'members_affected', v_members_affected,
-    'users_blocked', v_blocked_count
+    'message', format('Negocio "%s" eliminado por completo. %s cuenta(s) de acceso eliminadas.', v_business_name, v_users_deleted),
+    'users_deleted', v_users_deleted
   );
 END;
 $$;

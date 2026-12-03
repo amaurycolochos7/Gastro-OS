@@ -558,7 +558,7 @@ export default function AdminBusinessesPage() {
             type: 'delete',
             businessId,
             businessName,
-            warning: `Esto ELIMINARÁ "${businessName}" permanentemente. Se desactivarán todos los usuarios, se cancelará la suscripción y se bloqueará el acceso al sistema.`,
+            warning: `Esto ELIMINARÁ "${businessName}" de forma PERMANENTE e IRREVERSIBLE: se borran el negocio y todos sus datos (órdenes, pagos, inventario, etc.), y se borran por completo las cuentas de los usuarios que no tengan otro negocio activo — podrán registrarse de cero después si quieren. No hay "Restaurar" para esto.`,
             requiresNote: true,
             confirmLabel: 'Eliminar negocio',
             membersCount: biz.usage_users,
