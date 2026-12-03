@@ -5,7 +5,7 @@ import { LIMITS, checkReply, norm } from './guard'
 import { buildSchema, buildSystemPrompt, type ModelOutput } from './prompt'
 import {
     CONFIRM_ASK, CONFIRM_ASK_UPDATE, FALLBACK_REPLY, asksIngredients, cantChangeMessage, closingMessage, humanMessage, ingredientQuestion, missingFields, noServiceMessage,
-    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, asksWhere, openPoints, orderHash, pendingIngredientItems, pickupAvailable, pointsInfo, renderLlevas, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
+    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, asksWhere, openPoints, orderHash, pendingIngredientItems, pendingProposal, pickupAvailable, pointsInfo, proposalQuestion, renderLlevas, orderTotals, totalMessage, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
 } from './render'
 import type { BotSettings, ChatState, HistoryMsg, IngredientAnswer, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
 
@@ -154,7 +154,8 @@ export async function runTurn(args: {
     const userMessage = `${audioNote}${pushname ? `(Nombre del perfil de WhatsApp: ${pushname})\n` : ''}Cliente: ${userText}`
 
     const schema = buildSchema(menu)
-    const system = buildSystemPrompt({ businessName, settings, menu, state })
+    const known = input.known || null
+    const system = buildSystemPrompt({ businessName, settings, menu, state, known })
     const base: ModelMessage[] = [
         { role: 'system', content: system },
         ...history.slice(-MAX_HISTORY).map((h): ModelMessage => ({ role: h.role, content: h.content })),
@@ -199,6 +200,9 @@ export async function runTurn(args: {
 
     // ── Intents que se resuelven SIN usar el texto de la IA ──
     if (out.intent === 'abuse') return done([], [], 'abuse')
+
+    // «¿Cuánto es?» sin nada en el pedido no es una pregunta del total (puede ser una cuenta o un tema ajeno): se trata como fuera de tema.
+    if (out.intent === 'total_question' && state.items.length === 0 && !out.order.changes.some(c => c.action === 'add')) out.intent = 'off_topic'
 
     if (out.intent === 'off_topic') {
         state.offtopicStreak += 1
@@ -256,7 +260,9 @@ export async function runTurn(args: {
     if ((service === 'delivery' && settings.delivery) || (service === 'pickup' && settings.pickup)) state.serviceType = service
     const addr = cleanAddress(out.order.address || '')
     if (addr) state.address = addr
-    const name = cleanName(out.order.customer_name || '')
+    let name = cleanName(out.order.customer_name || '')
+    // La IA no puede «adivinar» el nombre guardado del cliente: solo vale si él lo dijo o si aceptó la propuesta.
+    if (name && known?.name && norm(name) === norm(known.name) && state.proposal !== 'name' && !norm(input.text).includes(norm(known.name.split(' ')[0] || '#'))) name = ''
     if (name) state.customerName = name
     if (out.order.pay_kind === 'exact') state.pay = { kind: 'exact', amount: 0 }
     else if (out.order.pay_kind === 'amount' && out.order.pay_amount > 0 && out.order.pay_amount <= 100000) {
@@ -269,10 +275,52 @@ export async function runTurn(args: {
         state.upsellAsked = true
     }
 
+    // Cliente registrado: lo que se le propuso confirmar (su dirección o su nombre guardados).
+    if (state.proposal === 'address' && !hasSent) {
+        if (!addr && !input.location && out.accepts_proposal && known?.addresses[0]) state.address = cleanAddress(known.addresses[0])
+        state.proposal = ''
+    } else if (state.proposal === 'name' && !hasSent) {
+        if (!name && out.accepts_proposal && known?.name) state.customerName = cleanName(known.name)
+        state.proposal = ''
+    }
+
     const hash = orderHash(state)
     const missing = missingFields(state, settings, menu)
     const changed = hash !== prevItemsHash
     if (prevStage === 'awaiting_confirmation' && hash !== prevHash) state.stage = 'chatting'
+
+    // ── «¿Cuánto sería?»: solo se le dice el total y se sigue con lo que toca (nunca el menú) ──
+    if (out.intent === 'total_question') {
+        if (state.items.length === 0) {
+            const msg = 'Todavía no llevas nada anotado. ¿Qué se te antoja?'
+            return done([msg], [msg], 'total_vacio')
+        }
+        const { total } = orderTotals(state, menu)
+        const tp: string[] = [totalMessage(total)]
+        const th: string[] = [tp[0]]
+        const push = (text: string, hist = text) => { tp.push(text); th.push(hist) }
+        if (state.stage === 'awaiting_confirmation') push(state.amending ? CONFIRM_ASK_UPDATE : CONFIRM_ASK)
+        else if (state.stage === 'chatting') {
+            const ingQ = ingredientQuestion(state, menu, settings)
+            if (ingQ) { state.ingAsked = true; push(ingQ) }
+            else if (settings.upsell && !state.upsellAsked) { state.upsellAsked = true; push(upsellQuestion(true)) }
+            else {
+                const kind = pendingProposal(state, settings, menu, known)
+                const q = nextQuestion(state, settings, menu, known)
+                if (q) {
+                    if (kind && known) { state.proposal = kind; if (kind === 'address') state.proposedAddr = true; else state.proposedName = true }
+                    push(q)
+                } else if (missing.length === 0 && state.items.length > 0) {
+                    state.stage = 'awaiting_confirmation'
+                    state.summaryHash = hash
+                    push(renderSummary(state, menu, openPoints(settings)), SUMMARY_MARK)
+                    push(state.amending ? CONFIRM_ASK_UPDATE : CONFIRM_ASK)
+                }
+            }
+        }
+        state.greeted = true
+        return done(tp, th, 'total')
+    }
 
     // ── Cliente confirma el resumen que ya vio ──
     if (out.customer_confirmed && prevStage === 'awaiting_confirmation' && hash === prevHash && !changed) {
@@ -388,9 +436,21 @@ ${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...(second ? [
     if (whereInfo && !llevas) { parts.push(whereInfo); historyParts.push(whereInfo) }
     if (notice) { parts.push(notice); historyParts.push(notice) }
     // Si la IA solo comentó y no hizo la pregunta que sigue, la pone el servidor (así el pedido no se estanca).
-    if (givingData && state.stage === 'chatting' && !parts.some(p => p.includes('?'))) {
-        const q = nextQuestion(state, settings, menu)
-        if (q && (!settings.upsell || state.upsellAsked)) { parts.push(q); historyParts.push(q) }
+    if (givingData && state.stage === 'chatting' && (!settings.upsell || state.upsellAsked)) {
+        const kind = pendingProposal(state, settings, menu, known)
+        if (kind && known) {
+            // Cliente registrado: se quita la pregunta que haya escrito la IA y se le confirma lo que ya tenemos guardado.
+            if (parts.length === historyParts.length) {
+                for (let i = parts.length - 1; i >= 0; i--) if (parts[i].includes('?')) { parts.splice(i, 1); historyParts.splice(i, 1) }
+            }
+            const q = proposalQuestion(kind, known)
+            parts.push(q); historyParts.push(q)
+            state.proposal = kind
+            if (kind === 'address') state.proposedAddr = true; else state.proposedName = true
+        } else if (!parts.some(p => p.includes('?'))) {
+            const q = nextQuestion(state, settings, menu, known)
+            if (q) { parts.push(q); historyParts.push(q) }
+        }
     }
     state.greeted = true
     return done(parts, historyParts, `ok:${out.intent}`)

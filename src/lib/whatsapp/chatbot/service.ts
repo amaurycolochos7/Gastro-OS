@@ -249,13 +249,21 @@ async function processTurn(q: Queue) {
     const callModel = openAiModel()
     if (!callModel) { log('falta OPENAI_API_KEY'); return }
 
-    const [menu, { data: biz }] = await Promise.all([
+    const [menu, { data: biz }, { data: cust }] = await Promise.all([
         loadMenu(db, q.businessId, settings),
         db.from('businesses').select('name').eq('id', q.businessId).maybeSingle(),
+        // ¿Ya es cliente? (se registra solo al guardar pedidos): se le confirma su nombre y su dirección en vez de preguntarlos.
+        db.from('customers').select('name, customer_addresses(address, reference, last_used_at)').eq('business_id', q.businessId).eq('phone', q.phone).maybeSingle(),
     ])
+    const rawAddrs = ((cust?.customer_addresses || []) as { address: string; reference: string | null; last_used_at: string | null }[])
+        .filter(a => a.address && a.address.trim())
+        .sort((a, b) => String(b.last_used_at || '').localeCompare(String(a.last_used_at || '')))
+    const known = cust
+        ? { name: String(cust.name || '').replace(/[^\p{L}\s.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30), addresses: rawAddrs.slice(0, 3).map(a => `${a.address.trim()}${a.reference && a.reference.trim() ? `, ${a.reference.trim()}` : ''}`.slice(0, 200)) }
+        : null
     const businessName = (biz?.name as string) || 'nuestro negocio'
 
-    const result = await runTurn({ businessName, settings, menu, state, history, input: { text, location, pushname, fromAudio }, callModel, now })
+    const result = await runTurn({ businessName, settings, menu, state, history, input: { text, location, pushname, fromAudio, known }, callModel, now })
     log(q.phone.slice(-4), result.reason, `mensajes=${result.parts.length}`, `tokens=${result.tokens}`)
     if (result.aiCalls > 0) {
         void db.rpc('wa_bot_usage_add', { p_business_id: q.businessId, p_day: day, p_tokens: result.tokens })

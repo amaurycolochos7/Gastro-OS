@@ -1,11 +1,11 @@
 // Instrucciones y formato de respuesta de la IA. La IA solo puede contestar con este JSON fijo (JSON Schema estricto):
 // elige productos por CÓDIGO del menú de hoy, nunca escribe precios y no tiene forma de salirse de los intents permitidos.
-import type { BotSettings, ChatState, Menu } from './types'
-import { ingredientList, missingFields, openPoints, pendingIngredientItems } from './render'
+import type { BotSettings, ChatState, KnownCustomer, Menu } from './types'
+import { ingredientList, missingFields, openPoints, pendingIngredientItems, pendingProposal } from './render'
 
 export const INTENTS = [
     'greeting', 'availability_question', 'menu_question', 'order_update', 'delivery_info', 'payment_info',
-    'anything_else_answer', 'confirm', 'human_request', 'goodbye', 'off_topic', 'abuse',
+    'anything_else_answer', 'total_question', 'confirm', 'human_request', 'goodbye', 'off_topic', 'abuse',
 ] as const
 export type Intent = (typeof INTENTS)[number]
 
@@ -15,7 +15,7 @@ export function buildSchema(menu: Menu): Record<string, unknown> {
     return {
         type: 'object',
         additionalProperties: false,
-        required: ['intent', 'replies', 'show_menu', 'menu_category', 'order', 'asked_anything_else', 'ingredients', 'ready_to_confirm', 'customer_confirmed'],
+        required: ['intent', 'replies', 'show_menu', 'menu_category', 'order', 'asked_anything_else', 'ingredients', 'accepts_proposal', 'ready_to_confirm', 'customer_confirmed'],
         properties: {
             intent: { type: 'string', enum: [...INTENTS] },
             replies: { type: 'array', items: { type: 'string' } },
@@ -49,6 +49,7 @@ export function buildSchema(menu: Menu): Record<string, unknown> {
             },
             asked_anything_else: { type: 'boolean' },
             ingredients: { type: 'string', enum: ['unanswered', 'all', 'custom'] },
+            accepts_proposal: { type: 'boolean' },
             ready_to_confirm: { type: 'boolean' },
             customer_confirmed: { type: 'boolean' },
         },
@@ -70,17 +71,20 @@ export type ModelOutput = {
     }
     asked_anything_else: boolean
     ingredients: 'unanswered' | 'all' | 'custom'
+    accepts_proposal: boolean
     ready_to_confirm: boolean
     customer_confirmed: boolean
 }
 
 /** Lo que toca hacer ahora, decidido por el servidor según lo que ya se sabe. Evita que la IA repita o se salte pasos. */
-export function nextStep(state: ChatState, settings: BotSettings, menu: Menu): string {
+export function nextStep(state: ChatState, settings: BotSettings, menu: Menu, known?: KnownCustomer | null): string {
     if (state.stage === 'awaiting_confirmation') return 'Ya se mandó el resumen: espera la respuesta del cliente (confirmar o pedir cambios).'
     if (state.stage === 'confirmed') return 'El pedido YA está confirmado y en cola en el local. Atiende lo que pida el cliente: si agrega productos, ponlos en order.items (suma al pedido y conserva lo que ya estaba) y confírmalo en una frase corta; el sistema le manda el resumen.'
     if (state.items.length === 0) return 'Resolver lo que el cliente preguntó y, si no ha pedido nada, preguntarle qué se le antoja.'
     if (pendingIngredientItems(state, menu, settings).length > 0) return `Preguntar si lo que pidió va con todos los ingredientes (${ingredientList(settings).join(', ')}) o si quiere quitarle alguno. Pon ingredients="unanswered" hasta que lo diga. No preguntes nada más en este turno.`
     if (settings.upsell && !state.upsellAsked) return 'En una frase confirma lo que anotaste y pregunta si desea agregar algo más. NO enumeres ni sugieras productos: el cliente ya tiene el menú. Pon asked_anything_else=true. No preguntes nada más en este turno.'
+    const kind = pendingProposal(state, settings, menu, known)
+    if (kind) return `El cliente ya está registrado: el SISTEMA le va a confirmar ${kind === 'address' ? 'su dirección guardada' : 'el nombre del pedido'}. No se lo preguntes tú: deja replies vacío o con un agradecimiento muy corto.`
     if (state.serviceType === 'unknown') return 'Preguntar si el pedido es para recoger o a domicilio (solo las opciones activas).'
     if (state.serviceType === 'delivery' && !state.address && !state.location) return 'Pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación.'
     if (!state.customerName) return 'Preguntar a nombre de quién va el pedido.'
@@ -88,8 +92,8 @@ export function nextStep(state: ChatState, settings: BotSettings, menu: Menu): s
     return 'Ya está todo: pon ready_to_confirm=true y deja replies vacío (el sistema manda el resumen).'
 }
 
-export function buildSystemPrompt(ctx: { businessName: string; settings: BotSettings; menu: Menu; state: ChatState }): string {
-    const { businessName, settings, menu, state } = ctx
+export function buildSystemPrompt(ctx: { businessName: string; settings: BotSettings; menu: Menu; state: ChatState; known?: KnownCustomer | null }): string {
+    const { businessName, settings, menu, state, known } = ctx
     const menuLines = menu.available.map(p => `${p.code} | ${p.categoryCode} ${p.categoryName} | ${p.name}${p.description ? ` (${p.description})` : ''}`).join('\n')
     const services = [settings.delivery ? 'a domicilio' : null, settings.pickup ? 'para recoger en el local' : null].filter(Boolean).join(' y ')
     const missing = missingFields(state, settings, menu)
@@ -144,6 +148,8 @@ CÓMO RESPONDER
 - Si el cliente mandó su ubicación, ya cuenta como dirección: no la pidas otra vez. Cuando la pidas di solo «ubicación» (nunca «ubicación de WhatsApp»).
 ${ingList.length ? `- INGREDIENTES: los productos que llevan «todo» van con: ${ingList.join(', ')}. Cuando el cliente pide uno de esos productos y no ha dicho nada de ingredientes, el sistema le pregunta si va con todos o sin alguno. Pon ingredients="all" SOLO si en este mensaje el cliente dice que sí/con todo/completo, o "custom" si pide quitar alguno (y pon en las notes de ese producto lo que quita, ej. "sin cebolla ni tomate"; usa solo ingredientes de la lista). En cualquier otro caso ingredients="unanswered". Si pregunta qué ingredientes lleva, contéstalo con esa lista.` : ''}
 - Copia las notes de los productos tal como aparecen en el pedido actual (no las pierdas). Si pide otra pieza igual de un producto que ya está, sube su cantidad en la MISMA línea; si la quiere distinta (ej. "sin cebolla"), agrega otra línea con sus notes.
+- Si el cliente YA tiene productos en el pedido y pregunta cuánto sería, cuánto es, cuánto va a ser o cuál es el total: intent="total_question", replies vacío y show_menu="none" (el sistema le dice el total). NUNCA mandes el menú ni precios por eso.
+- accepts_proposal=true SOLO si había una PROPUESTA PENDIENTE y el cliente la acepta (sí, esa, correcto, ándale). Si da otra dirección u otro nombre, ponlo en order.address u order.customer_name y accepts_proposal=false. En cualquier otro caso false.
 - ready_to_confirm=true SOLO cuando ya tienes todo lo necesario${settings.upsell ? ', ya preguntaste si quería algo más y contestó que no' : ''}. Entonces replies va vacío: el sistema manda el resumen.
 - No repitas lo que ya dijiste ni vuelvas a confirmar lo que ya anotaste: cada mensaje aporta algo nuevo. Si el cliente ya dio un dato, no lo pidas otra vez.
 ${points.length ? '- Si el cliente pregunta dónde están, dónde recoger el pedido o dónde pasar, díselo con los PUNTOS PARA RECOGER ABIERTOS HOY (nombre y descripción, tal cual), aunque lo pregunte junto con otras cosas: contesta todo en el mismo turno. Los puntos son móviles: no inventes direcciones ni horarios que no estén escritos.' : ''}
@@ -162,7 +168,9 @@ Pedido actual:
 ${current}
 Tipo de servicio: ${state.serviceType}. Domicilio: ${state.address || (state.location ? 'ubicación recibida' : 'no dado')}. Nombre: ${state.customerName || 'no dado'}. Pago: ${state.pay.kind === 'unknown' ? 'no dicho' : state.pay.kind === 'exact' ? 'exacto' : `con ${state.pay.amount}`}.
 Falta por saber: ${missing.length ? missing.join('; ') : 'nada'}.
-SIGUIENTE PASO (haz esto, salvo que el cliente pida otra cosa): ${nextStep(state, settings, menu)}
+${known ? 'Cliente REGISTRADO en el negocio (por su teléfono). El sistema le confirma su nombre y su dirección guardados: tú NO los preguntes ni los escribas; solo pon en order.customer_name y order.address lo que el cliente diga en SU mensaje.' : ''}
+${state.proposal ? `PROPUESTA PENDIENTE: se le preguntó si ${state.proposal === 'address' ? 'quiere que se lo lleven a su dirección guardada' : 'el pedido va a su nombre guardado'}. accepts_proposal=true si responde que sí; si da otro dato, ponlo en el campo correspondiente.` : ''}
+SIGUIENTE PASO (haz esto, salvo que el cliente pida otra cosa): ${nextStep(state, settings, menu, known)}
 ${settings.upsell ? `Ya preguntaste si quiere algo más: ${state.upsellAsked ? 'sí' : 'no'}.` : ''}
 ${state.greeted ? 'Ya saludaste.' : 'Todavía no has saludado.'} ${stageText}`
 }

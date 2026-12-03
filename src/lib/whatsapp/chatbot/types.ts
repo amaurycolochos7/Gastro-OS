@@ -109,6 +109,10 @@ export type ChatState = {
     upsellAsked: boolean
     /** Ya se le preguntó si el pedido lleva todos los ingredientes (y falta su respuesta). */
     ingAsked: boolean
+    /** Qué dato se le acaba de proponer confirmar con lo que ya tenemos guardado de él. */
+    proposal: '' | 'address' | 'name'
+    proposedAddr: boolean
+    proposedName: boolean
     /** Lo que ya se mandó al local (la solicitud o la orden): para saber qué agregó el cliente después. */
     sentItems: OrderItem[]
     /** El cliente está agregando cosas a un pedido que ya está en cola. */
@@ -132,7 +136,7 @@ export type ChatState = {
 
 export const emptyState = (): ChatState => ({
     stage: 'chatting', items: [], serviceType: 'unknown', address: '', location: null, customerName: '',
-    pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, ingAsked: false, sentItems: [], amending: false, waOrderId: '',
+    pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, ingAsked: false, proposal: '', proposedAddr: false, proposedName: false, sentItems: [], amending: false, waOrderId: '',
     greeted: false, menuAt: '', offtopicStreak: 0,
     summaryHash: '', confirmedAt: null, day: '', dayCalls: 0, seen: [],
 })
@@ -146,7 +150,12 @@ export type TurnInput = {
     pushname: string
     /** El texto viene de la transcripción de una nota de voz (puede traer errores de pronunciación). */
     fromAudio?: boolean
+    /** Cliente registrado con ese teléfono (nombre y direcciones guardadas), si lo hay. */
+    known?: KnownCustomer | null
 }
+
+/** Cliente que ya está registrado en el negocio (por su teléfono): lo que el bot puede confirmar en vez de preguntar. */
+export type KnownCustomer = { name: string; addresses: string[] }
 
 export type ModelMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 export type ModelCall = (messages: ModelMessage[], schema: Record<string, unknown>) => Promise<{ content: string; tokens: number }>

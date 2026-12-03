@@ -1,7 +1,7 @@
 // Mensajes que arma el SERVIDOR (no la IA): menú, resumen del pedido y avisos fijos.
 // Todos los precios y totales salen de aquí, calculados con los precios de la base.
 import { norm } from './guard'
-import type { BotSettings, ChatState, Menu, MenuProduct, OrderItem, PickupPoint } from './types'
+import type { BotSettings, ChatState, KnownCustomer, Menu, MenuProduct, OrderItem, PickupPoint } from './types'
 
 // Emojis por código (el proyecto no permite emojis escritos en el código de la interfaz).
 const E = {
@@ -173,9 +173,10 @@ export function upsellQuestion(withAck: boolean): string {
 }
 
 /** La siguiente pregunta del pedido, fija: se usa cuando la IA contesta pero se le olvida preguntar lo que sigue. */
-export function nextQuestion(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'> & IngSettings, menu?: Menu): string | null {
+export function nextQuestion(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'> & IngSettings, menu?: Menu, known?: KnownCustomer | null): string | null {
     if (state.items.length === 0) return null
     if (menu) { const q = ingredientQuestion(state, menu, settings); if (q) return q }
+    if (menu) { const kind = pendingProposal(state, settings, menu, known); if (kind && known) return proposalQuestion(kind, known) }
     if (state.serviceType === 'unknown') {
         return settings.delivery && settings.pickup ? '¿Tu pedido es para recoger en el local o a domicilio?'
             : settings.delivery ? '¿Tu pedido lo mandamos a domicilio?' : '¿Pasarías por tu pedido al local?'
@@ -232,6 +233,26 @@ export function productLabel(p: Pick<MenuProduct, 'name' | 'categoryName'>): str
     if (!bare || plain(p.name).includes(bare)) return `*${p.name}*`
     return `${singular.toLowerCase()} *${p.name}*`
 }
+
+// ── Cliente registrado: se confirma lo que ya tenemos en vez de preguntarlo de nuevo ──
+
+/** Qué dato toca proponerle confirmar ahora (null = se pregunta normal o no toca). Mismo orden que nextQuestion. */
+export function pendingProposal(state: ChatState, settings: Pick<BotSettings, 'delivery' | 'pickup' | 'askChange'> & IngSettings, menu: Menu, known: KnownCustomer | null | undefined): 'address' | 'name' | null {
+    if (!known || state.items.length === 0 || state.serviceType === 'unknown') return null
+    if (pendingIngredientItems(state, menu, settings).length > 0) return null
+    if (state.serviceType === 'delivery' && !state.address && !state.location) return known.addresses.length > 0 && !state.proposedAddr ? 'address' : null
+    if (!state.customerName) return known.name && !state.proposedName ? 'name' : null
+    return null
+}
+
+export function proposalQuestion(kind: 'address' | 'name', known: KnownCustomer): string {
+    return kind === 'address'
+        ? `¿Te lo llevamos a *${known.addresses[0]}*? Si es otra dirección, mándamela (o tu ubicación).`
+        : `Tu pedido queda a nombre de *${known.name}*. ¿Está bien? Si es a nombre de otra persona, dime cuál.`
+}
+
+/** Respuesta a «¿cuánto sería?»: solo el total del pedido que lleva. */
+export const totalMessage = (total: number) => `El total de tu pedido sería de *${moneyFull(total)}*.`
 
 export const CONFIRM_ASK_UPDATE = 'Si todo está bien, respóndeme *sí* y actualizo tu pedido. Si quieres cambiar algo, dime qué.'
 
