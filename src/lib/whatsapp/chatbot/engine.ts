@@ -251,6 +251,12 @@ ${MENU_MARK}`.trim(), ...menuParts.slice(1).map(() => MENU_MARK), ...replies.sli
     } else {
         parts.push(...replies); historyParts.push(...replies)
     }
+    if (notice) { parts.push(notice); historyParts.push(notice) }
+    // Si la IA solo comentó y no hizo la pregunta que sigue, la pone el servidor (así el pedido no se estanca).
+    if (givingData && state.stage === 'chatting' && !parts.some(p => p.includes('?'))) {
+        const q = nextQuestion(state, settings)
+        if (q && (!settings.upsell || state.upsellAsked)) { parts.push(q); historyParts.push(q) }
+    }
     state.greeted = true
     return done(parts, historyParts, `ok:${out.intent}`)
 }
