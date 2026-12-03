@@ -1137,13 +1137,17 @@ export default function POSPage() {
 
     if (!cashRegister) {
         return (
-            <div className="flex flex-col items-center justify-center" style={{ height: 'calc(100vh - 100px)' }}>
-                <div className="card text-center" style={{ maxWidth: 400 }}>
-                    <h2 className="text-xl font-bold mb-md">Sin turno abierto</h2>
-                    <p className="text-muted mb-md">Debes abrir tu turno de caja para poder cobrar</p>
-                    <a href="/dashboard/cash" className="btn btn-primary btn-lg">Ir a Caja</a>
+            <>
+                {/* Aunque no haya turno, los pedidos de WhatsApp avisan (se pueden aceptar y cobrar al abrir turno) */}
+                {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} onAccepted={loadOpenOrders} />}
+                <div className="flex flex-col items-center justify-center" style={{ height: 'calc(100vh - 100px)' }}>
+                    <div className="card text-center" style={{ maxWidth: 400 }}>
+                        <h2 className="text-xl font-bold mb-md">Sin turno abierto</h2>
+                        <p className="text-muted mb-md">Debes abrir tu turno de caja para poder cobrar</p>
+                        <a href="/dashboard/cash" className="btn btn-primary btn-lg">Ir a Caja</a>
+                    </div>
                 </div>
-            </div>
+            </>
         )
     }
 
