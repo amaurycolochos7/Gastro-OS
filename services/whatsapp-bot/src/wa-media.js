@@ -32,10 +32,10 @@ export const MEDIA_ERRORS = {
  * el mismo que el panel recibe en la lista de mensajes.
  * @returns {{ data?: string, mime?: string, filename?: string|null, size?: number, seconds?: number|null, error?: string, detail?: string }}
  */
-export async function downloadMediaFromStore(client, serializedId, { maxBytes = MAX_MEDIA_BYTES, timeoutMs = 60000 } = {}) {
+export async function downloadMediaFromStore(client, serializedId, { maxBytes = MAX_MEDIA_BYTES, timeoutMs = 60000, stepMs = 15000 } = {}) {
     if (!serializedId) return { error: 'sin_id' };
     if (!client?.pupPage?.evaluate) return { error: 'sin_pagina' };
-    return withTimeout(client.pupPage.evaluate(async (msgId, max) => {
+    return withTimeout(client.pupPage.evaluate(async (msgId, max, stepMs) => {
         const errors = [];
         const note = (tag, e) => errors.push(tag + ': ' + String((e && e.message) || e).slice(0, 110));
         try {
@@ -60,9 +60,12 @@ export async function downloadMediaFromStore(client, serializedId, { maxBytes = 
                 };
             };
 
+            // Cada paso tiene su propio tope: si WhatsApp Web deja uno colgado, se pasa al siguiente (antes uno colgado se comía todo el tiempo).
+            const lim = (p, ms, tag) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(tag + ' sin respuesta en ' + ms + ' ms')), ms))]);
+
             // Paso 1: que WhatsApp Web baje y descifre el archivo (llena msg.mediaData.mediaBlob).
             try {
-                if (msg.mediaData.mediaStage != 'RESOLVED') await msg.downloadMedia({ downloadEvenIfExpensive: true, rmrReason: 1 });
+                if (msg.mediaData.mediaStage != 'RESOLVED') await lim(msg.downloadMedia({ downloadEvenIfExpensive: true, rmrReason: 1 }), stepMs, 'downloadMedia');
             } catch (e) { note('downloadMedia', e); }
 
             // Estrategia B: el blob que ya dejó el propio mensaje.
@@ -96,7 +99,7 @@ export async function downloadMediaFromStore(client, serializedId, { maxBytes = 
                 ]) {
                     try {
                         if (typeof dm[fn] !== 'function') { errors.push(tag + ': no existe'); continue; }
-                        const buf = await dm[fn]({ ...base, ...extra });
+                        const buf = await lim(dm[fn]({ ...base, ...extra }), stepMs, tag);
                         const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
                         if (bytes.length) return done(bytes, tag);
                         errors.push(tag + ': vacío');
@@ -108,5 +111,5 @@ export async function downloadMediaFromStore(client, serializedId, { maxBytes = 
         } catch (e) {
             return { error: 'fallo', detail: String((e && e.message) || e).slice(0, 200) };
         }
-    }, serializedId, maxBytes), timeoutMs, 'descarga del archivo');
+    }, serializedId, maxBytes, stepMs), timeoutMs, 'descarga del archivo');
 }

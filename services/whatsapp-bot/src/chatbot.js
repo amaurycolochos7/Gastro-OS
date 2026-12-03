@@ -146,7 +146,7 @@ export async function forwardChatbot(session, msg) {
             if (seconds > CHATBOT_MAX_AUDIO_SECONDS) {
                 audio = { tooLong: true, seconds };
             } else {
-                const media = await session.downloadMedia(msg.from, msg.id._serialized);
+                const media = await session.downloadVoice(msg).catch((e) => { console.warn(`[chatbot] audio: ${e.message}`); return null; });
                 if (!media?.base64 || media.base64.length > CHATBOT_MAX_AUDIO_B64) audio = { failed: true };
                 else audio = { mimetype: String(media.mimetype || 'audio/ogg').slice(0, 60), base64: media.base64, seconds: media.seconds ?? (seconds || null) };
             }

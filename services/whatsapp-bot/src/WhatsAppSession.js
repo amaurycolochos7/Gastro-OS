@@ -805,6 +805,27 @@ class WhatsAppSession extends EventEmitter {
         return { success: true, messageId: result?.id?._serialized ?? null };
     }
 
+    /**
+     * Nota de voz para el bot de pedidos: rápido y sin respaldos lentos. Si no se puede, regresa null (el cliente recibe
+     * «no pude escucharlo» en vez de quedarse sin respuesta).
+     */
+    async downloadVoice(msg) {
+        this._assertReady();
+        const t0 = Date.now();
+        const r = await downloadMediaFromStore(this.client, msg.id._serialized, { timeoutMs: 30000, stepMs: 8000 }).catch((e) => ({ error: 'fallo', detail: e.message }));
+        if (r.data) { console.log(`[chatbot] audio bajado (${r.via || '?'}) en ${Date.now() - t0} ms`); return { mimetype: r.mime || 'audio/ogg', base64: r.data, seconds: r.seconds ?? null }; }
+        console.warn(`[chatbot] audio: descarga directa falló en ${Date.now() - t0} ms: ${r.error}${r.detail ? ` (${r.detail})` : ''}`);
+        // Respaldo: la librería, con el mismo mensaje que llegó (sin buscar en el historial).
+        try {
+            const media = await Promise.race([msg.downloadMedia(), new Promise((_, rej) => setTimeout(() => rej(new Error('tardó más de 15 s')), 15000))]);
+            if (media?.data) { console.log(`[chatbot] audio bajado (librería) en ${Date.now() - t0} ms`); return { mimetype: media.mimetype || 'audio/ogg', base64: media.data, seconds: null }; }
+            console.warn('[chatbot] audio: la librería no devolvió archivo');
+        } catch (e) {
+            console.warn(`[chatbot] audio: la librería también falló: ${e.message}`);
+        }
+        return null;
+    }
+
     /** Descarga el archivo de un mensaje (foto, nota de voz, video, documento...) para mostrarlo en el panel de soporte. Nunca se guarda en disco. */
     async downloadMedia(chatId, messageId) {
         this._assertReady();
