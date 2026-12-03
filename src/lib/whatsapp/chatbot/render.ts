@@ -119,13 +119,9 @@ export const offTopicMessage = (business: string) =>
 
 export const humanMessage = () => 'Claro, en un momento alguien del equipo te escribe por aquí.'
 
-/** «¿Algo más?» con sugerencias de categorías que todavía no pidió, tomadas del menú de hoy. */
-export function upsellQuestion(state: ChatState, menu: Menu, withAck: boolean): string {
-    const ordered = new Set(state.items.map(i => menu.byId.get(i.productId)?.categoryCode))
-    const picks = menu.categories.filter(c => !ordered.has(c.code) && c.products.length > 0).slice(0, 3).map(c => c.products[0].name)
-    const list = picks.length === 0 ? ''
-        : ` Tenemos también ${picks.length > 1 ? `${picks.slice(0, -1).join(', ')} y ${picks[picks.length - 1]}` : picks[0]}.`
-    return `${withAck ? '' : 'Anotado. '}¿Deseas agregar algo más a tu pedido?${list}`
+/** «¿Algo más?» sin volver a listar productos: el cliente ya tiene el menú. */
+export function upsellQuestion(withAck: boolean): string {
+    return `${withAck ? '' : 'Anotado. '}¿Deseas agregar algo más a tu pedido?`
 }
 
 /** La siguiente pregunta del pedido, fija: se usa cuando la IA contesta pero se le olvida preguntar lo que sigue. */

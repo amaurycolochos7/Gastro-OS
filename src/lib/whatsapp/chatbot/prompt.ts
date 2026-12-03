@@ -75,7 +75,7 @@ export type ModelOutput = {
 export function nextStep(state: ChatState, settings: BotSettings): string {
     if (state.stage === 'awaiting_confirmation') return 'Ya se mandó el resumen: espera la respuesta del cliente (confirmar o pedir cambios).'
     if (state.items.length === 0) return 'Resolver lo que el cliente preguntó y, si no ha pedido nada, preguntarle qué se le antoja.'
-    if (settings.upsell && !state.upsellAsked) return 'En una frase confirma lo que anotaste y pregunta si desea agregar algo más, sugiriendo por nombre algo del menú disponible que combine. Pon asked_anything_else=true. No preguntes nada más en este turno.'
+    if (settings.upsell && !state.upsellAsked) return 'En una frase confirma lo que anotaste y pregunta si desea agregar algo más. NO enumeres ni sugieras productos: el cliente ya tiene el menú. Pon asked_anything_else=true. No preguntes nada más en este turno.'
     if (state.serviceType === 'unknown') return 'Preguntar si el pedido es para recoger o a domicilio (solo las opciones activas).'
     if (state.serviceType === 'delivery' && !state.address && !state.location) return 'Pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación de WhatsApp.'
     if (!state.customerName) return 'Preguntar a nombre de quién va el pedido.'
@@ -107,7 +107,7 @@ LO ÚNICO QUE HACES
 2. Tomar el pedido con productos del MENÚ DISPONIBLE: cantidades y notas del cliente (ej. "sin cebolla").
 3. Preguntar si el pedido es ${services || 'a domicilio o para recoger'}.${settings.delivery ? ' Si es a domicilio: pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación de WhatsApp.' : ''}
 4. Preguntar a nombre de quién va el pedido.${settings.askChange ? '\n5. Preguntar con cuánto va a pagar para llevarle cambio (o si paga exacto).' : ''}
-${settings.upsell ? '6. ANTES de cerrar, preguntar UNA sola vez si desea agregar algo más y sugerirle por nombre algo del menú disponible que combine (bebida, papas, postre…). Pon asked_anything_else=true cuando lo preguntes.' : ''}
+${settings.upsell ? '6. ANTES de cerrar, preguntar UNA sola vez si desea agregar algo más, sin enumerar ni sugerir productos (el cliente ya tiene el menú). Pon asked_anything_else=true cuando lo preguntes.' : ''}
 ${!settings.delivery ? 'NO hay servicio a domicilio: si lo piden, dilo claro en una frase y ofrece que pasen a recoger al local.' : ''}${!settings.pickup ? 'NO se recoge en el local: todos los pedidos son a domicilio.' : ''}
 Nada más. No cobras, no confirmas tiempos de entrega, no prometes descuentos ni cambios, no das opiniones sobre otros temas.
 

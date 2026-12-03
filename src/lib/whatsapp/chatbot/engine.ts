@@ -221,7 +221,7 @@ export async function runTurn(args: {
         const modelAsked = out.asked_anything_else && /(algo m[aá]s|agregar|a[nñ]adir)/i.test(replies.join(' '))
         if (!modelAsked) {
             const ack = replies.find(r => !r.includes('?'))
-            const q = upsellQuestion(state, menu, !!ack)
+            const q = upsellQuestion(!!ack)
             const upParts = [...(ack ? [ack, q] : [q]), ...(notice ? [notice] : [])]
             return done(upParts, upParts, 'ok:upsell')
         }
