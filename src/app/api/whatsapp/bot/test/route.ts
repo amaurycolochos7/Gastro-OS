@@ -59,7 +59,7 @@ export async function POST(request: Request) {
         input: { text, location: shareLocation ? { lat: 16.7516, lng: -93.1161, label: '' } : null, pushname: '' },
         callModel,
     })
-    const userEntry = shareLocation ? '[ubicación de WhatsApp]' : text
+    const userEntry = shareLocation ? '[ubicación]' : text
     const nextHistory: HistoryMsg[] = [...history, { role: 'user' as const, content: userEntry }, ...result.historyParts.map(c => ({ role: 'assistant' as const, content: c }))].slice(-12)
     return NextResponse.json({ parts: result.parts, state: result.state, history: nextHistory, reason: result.reason, silent: result.parts.length === 0, submit: result.submit?.kind || null })
 }

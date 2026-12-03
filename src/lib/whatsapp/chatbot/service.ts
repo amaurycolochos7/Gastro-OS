@@ -161,7 +161,7 @@ async function processTurn(q: Queue) {
     const text = items.map(i => i.text).filter(Boolean).join('\n').slice(0, 600)
     const location = [...items].reverse().find(i => i.location)?.location || null
     const pushname = [...items].reverse().find(i => i.name)?.name || ''
-    const userHistory = [text, location ? '[ubicación de WhatsApp]' : ''].filter(Boolean).join(' ').slice(0, 300)
+    const userHistory = [text, location ? '[ubicación]' : ''].filter(Boolean).join(' ').slice(0, 300)
 
     const save = async (patch: { pausedUntil?: Date | null } = {}) => {
         if (patch.pausedUntil !== undefined) pausedUntil = patch.pausedUntil

@@ -5,7 +5,7 @@ import { LIMITS, checkReply, norm } from './guard'
 import { buildSchema, buildSystemPrompt, type ModelOutput } from './prompt'
 import {
     CONFIRM_ASK, CONFIRM_ASK_UPDATE, FALLBACK_REPLY, asksIngredients, cantChangeMessage, closingMessage, humanMessage, ingredientQuestion, missingFields, noServiceMessage,
-    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, orderHash, pendingIngredientItems, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
+    bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, orderHash, pendingIngredientItems, renderLlevas, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
 } from './render'
 import type { BotSettings, ChatState, HistoryMsg, IngredientAnswer, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
 
@@ -14,7 +14,6 @@ const MAX_LINE_QTY = 30
 const MAX_TOTAL_QTY = 60
 export const MENU_MARK = '[menú enviado al cliente]'
 const SUMMARY_MARK = '[resumen del pedido enviado al cliente]'
-const CANCEL = /\b(cancel\w*|mejor no|ya no|quita\w* todo|borra\w*|empez\w* de nuevo|nada)\b/i
 
 export const cleanName = (s: string) =>
     s.replace(/[^\p{L}\s.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30)
@@ -24,30 +23,57 @@ const cleanAddress = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 200)
 const silent = (state: ChatState, reason: string, extra: Partial<TurnResult> = {}): TurnResult =>
     ({ parts: [], historyParts: [], state, pauseMinutes: 0, reason, tokens: 0, aiCalls: 0, ...extra })
 
-function mergeItems(prev: OrderItem[], out: ModelOutput['order']['items'], menu: Menu, customerText: string): { items: OrderItem[]; overLimit: boolean } {
-    const merged = new Map<string, OrderItem>()
-    let total = 0
+type Change = ModelOutput['order']['changes'][number]
+
+/** Palabras con las que el cliente pide QUITAR o REEMPLAZAR algo. Sin ellas, la IA no puede borrar nada del pedido. */
+const REMOVE_WORDS = /(quit|elimin|borr|cancel|ya no|mejor no|no quiero|olvid|cambia|cambio|en lugar|en vez|mejor |solo |solamente|nada mas)/
+
+/**
+ * Aplica los CAMBIOS que entendió la IA sobre el pedido que ya hay. La IA nunca manda el pedido completo:
+ * lo que el cliente no mencionó se queda igual. Quitar o bajar algo solo procede si el cliente lo pidió con palabras.
+ */
+function applyChanges(prev: OrderItem[], changes: Change[], menu: Menu, customerText: string): { items: OrderItem[]; overLimit: boolean } {
+    const mayRemove = REMOVE_WORDS.test(norm(customerText))
+    const lines: OrderItem[] = prev.map(i => ({ ...i }))
     let overLimit = false
-    for (const it of out) {
-        const p = menu.byCode.get(it.code)
+    for (const ch of Array.isArray(changes) ? changes : []) {
+        const p = menu.byCode.get(ch.code)
         if (!p) continue
-        const asked = Math.round(Number(it.quantity) || 1)
-        if (asked > MAX_LINE_QTY) overLimit = true
-        const quantity = Math.max(1, Math.min(MAX_LINE_QTY, asked))
-        const notes = cleanNotes(it.notes || '')
-        const key = `${p.id}|${notes}`
-        const cur = merged.get(key)
-        const next = Math.min(MAX_LINE_QTY, (cur?.quantity || 0) + quantity)
-        const delta = next - (cur?.quantity || 0)
-        if (total + delta > MAX_TOTAL_QTY) { overLimit = true; continue }
-        total += delta
-        // Lo que el cliente ya contestó de ingredientes se conserva (por línea; si la IA soltó las notas, por producto).
-        const before = prev.find(x => x.productId === p.id && x.notes === notes) || (notes === '' ? prev.find(x => x.productId === p.id) : undefined)
-        merged.set(key, { productId: p.id, quantity: next, notes, ing: cur?.ing || before?.ing || '' })
+        const qty = Math.round(Number(ch.quantity) || 0)
+        const notes = cleanNotes(ch.notes || '')
+        const same = lines.filter(l => l.productId === p.id)
+        if (ch.action === 'add' || (ch.action === 'set' && same.length === 0)) {
+            const q = Math.max(1, qty)
+            const line = lines.find(l => l.productId === p.id && l.notes === notes)
+            if (q > MAX_LINE_QTY || (line && line.quantity + q > MAX_LINE_QTY)) { overLimit = true; continue }
+            if (line) line.quantity += q
+            else lines.push({ productId: p.id, quantity: q, notes, ing: '' })
+        } else if (ch.action === 'set') {
+            const q = Math.max(1, qty)
+            if (q > MAX_LINE_QTY) { overLimit = true; continue }
+            const line = same.find(l => l.notes === notes) || same[0]
+            line.quantity = q
+        } else if (ch.action === 'note') {
+            const line = same.length === 1 ? same[0] : same.find(l => !l.notes)
+            if (line && notes) { line.notes = notes; line.ing = '' }
+        } else if (ch.action === 'remove') {
+            if (!mayRemove) continue
+            const target = same.find(l => l.notes === notes) || same[0]
+            if (qty > 0 && target.quantity > qty) target.quantity -= qty
+            else if (qty > 0) lines.splice(lines.indexOf(target), 1)
+            else for (const l of same) lines.splice(lines.indexOf(l), 1)
+        }
     }
-    // La IA nunca borra el pedido por su cuenta: solo si el cliente lo pidió.
-    if (merged.size === 0 && prev.length > 0 && !CANCEL.test(customerText)) return { items: prev, overLimit }
-    return { items: [...merged.values()], overLimit }
+    // Líneas iguales se juntan (mismo producto y nota).
+    const merged = new Map<string, OrderItem>()
+    for (const l of lines) {
+        const key = `${l.productId}|${l.notes}`
+        const cur = merged.get(key)
+        if (cur) { cur.quantity += l.quantity; cur.ing = cur.ing || l.ing } else merged.set(key, { ...l })
+    }
+    const items = [...merged.values()]
+    if (items.some(i => i.quantity > MAX_LINE_QTY) || items.reduce((s, i) => s + i.quantity, 0) > MAX_TOTAL_QTY) overLimit = true
+    return { items, overLimit }
 }
 
 /** Separa la pregunta final de un mensaje: «Hola, bienvenido. ¿Qué se te antoja?» → saludo + pregunta. */
@@ -84,7 +110,7 @@ const INGREDIENT_WORDS = /\b(todo|todos|toda|completa|completo|ingrediente\w*|si
 function parseOutput(content: string): ModelOutput | null {
     try {
         const o = JSON.parse(content) as ModelOutput
-        if (!o || typeof o !== 'object' || !Array.isArray(o.replies) || !o.order || !Array.isArray(o.order.items)) return null
+        if (!o || typeof o !== 'object' || !Array.isArray(o.replies) || !o.order || !Array.isArray(o.order.changes)) return null
         return o
     } catch {
         return null
@@ -119,7 +145,7 @@ export async function runTurn(args: {
 
     const userText = [
         input.text,
-        input.location ? '[El cliente envió su ubicación de WhatsApp]' : '',
+        input.location ? '[El cliente envió su ubicación]' : '',
     ].filter(Boolean).join('\n')
     const pushname = input.pushname.replace(/[^\p{L}\s]/gu, '').trim().slice(0, 25)
     const userMessage = `${pushname ? `(Nombre del perfil de WhatsApp: ${pushname})\n` : ''}Cliente: ${userText}`
@@ -187,7 +213,7 @@ export async function runTurn(args: {
 
     // ── Aplicar lo que la IA entendió del pedido (todo validado contra el menú y los ajustes) ──
     const itemsBefore = JSON.stringify(state.items)
-    const merged = mergeItems(state.items, out.order.items, menu, input.text)
+    const merged = applyChanges(state.items, out.order.changes, menu, input.text)
     if (merged.overLimit) {
         // Pedido enorme: no se anota nada de esta petición y lo ve una persona (el texto de la IA podría decir otra cantidad).
         const msg = bigOrderMessage()
@@ -280,13 +306,20 @@ export async function runTurn(args: {
     const orderGrewWithMenu = itemsChanged && out.show_menu === 'full'
     const replies = out.replies.map(r => String(r).trim()).filter(Boolean).filter(r => !(orderGrewWithMenu && /men[uú]/i.test(r))).slice(0, 3)
 
+    // Cuando el pedido cambió, lo que se le confirma al cliente lo escribe el servidor con lo que de verdad quedó anotado
+    // (no lo que la IA diga que anotó). Solo se conservan sus avisos de «hoy no tenemos…».
+    const NO_STOCK = /(no (tenemos|hay|contamos|manejamos)|hoy no)/i
+    const llevas = itemsChanged && state.items.length > 0
+        ? [renderLlevas(state, menu), ...replies.filter(r => !r.includes('?') && NO_STOCK.test(r))]
+        : null
+
     // Ingredientes: la pregunta la pone el servidor (con la lista del dueño), una vez; si el cliente contesta otra cosa, se retoma abajo.
     const ingQ = ingredientQuestion(state, menu, settings)
     if (ingQ && !state.ingAsked && state.stage === 'chatting') {
         state.ingAsked = true
         state.greeted = true
         const ack = replies.find(r => !r.includes('?'))
-        const ingParts = [...(ack ? [ack, ingQ] : [ingQ]), ...(notice ? [notice] : [])]
+        const ingParts = [...(llevas || (ack ? [ack] : [])), ingQ, ...(notice ? [notice] : [])]
         return done(ingParts, ingParts, 'ok:ingredientes')
     }
 
@@ -296,9 +329,9 @@ export async function runTurn(args: {
         state.greeted = true
         const modelAsked = out.asked_anything_else && /(algo m[aá]s|agregar|a[nñ]adir)/i.test(replies.join(' '))
         if (!modelAsked) {
-            const ack = replies.find(r => !r.includes('?'))
+            const ack = llevas ? 'x' : replies.find(r => !r.includes('?'))
             const q = upsellQuestion(!!ack)
-            const upParts = [...(ack ? [ack, q] : [q]), ...(notice ? [notice] : [])]
+            const upParts = [...(llevas || (ack ? [ack] : [])), q, ...(notice ? [notice] : [])]
             return done(upParts, upParts, 'ok:upsell')
         }
     }
@@ -320,6 +353,8 @@ export async function runTurn(args: {
         replies.length = 0
         replies.push(...(rest.length ? rest : [menuAlreadySent()]))
     }
+
+    if (llevas && menuParts.length === 0) replies.splice(0, replies.length, ...llevas, ...replies.filter(r => r.includes('?')))
 
     if (replies.length === 0 && menuParts.length === 0) {
         const msg = missing.length && state.items.length > 0 ? `Para seguir con tu pedido, ¿me dices ${missing[0]}?` : FALLBACK_REPLY

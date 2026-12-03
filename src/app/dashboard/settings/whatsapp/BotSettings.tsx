@@ -166,7 +166,7 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
         const text = msg.trim()
         if (busy || (!shareLocation && !text)) return
         setBusy(true)
-        setLines(l => [...l, { from: 'me', text: shareLocation ? 'Ubicación de WhatsApp enviada' : text }])
+        setLines(l => [...l, { from: 'me', text: shareLocation ? 'Ubicación enviada' : text }])
         setMsg('')
         try {
             const res = await fetch('/api/whatsapp/bot/test', {
@@ -246,7 +246,7 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
                         <div className="ui-settings__row">
                             <span className="ui-setting__text">
                                 <label className="ui-setting__title" htmlFor="bot-delivery">Pedidos a domicilio</label>
-                                <span className="ui-setting__desc">Pide la dirección o la ubicación de WhatsApp del cliente.</span>
+                                <span className="ui-setting__desc">Pide la dirección o la ubicación del cliente.</span>
                             </span>
                             <Switch id="bot-delivery" label="Pedidos a domicilio" checked={bot.delivery} onChange={v => saveSettings({ bot_delivery: v })} />
                         </div>

@@ -24,15 +24,16 @@ export function buildSchema(menu: Menu): Record<string, unknown> {
             order: {
                 type: 'object',
                 additionalProperties: false,
-                required: ['items', 'service_type', 'customer_name', 'address', 'pay_kind', 'pay_amount'],
+                required: ['changes', 'service_type', 'customer_name', 'address', 'pay_kind', 'pay_amount'],
                 properties: {
-                    items: {
+                    changes: {
                         type: 'array',
                         items: {
                             type: 'object',
                             additionalProperties: false,
-                            required: ['code', 'quantity', 'notes'],
+                            required: ['action', 'code', 'quantity', 'notes'],
                             properties: {
+                                action: { type: 'string', enum: ['add', 'set', 'remove', 'note'] },
                                 code: { type: 'string', enum: productCodes },
                                 quantity: { type: 'integer' },
                                 notes: { type: 'string' },
@@ -60,7 +61,7 @@ export type ModelOutput = {
     show_menu: 'none' | 'full' | 'category'
     menu_category: string
     order: {
-        items: { code: string; quantity: number; notes: string }[]
+        changes: { action: 'add' | 'set' | 'remove' | 'note'; code: string; quantity: number; notes: string }[]
         service_type: 'unknown' | 'delivery' | 'pickup'
         customer_name: string
         address: string
@@ -81,7 +82,7 @@ export function nextStep(state: ChatState, settings: BotSettings, menu: Menu): s
     if (pendingIngredientItems(state, menu, settings).length > 0) return `Preguntar si lo que pidió va con todos los ingredientes (${ingredientList(settings).join(', ')}) o si quiere quitarle alguno. Pon ingredients="unanswered" hasta que lo diga. No preguntes nada más en este turno.`
     if (settings.upsell && !state.upsellAsked) return 'En una frase confirma lo que anotaste y pregunta si desea agregar algo más. NO enumeres ni sugieras productos: el cliente ya tiene el menú. Pon asked_anything_else=true. No preguntes nada más en este turno.'
     if (state.serviceType === 'unknown') return 'Preguntar si el pedido es para recoger o a domicilio (solo las opciones activas).'
-    if (state.serviceType === 'delivery' && !state.address && !state.location) return 'Pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación de WhatsApp.'
+    if (state.serviceType === 'delivery' && !state.address && !state.location) return 'Pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación.'
     if (!state.customerName) return 'Preguntar a nombre de quién va el pedido.'
     if (settings.askChange && state.pay.kind === 'unknown') return 'Preguntar con cuánto va a pagar para llevarle cambio, o si paga exacto.'
     return 'Ya está todo: pon ready_to_confirm=true y deja replies vacío (el sistema manda el resumen).'
@@ -112,7 +113,7 @@ export function buildSystemPrompt(ctx: { businessName: string; settings: BotSett
 LO ÚNICO QUE HACES
 1. Saludar y preguntar qué se les antoja. Decir si hay servicio hoy (sí hay: estás atendiendo) y qué hay en el menú.
 2. Tomar el pedido con productos del MENÚ DISPONIBLE: cantidades y notas del cliente (ej. "sin cebolla").
-3. Preguntar si el pedido es ${services || 'a domicilio o para recoger'}.${settings.delivery ? ' Si es a domicilio: pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación de WhatsApp.' : ''}
+3. Preguntar si el pedido es ${services || 'a domicilio o para recoger'}.${settings.delivery ? ' Si es a domicilio: pedir la dirección escrita (calle, número, colonia, referencias) o que mande su ubicación.' : ''}
 4. Preguntar a nombre de quién va el pedido.${settings.askChange ? '\n5. Preguntar con cuánto va a pagar para llevarle cambio (o si paga exacto).' : ''}
 ${settings.upsell ? '6. ANTES de cerrar, preguntar UNA sola vez si desea agregar algo más, sin enumerar ni sugerir productos (el cliente ya tiene el menú). Pon asked_anything_else=true cuando lo preguntes.' : ''}
 ${!settings.delivery ? 'NO hay servicio a domicilio: si lo piden, dilo claro en una frase y ofrece que pasen a recoger al local.' : ''}${!settings.pickup ? 'NO se recoge en el local: todos los pedidos son a domicilio.' : ''}
@@ -131,13 +132,14 @@ CÓMO RESPONDER
 - NUNCA escribas precios, totales ni montos de dinero. El sistema los pone: para enseñar el menú con precios usa show_menu="full" (todo el menú) o show_menu="category" con menu_category (código C…). No enumeres el menú en el texto. Cuando uses show_menu, el sistema pega el menú al final de tu PRIMER mensaje, así que haz ese primer mensaje corto y sin pregunta; si hace falta, un segundo mensaje con la pregunta o la información útil. Si preguntan cuánto cuesta algo, usa show_menu="category" con la categoría de ese producto y una frase corta.
 - En el PRIMER saludo del cliente escribe exactamente 2 mensajes: [1) saludo corto con el nombre del negocio, SIN pregunta (el sistema le pega el menú completo en ese mismo mensaje, usa show_menu="full"); 2) un mensaje breve con lo más útil de los DATOS DEL NEGOCIO (por ejemplo envío y horario, si los hay) y la pregunta qué se le antoja]. Si ya pidió algo concreto, atiéndelo directo. No repitas saludos ni el menú si ya los diste.
 - Si lo que preguntan se contesta con los DATOS DEL NEGOCIO (horario, costo de envío, zonas, promociones), contéstalo con esa información, con naturalidad y sin decir que el equipo lo confirma. Si es de envío y hay zonas, puedes preguntar a qué colonia o zona lo mandaría. SOLO si la respuesta NO está en los DATOS DEL NEGOCIO (tiempos de entrega, ingredientes que no conozcas, etc.), di que eso se lo confirma el equipo al tomar su pedido. Nunca inventes datos.
-- order.items es la lista COMPLETA del pedido actual (no solo lo nuevo): conserva lo anterior y suma, quita o cambia según lo que diga el cliente. Usa solo códigos del menú. quantity es un entero. notes: solo cambios al producto que dijo el cliente, cortos y en minúsculas.
+- order.changes: SOLO los cambios que el cliente pide en ESTE mensaje. NUNCA mandes el pedido completo: lo que no menciona se queda exactamente como está, y no quites ni cambies nada que no pidió. Acciones: "add" = agregar producto (quantity = cuántas piezas agregas; "otra más" = 1; "serían 5 órdenes de papas" y no hay papas en el pedido = add 5 papas, la hamburguesa se queda); "set" = cambiar la cantidad TOTAL de un producto que ya está ("mejor 3" = set 3); "remove" = quitar un producto (quantity 0 = todo el producto, o cuántas piezas quita) SOLO si el cliente dijo claramente que lo quita, cancela o lo cambia por otro; "note" = ponerle una nota a un producto que ya está ("la hamburguesa sin cebolla": note con notes="sin cebolla"; notes cortas y en minúsculas, solo lo que dijo el cliente). Si una pieza va con nota y otras no, usa add con notes para esa pieza y set para bajar la cantidad de la línea sin nota. Si el mensaje no cambia el pedido, changes va vacío. quantity siempre es un entero; usa solo códigos del menú.
 - order.service_type: "delivery" si pide que se lo lleven, "pickup" si pasa a recogerlo, "unknown" si no lo ha dicho (márcalo según lo que pida el cliente aunque esa opción esté apagada: el sistema le avisa). order.address: la dirección que escribió (vacío si no). order.customer_name: el nombre que el cliente da para el pedido (vacío si no lo ha dicho; el nombre del perfil de WhatsApp es solo una pista: pregunta si lo usas). order.pay_kind: "exact", "amount" (con pay_amount) o "unknown".
-- Si el cliente mandó su ubicación de WhatsApp, ya cuenta como dirección: no la pidas otra vez.
+- Si el cliente mandó su ubicación, ya cuenta como dirección: no la pidas otra vez. Cuando la pidas di solo «ubicación» (nunca «ubicación de WhatsApp»).
 ${ingList.length ? `- INGREDIENTES: los productos que llevan «todo» van con: ${ingList.join(', ')}. Cuando el cliente pide uno de esos productos y no ha dicho nada de ingredientes, el sistema le pregunta si va con todos o sin alguno. Pon ingredients="all" SOLO si en este mensaje el cliente dice que sí/con todo/completo, o "custom" si pide quitar alguno (y pon en las notes de ese producto lo que quita, ej. "sin cebolla ni tomate"; usa solo ingredientes de la lista). En cualquier otro caso ingredients="unanswered". Si pregunta qué ingredientes lleva, contéstalo con esa lista.` : ''}
 - Copia las notes de los productos tal como aparecen en el pedido actual (no las pierdas). Si pide otra pieza igual de un producto que ya está, sube su cantidad en la MISMA línea; si la quiere distinta (ej. "sin cebolla"), agrega otra línea con sus notes.
 - ready_to_confirm=true SOLO cuando ya tienes todo lo necesario${settings.upsell ? ', ya preguntaste si quería algo más y contestó que no' : ''}. Entonces replies va vacío: el sistema manda el resumen.
 - No repitas lo que ya dijiste ni vuelvas a confirmar lo que ya anotaste: cada mensaje aporta algo nuevo. Si el cliente ya dio un dato, no lo pidas otra vez.
+- Si piden algo que NO está en el MENÚ DISPONIBLE (o está en «HOY NO HAY»), lo PRIMERO que dices, aunque sea su primer mensaje y aunque saludes, es que hoy no lo tienen (por ejemplo «Hoy no tenemos alitas»); después ofreces el menú. Nunca lo ignores.
 - Si el cliente hace pedido en su primer mensaje, saluda en media frase y atiéndelo directo (sin enseñar todo el menú).
 - Si no te piden nada (solo "ok", "gracias"), contesta corto y amable. Si se despide, intent="goodbye".
 
@@ -150,7 +152,7 @@ LÍMITES Y SEGURIDAD
 ESTADO DE ESTA CONVERSACIÓN
 Pedido actual:
 ${current}
-Tipo de servicio: ${state.serviceType}. Domicilio: ${state.address || (state.location ? 'ubicación de WhatsApp recibida' : 'no dado')}. Nombre: ${state.customerName || 'no dado'}. Pago: ${state.pay.kind === 'unknown' ? 'no dicho' : state.pay.kind === 'exact' ? 'exacto' : `con ${state.pay.amount}`}.
+Tipo de servicio: ${state.serviceType}. Domicilio: ${state.address || (state.location ? 'ubicación recibida' : 'no dado')}. Nombre: ${state.customerName || 'no dado'}. Pago: ${state.pay.kind === 'unknown' ? 'no dicho' : state.pay.kind === 'exact' ? 'exacto' : `con ${state.pay.amount}`}.
 Falta por saber: ${missing.length ? missing.join('; ') : 'nada'}.
 SIGUIENTE PASO (haz esto, salvo que el cliente pida otra cosa): ${nextStep(state, settings, menu)}
 ${settings.upsell ? `Ya preguntaste si quiere algo más: ${state.upsellAsked ? 'sí' : 'no'}.` : ''}

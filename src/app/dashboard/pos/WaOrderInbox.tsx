@@ -167,7 +167,7 @@ export function WaOrderInbox({ supabase, businessId, onAccepted }: {
                                     <p className="wa-req__line">
                                         <Icon name="pin" size={16} />
                                         <span>
-                                            {req.address || 'Ubicación de WhatsApp'}
+                                            {req.address || 'Ubicación enviada por el cliente'}
                                             {req.location_lat != null && req.location_lng != null && (
                                                 <> · <a className="wa-req__link" href={`https://maps.google.com/?q=${Number(req.location_lat)},${Number(req.location_lng)}`} target="_blank" rel="noopener noreferrer">Abrir mapa</a></>
                                             )}

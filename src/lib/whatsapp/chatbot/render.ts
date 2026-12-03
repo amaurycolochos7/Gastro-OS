@@ -47,6 +47,20 @@ export function renderMenu(menu: Menu, businessName: string, categoryCode?: stri
     return out
 }
 
+/** «Grande» en la categoría «Hamburguesa» = «Hamburguesa Grande»; si el nombre ya dice la categoría, se deja igual. */
+export function displayName(p: Pick<MenuProduct, 'name' | 'categoryName'>): string {
+    const cat = p.categoryName.trim()
+    const singular = cat.length > 4 && /s$/i.test(cat) ? cat.slice(0, -1) : cat
+    if (!cat || cat === 'Otros' || norm(p.name).includes(norm(singular))) return p.name
+    return `${cat} ${p.name}`
+}
+
+/** Lo que el sistema tiene anotado, para que el cliente lo vea: no depende de lo que la IA diga que anotó. */
+export function renderLlevas(state: Pick<ChatState, 'items'>, menu: Menu): string {
+    const { lines } = orderTotals(state, menu)
+    return `${E.check} Anotado. Llevas en tu pedido:\n` + lines.map(l => `${E.bullet} ${l.quantity} × ${l.name}${l.notes ? ` _(${l.notes})_` : ''}`).join('\n')
+}
+
 export type Totals = { lines: { name: string; quantity: number; notes: string; amount: number }[]; total: number }
 
 /** Texto de la nota de una línea para el cliente y para la orden: «con todo», «sin cebolla»… */
@@ -65,7 +79,7 @@ export function orderTotals(state: Pick<ChatState, 'items'>, menu: Menu): Totals
         const key = `${p.id}|${note}`
         const cur = byKey.get(key)
         if (cur) { cur.quantity += it.quantity; cur.amount = Math.round((cur.amount + amount) * 100) / 100; continue }
-        const line = { name: p.name, quantity: it.quantity, notes: note, amount }
+        const line = { name: displayName(p), quantity: it.quantity, notes: note, amount }
         byKey.set(key, line)
         lines.push(line)
     }
@@ -84,7 +98,7 @@ export function renderSummary(state: ChatState, menu: Menu): string {
     if (state.serviceType === 'delivery') {
         where.push(`${E.scooter} *A domicilio*`)
         if (state.address) where.push(`${E.pin} ${state.address}`)
-        if (state.location) where.push(`${E.pin} Ubicación de WhatsApp recibida`)
+        if (state.location) where.push(`${E.pin} Ubicación recibida`)
     } else if (state.serviceType === 'pickup') {
         where.push(`${E.bag} *Para recoger en el local*`)
     }
@@ -104,7 +118,7 @@ export function missingFields(state: ChatState, settings: Pick<BotSettings, 'del
     if (state.items.length === 0) m.push('productos')
     if (menu && pendingIngredientItems(state, menu, settings).length > 0) m.push('si lo quiere con todos los ingredientes o sin alguno')
     if (state.serviceType === 'unknown') m.push('si es a domicilio o para recoger')
-    if (state.serviceType === 'delivery' && !state.address && !state.location) m.push('domicilio (dirección escrita o ubicación de WhatsApp)')
+    if (state.serviceType === 'delivery' && !state.address && !state.location) m.push('domicilio (dirección escrita o ubicación)')
     if (!state.customerName) m.push('nombre para el pedido')
     if (settings.askChange && state.pay.kind === 'unknown') m.push('con cuánto paga (para llevar cambio) o si es pago exacto')
     return m
@@ -142,7 +156,7 @@ export function nextQuestion(state: ChatState, settings: Pick<BotSettings, 'deli
         return settings.delivery && settings.pickup ? '¿Tu pedido es para recoger en el local o a domicilio?'
             : settings.delivery ? '¿Tu pedido lo mandamos a domicilio?' : '¿Pasarías por tu pedido al local?'
     }
-    if (state.serviceType === 'delivery' && !state.address && !state.location) return '¿Me das tu dirección completa (calle, número, colonia y referencias) o me mandas tu ubicación de WhatsApp?'
+    if (state.serviceType === 'delivery' && !state.address && !state.location) return '¿Me das tu dirección completa (calle, número, colonia y referencias) o me mandas tu ubicación?'
     if (!state.customerName) return '¿A nombre de quién anoto el pedido?'
     if (settings.askChange && state.pay.kind === 'unknown') return '¿Con cuánto vas a pagar? Así te llevo tu cambio (o dime si es pago exacto).'
     return null

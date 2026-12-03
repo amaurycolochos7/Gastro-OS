@@ -43,8 +43,8 @@ export const waTotal = (items: WaItem[]) => round2(items.reduce((s, i) => s + i.
 /** Dirección y referencia como van en la orden y en el ticket. */
 export function deliveryFields(req: { address: string | null; location_lat: number | null; location_lng: number | null }): { address: string | null; reference: string | null } {
     const hasLoc = req.location_lat != null && req.location_lng != null
-    const link = hasLoc ? `Ubicación de WhatsApp: ${mapsLink(Number(req.location_lat), Number(req.location_lng))}` : null
-    return { address: req.address || (hasLoc ? 'Ubicación de WhatsApp' : null), reference: req.address && link ? link : (hasLoc ? link : null) }
+    const link = hasLoc ? `Ubicación del cliente: ${mapsLink(Number(req.location_lat), Number(req.location_lng))}` : null
+    return { address: req.address || (hasLoc ? 'Ubicación enviada por el cliente' : null), reference: req.address && link ? link : (hasLoc ? link : null) }
 }
 
 export async function submitToPos(db: Db, args: {
