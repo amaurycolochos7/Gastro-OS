@@ -6,7 +6,9 @@ import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Page, PageHeader, Section } from '@/components/ui/Page'
-import { Switch } from '@/components/ui/Field'
+import { Button } from '@/components/ui/Button'
+import { FormField, Input, Switch } from '@/components/ui/Field'
+import { computeCardFee, money } from '@/lib/cash/report'
 import { EmptyState, LoadingState } from '@/components/ui/Feedback'
 import { useToast } from '@/components/ui/Toast'
 
@@ -20,6 +22,9 @@ export default function BusinessSettingsPage() {
     const [operationMode, setOperationMode] = useState<'counter' | 'restaurant'>('restaurant')
     const [kitchenEnabled, setKitchenEnabled] = useState(true)
     const [permissionOverrides, setPermissionOverrides] = useState<Record<string, string[]>>({})
+    const [cardPercent, setCardPercent] = useState('3.5')
+    const [cardVat, setCardVat] = useState('16')
+    const [savingFee, setSavingFee] = useState(false)
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [savingPermission, setSavingPermission] = useState<string | null>(null)
@@ -31,13 +36,15 @@ export default function BusinessSettingsPage() {
         setLoading(true)
         const { data } = await supabase
             .from('businesses')
-            .select('operation_mode, kitchen_enabled, permission_overrides')
+            .select('operation_mode, kitchen_enabled, permission_overrides, card_fee_percent, card_fee_vat_percent')
             .eq('id', businessId)
             .single()
         if (data) {
             setOperationMode((data.operation_mode as 'counter' | 'restaurant') || 'restaurant')
             setKitchenEnabled(data.kitchen_enabled ?? true)
             setPermissionOverrides(data.permission_overrides || {})
+            setCardPercent(String(Number(data.card_fee_percent ?? 3.5)))
+            setCardVat(String(Number(data.card_fee_vat_percent ?? 16)))
         }
         setLoading(false)
     }, [businessId, supabase])
@@ -66,6 +73,25 @@ export default function BusinessSettingsPage() {
         }
         toast.success(checked ? 'Cocina activada' : 'Cocina desactivada')
         router.refresh()
+    }
+
+    const decimal = (v: string) => v.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 5)
+
+    const handleSaveCardFee = async () => {
+        if (!businessId) return
+        const percent = Number(cardPercent), vat = Number(cardVat)
+        if (!Number.isFinite(percent) || percent < 0 || percent > 20 || !Number.isFinite(vat) || vat < 0 || vat > 30) {
+            toast.error('Revisa los porcentajes: la comisión va de 0 a 20 y el IVA de 0 a 30.')
+            return
+        }
+        setSavingFee(true)
+        const { data, error } = await supabase.rpc('set_card_fee', { p_business_id: businessId, p_percent: percent, p_vat_percent: vat })
+        setSavingFee(false)
+        if (error || !data?.success) {
+            await alert({ title: 'No se pudo guardar', message: error?.message || data?.message || 'Intenta de nuevo.', variant: 'warning' })
+            return
+        }
+        toast.success('Comisión guardada')
     }
 
     const handleToggleCashierPermission = async (permission: string, checked: boolean) => {
@@ -128,6 +154,32 @@ export default function BusinessSettingsPage() {
                             </span>
                         </span>
                         <Switch id="kitchen-switch" label="Módulo de cocina" checked={kitchenEnabled} disabled={saving} onChange={handleToggleKitchen} />
+                    </div>
+                </div>
+            </Section>
+
+            <Section
+                title="Comisión de la terminal"
+                description="Los pagos con tarjeta los absorbe el negocio: al cliente no se le cobra nada. Esta tarifa solo sirve para mostrar, en el cierre de turno, cuánto descuenta Mercado Pago."
+                id="comision"
+            >
+                <div className="ui-form">
+                    <div className="ui-form-row">
+                        <FormField label="Comisión (%)" htmlFor="card-fee" hint="Mercado Pago Point: 3.5 por pago de contado.">
+                            <Input id="card-fee" inputMode="decimal" autoComplete="off" value={cardPercent} onChange={(e) => setCardPercent(decimal(e.target.value))} />
+                        </FormField>
+                        <FormField label="IVA sobre la comisión (%)" htmlFor="card-vat" hint="En México es 16.">
+                            <Input id="card-vat" inputMode="decimal" autoComplete="off" value={cardVat} onChange={(e) => setCardVat(decimal(e.target.value))} />
+                        </FormField>
+                    </div>
+                    <p className="ui-field__hint">
+                        {(() => {
+                            const f = computeCardFee(1000, { percent: Number(cardPercent) || 0, vatPercent: Number(cardVat) || 0 })
+                            return `Ejemplo: de cada ${money(1000)} cobrados con tarjeta se descuentan ${money(f.total)} y te quedan ${money(f.net)}.`
+                        })()}
+                    </p>
+                    <div>
+                        <Button variant="primary" loading={savingFee} onClick={handleSaveCardFee} disabled={cardPercent === '' || cardVat === ''}>Guardar comisión</Button>
                     </div>
                 </div>
             </Section>

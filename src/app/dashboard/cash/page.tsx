@@ -7,7 +7,7 @@ import { useBusiness } from '@/lib/context/BusinessContext'
 import CashClosingPreview from './CashClosingPreview'
 import { CloseShiftWizard, type ShiftClosed } from './CloseShiftWizard'
 import { StaffMealModal } from './StaffMealModal'
-import { money } from '@/lib/cash/report'
+import { money, computeCardFee } from '@/lib/cash/report'
 import { useToast } from '@/components/ui/Toast'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Modal } from '@/components/ui/Overlay'
@@ -37,7 +37,7 @@ export default function CashPage() {
     const [movements, setMovements] = useState<CashMovement[]>([])
     const [saleMovements, setSaleMovements] = useState<CashMovement[]>([])
     const [loading, setLoading] = useState(true)
-    const [config, setConfig] = useState({ defaultKeepFloat: 150, differenceThreshold: 20 })
+    const [config, setConfig] = useState({ defaultKeepFloat: 150, differenceThreshold: 20, cardFeePercent: 3.5, cardFeeVatPercent: 16 })
 
     const [openingAmount, setOpeningAmount] = useState('')
     const [opening, setOpening] = useState(false)
@@ -125,11 +125,13 @@ export default function CashPage() {
         if (businessLoading || !userId || !businessId) return
         // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial
         loadCashRegister()
-        supabase.from('businesses').select('default_keep_float_amount, cash_difference_threshold').eq('id', businessId).single()
+        supabase.from('businesses').select('default_keep_float_amount, cash_difference_threshold, card_fee_percent, card_fee_vat_percent').eq('id', businessId).single()
             .then(({ data }) => {
                 if (data) setConfig({
                     defaultKeepFloat: data.default_keep_float_amount || 150,
                     differenceThreshold: data.cash_difference_threshold || 20,
+                    cardFeePercent: Number(data.card_fee_percent ?? 3.5),
+                    cardFeeVatPercent: Number(data.card_fee_vat_percent ?? 16),
                 })
             })
     }, [businessLoading, userId, businessId, loadCashRegister, supabase])
@@ -193,6 +195,8 @@ export default function CashPage() {
         setClosed(null); setClosedRegister(null); setRegister(null)
         setMovements([]); setSaleMovements([]); setLiveSummary(null); setStaffMeals([])
     }
+    const cardFeeCfg = { percent: config.cardFeePercent, vatPercent: config.cardFeeVatPercent }
+    const closedCardFee = computeCardFee(closed?.summary.totals.sales_by_method?.card || 0, cardFeeCfg)
     const closedModal = (
         <>
             <Modal
@@ -218,6 +222,10 @@ export default function CashPage() {
                         <KeyValue items={[
                             { label: 'Entrega', value: money(closed.summary.withdrawn_cash ?? 0) },
                             { label: 'Se queda de fondo', value: money(closed.summary.keep_float_amount ?? 0) },
+                            ...(closedCardFee.gross > 0 ? [
+                                { label: `Comisión Mercado Pago (${closedCardFee.label})`, value: `−${money(closedCardFee.total)}` },
+                                { label: 'Te quedan de tarjeta', value: money(closedCardFee.net) },
+                            ] : []),
                             { label: 'Reporte por WhatsApp', value: closed.reportSent ? `Enviado a ${closed.reportSent.filter(r => r.ok).length}` : 'No enviado' },
                         ]} />
                     </div>
@@ -234,6 +242,7 @@ export default function CashPage() {
                     countedCash={closed.counted}
                     calculatedDifference={closed.difference}
                     closingNotes={closed.notes}
+                    cardFee={cardFeeCfg}
                 />
             )}
         </>

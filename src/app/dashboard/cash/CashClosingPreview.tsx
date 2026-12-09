@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { CashRegisterSummary } from '@/lib/types'
+import { computeCardFee, money, type CardFeeConfig } from '@/lib/cash/report'
 
 interface CashClosingPreviewProps {
     businessName: string
@@ -14,6 +15,7 @@ interface CashClosingPreviewProps {
     countedCash: number
     calculatedDifference: number
     closingNotes?: string
+    cardFee?: CardFeeConfig
 }
 
 export default function CashClosingPreview({
@@ -25,7 +27,8 @@ export default function CashClosingPreview({
     summary,
     countedCash,
     calculatedDifference,
-    closingNotes
+    closingNotes,
+    cardFee,
 }: CashClosingPreviewProps) {
     const [mounted, setMounted] = useState(false)
     useEffect(() => { setMounted(true) }, [])
@@ -124,6 +127,21 @@ export default function CashClosingPreview({
                         <span>Transfer:</span>
                         <span>${(summary.totals.sales_by_method.transfer || 0).toFixed(2)}</span>
                     </div>
+                    {(summary.totals.sales_by_method.card || 0) > 0 && (() => {
+                        const f = computeCardFee(summary.totals.sales_by_method.card || 0, cardFee)
+                        return (
+                            <>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+                                    <span>Comisión MP ({f.label}):</span>
+                                    <span>-{money(f.total)}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                                    <span>Tarjeta neto:</span>
+                                    <span>{money(f.net)}</span>
+                                </div>
+                            </>
+                        )
+                    })()}
                 </div>
 
                 {/* Lo vendido */}

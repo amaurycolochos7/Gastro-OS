@@ -3,7 +3,7 @@ import { getSessionMember } from '@/lib/auth/member'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BotUnreachableError, botConfigured, botSendMessage, botStatus, sessionKeyFor } from '@/lib/whatsapp/bot'
 import { toWhatsApp } from '@/lib/whatsapp/phone'
-import { buildShiftReport } from '@/lib/cash/report'
+import { buildShiftReport, DEFAULT_CARD_FEE } from '@/lib/cash/report'
 import type { CashRegisterSummary } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
 
     const [{ data: settings }, { data: business }, { data: summary, error: sumErr }, { data: cashier }] = await Promise.all([
         db.from('wa_settings').select('report_phones').eq('business_id', me.businessId).maybeSingle(),
-        db.from('businesses').select('name').eq('id', me.businessId).maybeSingle(),
+        db.from('businesses').select('name, card_fee_percent, card_fee_vat_percent').eq('id', me.businessId).maybeSingle(),
         db.rpc('get_cash_register_summary', { p_cash_register_id: registerId }),
         db.auth.admin.getUserById(register.opened_by),
     ])
@@ -88,6 +88,10 @@ export async function POST(request: Request) {
         summary: summary as CashRegisterSummary,
         close: { countedCash, payroll, keepFloat },
         notes,
+        cardFee: {
+            percent: Number(business?.card_fee_percent ?? DEFAULT_CARD_FEE.percent),
+            vatPercent: Number(business?.card_fee_vat_percent ?? DEFAULT_CARD_FEE.vatPercent),
+        },
     })
 
     const sessionKey = sessionKeyFor(me.businessId)

@@ -8,10 +8,11 @@ import { Button, ButtonLink } from '@/components/ui/Button'
 import { CurrencyInput, FormField, Textarea } from '@/components/ui/Field'
 import { EmptyState, InlineAlert, LoadingState, Steps } from '@/components/ui/Feedback'
 import { Icon } from '@/components/ui/Icon'
+import { KeyValue } from '@/components/ui/Data'
 import { useToast } from '@/components/ui/Toast'
 import { useDialog } from '@/lib/context/DialogContext'
 import { copyText } from '@/lib/clipboard'
-import { buildShiftReport, computeBalance, money } from '@/lib/cash/report'
+import { buildShiftReport, computeBalance, computeCardFee, money } from '@/lib/cash/report'
 import { StaffMealModal } from './StaffMealModal'
 
 type ReportInfo = { recipients: string[]; chats: string[]; whatsapp: 'connected' | 'disconnected' | 'off' }
@@ -43,7 +44,7 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
     cashierName: string
     userId: string
     isOwner: boolean
-    config: { defaultKeepFloat: number; differenceThreshold: number }
+    config: { defaultKeepFloat: number; differenceThreshold: number; cardFeePercent: number; cardFeeVatPercent: number }
     onClosed: (r: ShiftClosed) => void
 }) {
     const supabase = useMemo(() => createClient(), [])
@@ -110,7 +111,8 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
         businessName, cashierName,
         openedAt: register.opened_at, closedAt: new Date().toISOString(),
         summary, close: { countedCash: num(counted), payroll: num(payroll), keepFloat: num(keepFloat) }, notes,
-    }) : '', [summary, businessName, cashierName, register.opened_at, counted, payroll, keepFloat, notes])
+        cardFee: { percent: config.cardFeePercent, vatPercent: config.cardFeeVatPercent },
+    }) : '', [summary, businessName, cashierName, register.opened_at, counted, payroll, keepFloat, notes, config.cardFeePercent, config.cardFeeVatPercent])
 
     const sendReport = async () => {
         if (sending || !summary) return
@@ -193,6 +195,7 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
 
     const salesTotal = summary ? (summary.sales_total ?? Object.values(summary.totals.sales_by_method).reduce((a, v) => a + (v || 0), 0)) : 0
     const m = summary?.totals.sales_by_method || {}
+    const cardFee = computeCardFee(m.card || 0, { percent: config.cardFeePercent, vatPercent: config.cardFeeVatPercent })
     const groups = summary?.products || []
     const staff = summary?.staff_meals
 
@@ -259,6 +262,14 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
                                         <div><span>Tarjeta</span><strong>{money(m.card || 0)}</strong></div>
                                         <div><span>Transferencia</span><strong>{money(m.transfer || 0)}</strong></div>
                                     </div>
+                                    {cardFee.gross > 0 && (
+                                        <KeyValue items={[
+                                            { label: 'Cobrado con tarjeta', value: money(cardFee.gross) },
+                                            { label: `Comisión Mercado Pago (${cardFee.label})`, value: `−${money(cardFee.total)}` },
+                                            { label: 'Te quedan de tarjeta', value: money(cardFee.net) },
+                                        ]} />
+                                    )}
+                                    {cardFee.gross > 0 && <p className="shift-note">La comisión la absorbe el negocio: al cliente no se le cobra. Es un estimado; no cambia lo que debe haber en caja.</p>}
 
                                     <h3 className="shift-title">Lo que se vendió</h3>
                                     {groups.length === 0 ? (

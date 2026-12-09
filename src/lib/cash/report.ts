@@ -11,6 +11,41 @@ export const money = (n: number) => {
     return `${v < 0 ? '-' : ''}$${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${dec}`
 }
 
+/** Comisión de la terminal por pago con tarjeta. La absorbe el negocio: al cliente no se le cobra nada. */
+export type CardFeeConfig = {
+    /** Comisión en %, sin IVA (Mercado Pago Point: 3.5). */
+    percent: number
+    /** IVA en % que se cobra sobre la comisión (México: 16). */
+    vatPercent: number
+}
+
+export const DEFAULT_CARD_FEE: CardFeeConfig = { percent: 3.5, vatPercent: 16 }
+
+const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100
+
+export type CardFee = {
+    /** Cobrado con tarjeta (lo que pagaron los clientes). */
+    gross: number
+    commission: number
+    vat: number
+    /** commission + vat: lo que se queda la terminal. */
+    total: number
+    /** gross − total: lo que le cae al negocio. */
+    net: number
+    /** Texto de la tarifa: "3.5% + IVA". */
+    label: string
+}
+
+/** Descuento de la terminal sobre lo cobrado con tarjeta (estimado: comisión y su IVA, redondeados al centavo). */
+export function computeCardFee(cardSales: number, cfg: CardFeeConfig = DEFAULT_CARD_FEE): CardFee {
+    const gross = round2(cardSales)
+    const commission = round2(gross * (cfg.percent / 100))
+    const vat = round2(commission * (cfg.vatPercent / 100))
+    const total = round2(commission + vat)
+    const pct = `${Number(cfg.percent.toFixed(2))}%`
+    return { gross, commission, vat, total, net: round2(gross - total), label: cfg.vatPercent > 0 ? `${pct} + IVA` : pct }
+}
+
 export type ShiftCloseInput = {
     /** Efectivo contado en el cajón. */
     countedCash: number
@@ -70,6 +105,8 @@ export type ShiftReportInput = {
     summary: CashRegisterSummary
     close: ShiftCloseInput
     notes?: string
+    /** Tarifa de la terminal; si falta, se usa la de Mercado Pago (3.5% + IVA). */
+    cardFee?: CardFeeConfig
 }
 
 const pieces = (n: number) => `${n} ${n === 1 ? 'pieza' : 'piezas'}`
@@ -101,6 +138,15 @@ export function buildShiftReport(i: ShiftReportInput): string {
     if (m.cash) L.push(`• Efectivo: ${money(m.cash)}`)
     if (m.card) L.push(`• Tarjeta: ${money(m.card)}`)
     if (m.transfer) L.push(`• Transferencia: ${money(m.transfer)}`)
+    if (m.card) {
+        const f = computeCardFee(m.card, i.cardFee)
+        L.push('')
+        L.push('*TARJETA (comisión de la terminal)*')
+        L.push(`Cobrado con tarjeta: ${money(f.gross)}`)
+        L.push(`− Comisión Mercado Pago (${f.label}): ${money(f.total)}`)
+        L.push(`*Te quedan de tarjeta: ${money(f.net)}*`)
+        L.push('_La comisión la absorbe el negocio; al cliente no se le cobra._')
+    }
     L.push('')
 
     const groups = s.products || []
