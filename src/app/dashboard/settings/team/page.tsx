@@ -71,10 +71,15 @@ export default function TeamPage() {
     const [creating, setCreating] = useState(false)
     const [createError, setCreateError] = useState<string | null>(null)
 
-    // Modal cambiar rol
+    // Modal editar persona (nombre, correo, teléfono, contraseña y rol)
     const [editingMember, setEditingMember] = useState<TeamMember | null>(null)
+    const [editName, setEditName] = useState('')
+    const [editEmail, setEditEmail] = useState('')
+    const [editPhone, setEditPhone] = useState('')
+    const [editPassword, setEditPassword] = useState('')
     const [editRole, setEditRole] = useState<Role>('CASHIER')
-    const [savingRole, setSavingRole] = useState(false)
+    const [savingEdit, setSavingEdit] = useState(false)
+    const [editError, setEditError] = useState<string | null>(null)
 
 
     const supabase = createClient()
@@ -184,23 +189,48 @@ export default function TeamPage() {
     }
 
 
-    const handleChangeRole = async () => {
+    const openEdit = (member: TeamMember) => {
+        setEditingMember(member)
+        setEditName(member.name || '')
+        setEditEmail(member.email || '')
+        setEditPhone(member.phone ? member.phone.replace(/\D/g, '').slice(-10) : '')
+        setEditPassword('')
+        setEditRole(member.role)
+        setEditError(null)
+    }
+
+    const handleSaveEdit = async () => {
         if (!editingMember) return
+        const m = editingMember
+        const body: Record<string, string> = {}
+        if (editName.trim() && editName.trim() !== (m.name || '')) body.name = editName.trim()
+        if (editEmail.trim() && editEmail.trim().toLowerCase() !== (m.email || '').toLowerCase()) body.email = editEmail.trim()
+        const oldPhone = m.phone ? m.phone.replace(/\D/g, '').slice(-10) : ''
+        if (editPhone && editPhone !== oldPhone) body.phone = editPhone
+        if (editPassword) body.password = editPassword
+        if (editRole !== m.role) body.role = editRole
 
-        setSavingRole(true)
-        const { error } = await supabase
-            .from('business_memberships')
-            .update({ role: editRole })
-            .eq('id', editingMember.id)
-        setSavingRole(false)
+        if (Object.keys(body).length === 0) { setEditingMember(null); return }
+        if (body.phone && body.phone.length !== 10) { setEditError('El teléfono debe tener 10 dígitos.'); return }
+        if (body.password && body.password.length < 6) { setEditError('La contraseña debe tener al menos 6 caracteres.'); return }
 
-        if (error) {
-            toast.error('No se pudo cambiar el rol.')
-            return
+        setSavingEdit(true)
+        setEditError(null)
+        try {
+            const res = await fetch(`/api/team/members/${m.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) { setEditError(data.error || 'No se pudo guardar. Intenta de nuevo.'); setSavingEdit(false); return }
+            toast.success(body.password ? 'Cambios guardados. La nueva contraseña ya funciona.' : 'Cambios guardados')
+            setEditingMember(null)
+            await loadTeam()
+        } catch {
+            setEditError('Error de conexión. Intenta de nuevo.')
         }
-        toast.success('Rol actualizado')
-        setEditingMember(null)
-        loadTeam()
+        setSavingEdit(false)
     }
 
     const handleRemoveAccess = async (member: TeamMember) => {
@@ -228,25 +258,22 @@ export default function TeamPage() {
         const memberName = getMemberName(member)
         const confirmed = await confirm({
             title: 'Quitar acceso',
-            message: `¿Quitar acceso a ${memberName}? Ya no podrá entrar al sistema.`,
+            message: `¿Quitar acceso a ${memberName}? Ya no podrá entrar al sistema. Su historial de ventas y turnos se conserva.`,
             confirmText: 'Quitar acceso',
             variant: 'danger'
         })
 
         if (!confirmed) return
 
-        // Soft delete (desactivar)
-        const { error } = await supabase
-            .from('business_memberships')
-            .update({
-                status: 'disabled',
-                deleted_at: new Date().toISOString()
-            })
-            .eq('id', member.id)
-
-        if (error) toast.error('No se pudo quitar el acceso.')
-        else toast.success('Acceso retirado')
-        loadTeam()
+        try {
+            const res = await fetch(`/api/team/members/${member.id}`, { method: 'DELETE' })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) toast.error(data.error || 'No se pudo quitar el acceso.')
+            else toast.success(`${memberName} ya no tiene acceso`)
+        } catch {
+            toast.error('Error de conexión. Intenta de nuevo.')
+        }
+        await loadTeam()
     }
 
     const handleResendInvite = async (member: TeamMember) => {
@@ -282,7 +309,7 @@ export default function TeamPage() {
         <Button size="sm" variant="secondary" onClick={() => handleResendInvite(member)}>Reenviar</Button>
     ) : member.role !== 'OWNER' ? (
         <>
-            <Button size="sm" variant="secondary" onClick={() => { setEditingMember(member); setEditRole(member.role) }}>Cambiar rol</Button>
+            <Button size="sm" variant="secondary" onClick={() => openEdit(member)}>Editar</Button>
             <Button size="sm" variant="danger-tinted" onClick={() => handleRemoveAccess(member)}>Quitar</Button>
         </>
     ) : null
@@ -386,27 +413,48 @@ export default function TeamPage() {
                 </form>
             </Modal>
 
-            {/* Cambiar rol */}
+            {/* Editar persona */}
             <Modal
                 open={!!editingMember}
                 onClose={() => setEditingMember(null)}
-                size="sm"
-                title="Cambiar rol"
-                description={editingMember ? `${getMemberName(editingMember)} actualmente es ${ROLES_DISPLAY[editingMember.role]}.` : undefined}
+                title="Editar empleado"
+                description={editingMember ? `${getMemberName(editingMember)} · ${ROLES_DISPLAY[editingMember.role]}` : undefined}
                 footer={
                     <>
-                        <Button variant="secondary" onClick={() => setEditingMember(null)}>Cancelar</Button>
-                        <Button variant="primary" onClick={handleChangeRole} loading={savingRole} disabled={!!editingMember && editRole === editingMember.role}>Guardar cambio</Button>
+                        <Button variant="secondary" onClick={() => setEditingMember(null)} disabled={savingEdit}>Cancelar</Button>
+                        <Button variant="primary" onClick={handleSaveEdit} loading={savingEdit} disabled={!editName.trim()}>Guardar cambios</Button>
                     </>
                 }
             >
-                <FormField label="Nuevo rol" htmlFor="tm-edit-role" hint={ROLE_HELP[editRole]}>
-                    <Select id="tm-edit-role" value={editRole} onChange={(e) => setEditRole(e.target.value as Role)} data-autofocus>
-                        {ROLES_INVITABLE.map(role => (
-                            <option key={role} value={role}>{ROLES_DISPLAY[role]}</option>
-                        ))}
-                    </Select>
-                </FormField>
+                <form className="ui-form" onSubmit={(e) => { e.preventDefault(); handleSaveEdit() }}>
+                    {editError && <InlineAlert tone="danger">{editError}</InlineAlert>}
+
+                    <FormField label="Nombre completo" htmlFor="tm-edit-name">
+                        <Input id="tm-edit-name" value={editName} onChange={(e) => setEditName(e.target.value)} autoComplete="off" data-autofocus />
+                    </FormField>
+
+                    <div className="ui-form-row">
+                        <FormField label="Correo" htmlFor="tm-edit-email" hint={editingMember && !editingMember.email ? 'Esta cuenta entra con su teléfono. Si agregas un correo, entrará con él.' : undefined}>
+                            <Input id="tm-edit-email" type="email" placeholder="correo@ejemplo.com" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} autoComplete="off" />
+                        </FormField>
+                        <FormField label="Teléfono" htmlFor="tm-edit-phone" hint={editingMember && !editingMember.email ? 'Si lo cambias, cambia con lo que entra.' : undefined}>
+                            <PhoneInput id="tm-edit-phone" placeholder="55 1234 5678" value={editPhone} onChange={setEditPhone} autoComplete="off" />
+                        </FormField>
+                    </div>
+
+                    <FormField label="Nueva contraseña" htmlFor="tm-edit-pass" optional hint="Déjala vacía para no cambiarla. Mínimo 6 caracteres.">
+                        <Input id="tm-edit-pass" type="password" placeholder="Escribe una contraseña nueva" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} autoComplete="new-password" />
+                    </FormField>
+
+                    <FormField label="Rol" htmlFor="tm-edit-role" hint={ROLE_HELP[editRole]}>
+                        <Select id="tm-edit-role" value={editRole} onChange={(e) => setEditRole(e.target.value as Role)}>
+                            {ROLES_INVITABLE.map(role => (
+                                <option key={role} value={role}>{ROLES_DISPLAY[role]}</option>
+                            ))}
+                        </Select>
+                    </FormField>
+                    <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+                </form>
             </Modal>
 
             <LimitReachedModal

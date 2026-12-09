@@ -1,323 +1,301 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { Page, PageHeader, Section } from '@/components/ui/Page'
 import { Card, StatCard, ListGroup, ListRow } from '@/components/ui/Data'
-import { ButtonLink } from '@/components/ui/Button'
-import { EmptyState, LoadingState, InlineAlert, ProgressBar } from '@/components/ui/Feedback'
+import { Button } from '@/components/ui/Button'
+import { FormField, Input, Select, SearchInput, SegmentedControl, normalizeSearch } from '@/components/ui/Field'
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/Feedback'
+import { money } from '@/lib/cash/report'
+import {
+    addDays, dayLabel, daysBetween, mxToday, pastMonths, periodLabel, resolveRange,
+    type PeriodKey, type Range,
+} from '@/lib/reports/period'
 
-interface DailySales {
-    date: string
-    total: number
-    orders: number
-}
-
-interface TopProduct {
-    name: string
-    quantity: number
+type DayRow = { date: string; total: number; orders: number }
+type ProductRow = { category: string; cat_pos: number; name: string; qty: number; amount: number }
+type SalesReport = {
     revenue: number
+    orders: number
+    units: number
+    by_method: Record<string, number>
+    by_day: DayRow[]
+    products: ProductRow[]
+    previous: { revenue: number; orders: number }
 }
 
-interface ExpenseCategory {
-    name: string
-    total: number
-    percentage: number
+const METHOD_LABEL: Record<string, string> = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' }
+const units = (n: number) => `${n} ${n === 1 ? 'unidad' : 'unidades'}`
+
+/** Hasta 62 días se grafica por día; más que eso, por mes (para que las barras se lean). */
+function chartBars(days: DayRow[]) {
+    if (days.length <= 62) {
+        const many = days.length > 10
+        const step = Math.ceil(days.length / 10)
+        return days.map((d, i) => ({
+            key: d.date,
+            total: d.total,
+            orders: d.orders,
+            tip: `${dayLabel(d.date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${money(d.total)} · ${d.orders} ${d.orders === 1 ? 'venta' : 'ventas'}`,
+            label: many ? (i % step === 0 ? dayLabel(d.date, { day: 'numeric' }) : '') : dayLabel(d.date, { weekday: 'short', day: 'numeric' }),
+            showValue: !many,
+        }))
+    }
+    const byMonth = new Map<string, { total: number; orders: number }>()
+    for (const d of days) {
+        const k = d.date.slice(0, 7)
+        const cur = byMonth.get(k) || { total: 0, orders: 0 }
+        cur.total += d.total; cur.orders += d.orders
+        byMonth.set(k, cur)
+    }
+    return Array.from(byMonth.entries()).map(([k, v]) => ({
+        key: k,
+        total: v.total,
+        orders: v.orders,
+        tip: `${dayLabel(`${k}-15`, { month: 'long', year: 'numeric' })} · ${money(v.total)}`,
+        label: dayLabel(`${k}-15`, { month: 'short' }),
+        showValue: byMonth.size <= 10,
+    }))
 }
 
 export default function ReportsPage() {
     const { businessId, loading: businessLoading } = useBusiness()
+    const supabase = useMemo(() => createClient(), [])
+    const today = useMemo(() => mxToday(), [])
+    const months = useMemo(() => pastMonths(today, 12), [today])
+
+    const [period, setPeriod] = useState<PeriodKey>('7d')
+    const [custom, setCustom] = useState<Range>({ from: addDays(today, -6), to: today })
+    const [report, setReport] = useState<SalesReport | null>(null)
     const [loading, setLoading] = useState(true)
-    const [dailySales, setDailySales] = useState<DailySales[]>([])
-    const [topProducts, setTopProducts] = useState<TopProduct[]>([])
-    const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([])
+    const [failed, setFailed] = useState(false)
+    const [view, setView] = useState<'category' | 'ranking'>('category')
+    const [query, setQuery] = useState('')
+    const [showAll, setShowAll] = useState(false)
+    const reqId = useRef(0)
 
-    // Financial Metrics
-    const [financials, setFinancials] = useState({
-        revenue: 0,
-        expenses: 0,
-        netIncome: 0,
-        margin: 0,
-        salesCount: 0,
-        avgTicket: 0
-    })
+    const range = resolveRange(period, today, custom)
+    const customInvalid = period === 'custom' && (!custom.from || !custom.to || custom.to < custom.from || daysBetween(custom.from, custom.to) > 731 || custom.to > today)
+    const label = periodLabel(period, range, today)
 
-    const [openOrdersCount, setOpenOrdersCount] = useState(0)
-
-    const supabase = createClient()
-
-    const loadReports = useCallback(async () => {
-        if (!businessId) return
-
-        setLoading(true)
-
-        try {
-            // Calcular fechas (últimos 7 días) basados en la fecha actual del cliente
-            const dates: string[] = []
-            for (let i = 6; i >= 0; i--) {
-                const date = new Date()
-                date.setDate(date.getDate() - i)
-                const dateStr = date.toISOString().split('T')[0] // YYYY-MM-DD local approx
-                dates.push(dateStr)
-            }
-
-            // Fecha de inicio para la query (hace 7 días)
-            const startDate = new Date()
-            startDate.setDate(startDate.getDate() - 6)
-            startDate.setHours(0, 0, 0, 0)
-            const startDateStr = startDate.toISOString()
-
-            // ─────────────────────────────────────────────────────────────
-            // 1. FUENTE DE VERDAD: Payments (status='paid') -> Ingresos
-            // ─────────────────────────────────────────────────────────────
-            const { data: payments, error: paymentsError } = await supabase
-                .from('payments')
-                .select('amount, paid_at, order_id, method')
-                .eq('business_id', businessId)
-                .eq('status', 'paid')
-                .is('deleted_at', null)
-                .gte('paid_at', startDateStr)
-
-            if (paymentsError) throw paymentsError
-
-            // Agrupar por día (usando paid_at)
-            const salesByDay: Record<string, DailySales> = {}
-            dates.forEach(date => {
-                salesByDay[date] = { date, total: 0, orders: 0 }
-            })
-
-            const paidOrderIds = new Set<string>()
-            let totalRevenue = 0
-
-            payments?.forEach(payment => {
-                if (!payment.paid_at) return
-                const date = payment.paid_at.split('T')[0]
-
-                if (salesByDay[date]) {
-                    salesByDay[date].total += payment.amount || 0
-                    salesByDay[date].orders += 1
-                }
-
-                totalRevenue += payment.amount || 0
-                if (payment.order_id) paidOrderIds.add(payment.order_id)
-            })
-
-            setDailySales(Object.values(salesByDay))
-
-            // ─────────────────────────────────────────────────────────────
-            // 2. GASTOS (Expenses) -> Egresos
-            // ─────────────────────────────────────────────────────────────
-            const { data: expenses, error: expensesError } = await supabase
-                .from('expenses')
-                .select('amount, category, created_at')
-                .eq('business_id', businessId)
-                .is('deleted_at', null)
-                .gte('created_at', startDateStr)
-
-            if (expensesError) throw expensesError
-
-            let totalExpenses = 0
-            const expensesByCatMap: Record<string, number> = {}
-
-            expenses?.forEach(exp => {
-                totalExpenses += exp.amount || 0
-                const cat = exp.category || 'Sin categoría'
-                expensesByCatMap[cat] = (expensesByCatMap[cat] || 0) + (exp.amount || 0)
-            })
-
-            // Calcular porcentajes y ordenar categorías
-            const expenseCats: ExpenseCategory[] = Object.entries(expensesByCatMap)
-                .map(([name, total]) => ({
-                    name,
-                    total,
-                    percentage: totalExpenses > 0 ? (total / totalExpenses) * 100 : 0
-                }))
-                .sort((a, b) => b.total - a.total)
-                .slice(0, 5) // Top 5 categorías
-
-            setExpenseCategories(expenseCats)
-
-            // ─────────────────────────────────────────────────────────────
-            // 3. CALCULO DE UTILIDAD Y MARGENES
-            // ─────────────────────────────────────────────────────────────
-            const netIncome = totalRevenue - totalExpenses
-            const margin = totalRevenue > 0 ? (netIncome / totalRevenue) * 100 : 0
-            const totalOrders = payments?.length || 0
-            const avgTicket = totalOrders > 0 ? totalRevenue / totalOrders : 0
-
-            setFinancials({
-                revenue: totalRevenue,
-                expenses: totalExpenses,
-                netIncome,
-                margin,
-                salesCount: totalOrders,
-                avgTicket
-            })
-
-            // ─────────────────────────────────────────────────────────────
-            // 4. TOP PRODUCTOS (Basado en paidOrderIds)
-            // ─────────────────────────────────────────────────────────────
-            if (paidOrderIds.size > 0) {
-                const idsArray = Array.from(paidOrderIds)
-
-                const { data: orderItems, error: itemsError } = await supabase
-                    .from('order_items')
-                    .select('quantity, price_snapshot, name_snapshot')
-                    .in('order_id', idsArray)
-
-                if (itemsError) throw itemsError
-
-                const productStats: Record<string, TopProduct> = {}
-
-                orderItems?.forEach(item => {
-                    const name = item.name_snapshot || 'Desconocido'
-                    if (!productStats[name]) {
-                        productStats[name] = { name, quantity: 0, revenue: 0 }
-                    }
-                    productStats[name].quantity += item.quantity || 0
-                    productStats[name].revenue += (item.quantity || 0) * (item.price_snapshot || 0)
-                })
-
-                const sortedProducts = Object.values(productStats)
-                    .sort((a, b) => b.quantity - a.quantity)
-                    .slice(0, 10)
-
-                setTopProducts(sortedProducts)
-
-                // ─────────────────────────────────────────────────────────────
-                // 5. DATA HEALTH
-                // ─────────────────────────────────────────────────────────────
-                const { count, error: healthError } = await supabase
-                    .from('orders')
-                    .select('id', { count: 'exact', head: true })
-                    .in('id', idsArray)
-                    .neq('status', 'CLOSED')
-                    .neq('status', 'CANCELLED')
-
-                if (!healthError) {
-                    setOpenOrdersCount(count || 0)
-                }
-
-            } else {
-                setTopProducts([])
-                setOpenOrdersCount(0)
-            }
-
-        } catch (error) {
-            console.error('Error loading reports:', error)
-        } finally {
-            setLoading(false)
-        }
-    }, [businessId, supabase])
+    const load = useCallback(async () => {
+        if (!businessId || customInvalid) return
+        const id = ++reqId.current
+        setLoading(true); setFailed(false)
+        const { data, error } = await supabase.rpc('get_sales_report', { p_business_id: businessId, p_from: range.from, p_to: range.to })
+        if (id !== reqId.current) return // llegó una respuesta más nueva
+        if (error || !data) { setFailed(true); setReport(null) } else { setReport(data as SalesReport) }
+        setLoading(false)
+    }, [businessId, supabase, range.from, range.to, customInvalid])
 
     useEffect(() => {
-        if (!businessLoading && businessId) {
-            loadReports()
+        if (businessLoading) return
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al cambiar de periodo
+        load()
+    }, [businessLoading, load])
+
+    const bars = useMemo(() => chartBars(report?.by_day || []), [report])
+    const maxBar = Math.max(...bars.map(b => b.total), 1)
+    const bestDay = useMemo(() => (report?.by_day || []).reduce<DayRow | null>((b, d) => (d.total > (b?.total ?? 0) ? d : b), null), [report])
+
+    const vsPrevious = (() => {
+        if (!report) return undefined
+        const prev = report.previous.revenue
+        if (prev <= 0) return report.revenue > 0 ? 'Sin ventas en el periodo anterior' : undefined
+        const pct = Math.round(((report.revenue - prev) / prev) * 100)
+        if (pct === 0) return 'Igual que el periodo anterior'
+        return `${Math.abs(pct)}% ${pct > 0 ? 'más' : 'menos'} que el periodo anterior`
+    })()
+
+    const q = normalizeSearch(query)
+    const matches = (p: ProductRow) => !q || normalizeSearch(`${p.name} ${p.category}`).includes(q)
+
+    const groups = useMemo(() => {
+        const map = new Map<string, { category: string; pos: number; rows: ProductRow[] }>()
+        for (const p of report?.products || []) {
+            if (!matches(p)) continue
+            const g = map.get(p.category) || { category: p.category, pos: p.cat_pos, rows: [] }
+            g.rows.push(p)
+            map.set(p.category, g)
         }
-    }, [businessLoading, businessId, loadReports])
+        return Array.from(map.values()).sort((a, b) => a.pos - b.pos)
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `matches` depende solo de q
+    }, [report, q])
 
-    const getMaxSales = () => Math.max(...dailySales.map(d => d.total), 1)
+    const ranking = useMemo(
+        () => (report?.products || []).filter(p => p.qty > 0 && matches(p)).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `matches` depende solo de q
+        [report, q],
+    )
+    const rankingShown = showAll || q ? ranking : ranking.slice(0, 10)
 
-    const formatDate = (dateStr: string) => {
-        const date = new Date(dateStr + 'T12:00:00')
-        return date.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' })
-    }
-    const money = (n: number) => `$${n.toFixed(2)}`
+    const methodTotal = Object.values(report?.by_method || {}).reduce((a, v) => a + v, 0)
 
-    if (businessLoading || loading) {
-        return <Page><PageHeader title="Reportes" subtitle="Últimos 7 días" /><LoadingState label="Calculando reportes…" /></Page>
-    }
+    const periodOptions = (
+        <>
+            <option value="today">Hoy</option>
+            <option value="yesterday">Ayer</option>
+            <option value="7d">Últimos 7 días</option>
+            <option value="30d">Últimos 30 días</option>
+            <option value="this_month">Este mes</option>
+            <optgroup label="Meses anteriores">
+                {months.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
+            </optgroup>
+            <option value="custom">Elegir fechas…</option>
+        </>
+    )
 
     return (
         <Page>
-            <PageHeader
-                title="Reportes"
-                subtitle="Últimos 7 días"
-                actions={<ButtonLink href="/dashboard/analytics" variant="secondary" leadingIcon="chart">Ver analítica del mes</ButtonLink>}
-            />
+            <PageHeader title="Reportes" subtitle={label} />
 
-            <div className="ui-stat-grid">
-                <StatCard label="Ingresos" value={money(financials.revenue)} hint={`${financials.salesCount} ${financials.salesCount === 1 ? 'venta' : 'ventas'}`} />
-                <StatCard label="Gastos" value={`−${money(financials.expenses)}`} hint="Registrados en el periodo" />
-                <StatCard
-                    label="Utilidad neta"
-                    value={<span style={{ color: financials.netIncome >= 0 ? 'var(--success)' : 'var(--danger)' }}>{financials.netIncome < 0 ? '−' : ''}{money(Math.abs(financials.netIncome))}</span>}
-                    hint={`Margen ${financials.margin.toFixed(1)}%`}
-                />
-                <StatCard label="Ticket promedio" value={money(financials.avgTicket)} />
+            <div className="reports-period">
+                <FormField label="Periodo" htmlFor="rep-period" className="reports-period__select">
+                    <Select id="rep-period" value={period} onChange={(e) => { setPeriod(e.target.value as PeriodKey); setShowAll(false) }}>
+                        {periodOptions}
+                    </Select>
+                </FormField>
+                {period === 'custom' && (
+                    <>
+                        <FormField label="Desde" htmlFor="rep-from" error={customInvalid ? 'Revisa las fechas' : undefined}>
+                            <Input id="rep-from" type="date" max={today} value={custom.from} onChange={(e) => setCustom(c => ({ ...c, from: e.target.value }))} />
+                        </FormField>
+                        <FormField label="Hasta" htmlFor="rep-to">
+                            <Input id="rep-to" type="date" max={today} value={custom.to} onChange={(e) => setCustom(c => ({ ...c, to: e.target.value }))} />
+                        </FormField>
+                    </>
+                )}
             </div>
 
-            {openOrdersCount > 0 && (
-                <div style={{ marginTop: 'var(--space-4)' }}>
-                    <InlineAlert tone="warning" title="Atención operativa">
-                        Tienes {openOrdersCount} {openOrdersCount === 1 ? 'venta cobrada' : 'ventas cobradas'} que aún no se cierran en cocina.
-                    </InlineAlert>
+            {failed ? (
+                <ErrorState title="No se pudo cargar el reporte" description="Revisa tu conexión e intenta de nuevo." actions={<Button variant="secondary" onClick={load}>Reintentar</Button>} />
+            ) : (loading && !report) || businessLoading ? (
+                <LoadingState label="Calculando reporte…" />
+            ) : report && (
+                <div style={{ opacity: loading ? 0.5 : 1 }} aria-busy={loading}>
+                    <div className="ui-stat-grid">
+                        <StatCard label="Ingresos" value={money(report.revenue)} hint={vsPrevious || 'Lo cobrado en el periodo'} />
+                        <StatCard label="Ventas" value={String(report.orders)} hint={report.orders === 1 ? 'Orden cobrada' : 'Órdenes cobradas'} />
+                        <StatCard label="Productos vendidos" value={String(report.units)} hint="Unidades en total" />
+                        <StatCard
+                            label="Mejor día"
+                            value={bestDay && bestDay.total > 0 ? money(bestDay.total) : '—'}
+                            hint={bestDay && bestDay.total > 0 ? dayLabel(bestDay.date, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin ventas'}
+                        />
+                    </div>
+
+                    <div className="reports-layout">
+                        <Section title="Ventas por día" description={label} id="ventas-dia">
+                            <Card pad={false} className="ui-chart">
+                                {report.revenue === 0 ? (
+                                    <EmptyState compact icon="chart" title="Sin ventas en este periodo" description="Prueba con otro periodo." />
+                                ) : (
+                                    <div className="ui-bars" role="img" aria-label={`Ventas por día. ${label}`}>
+                                        {bars.map(b => (
+                                            <div key={b.key} className="ui-bars__col" title={b.tip}>
+                                                <span className="ui-bars__value">{b.showValue ? `$${b.total.toFixed(0)}` : ''}</span>
+                                                <div className="ui-bars__bar" style={{ height: `${Math.max(2, (b.total / maxBar) * 100)}%` }} />
+                                                <span className="ui-bars__label">{b.label}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </Card>
+                        </Section>
+
+                        <Section title="Cómo pagaron" description="Ingresos por forma de pago" id="metodos">
+                            {methodTotal === 0 ? (
+                                <Card><EmptyState compact icon="banknote" title="Sin cobros en este periodo" /></Card>
+                            ) : (
+                                <ListGroup>
+                                    {(['cash', 'card', 'transfer'] as const).filter(k => (report.by_method[k] || 0) > 0).map(k => (
+                                        <ListRow
+                                            key={k}
+                                            title={METHOD_LABEL[k]}
+                                            subtitle={`${Math.round(((report.by_method[k] || 0) / methodTotal) * 100)}% de los ingresos`}
+                                            value={money(report.by_method[k] || 0)}
+                                        />
+                                    ))}
+                                </ListGroup>
+                            )}
+                        </Section>
+                    </div>
+
+                    <Section
+                        title="Lo que se vendió"
+                        description={`${label} · cuántas piezas de cada producto de tu menú`}
+                        id="productos"
+                    >
+                        {report.orders === 0 ? (
+                            <Card><EmptyState compact icon="package" title="Sin ventas en este periodo" description="Elige otro periodo para ver qué se vendió." /></Card>
+                        ) : (
+                            <>
+                                <div className="reports-tools">
+                                    <div className="reports-tools__search">
+                                        <SearchInput value={query} onChange={setQuery} placeholder="Buscar producto o categoría" label="Buscar producto" />
+                                    </div>
+                                    <SegmentedControl
+                                        label="Ver como"
+                                        value={view}
+                                        onChange={(v) => { setView(v); setShowAll(false) }}
+                                        options={[{ value: 'category', label: 'Por categoría' }, { value: 'ranking', label: 'Más vendidos' }]}
+                                    />
+                                </div>
+
+                                {view === 'category' ? (
+                                    groups.length === 0 ? (
+                                        <Card><EmptyState compact icon="search" title="Nada coincide con tu búsqueda" description="Revisa el nombre del producto." /></Card>
+                                    ) : groups.map(g => {
+                                        const qty = g.rows.reduce((a, r) => a + r.qty, 0)
+                                        const amount = g.rows.reduce((a, r) => a + r.amount, 0)
+                                        return (
+                                            <div key={g.category} className="reports-cat">
+                                                <div className="reports-cat__head">
+                                                    <h3 className="reports-cat__title">{g.category}</h3>
+                                                    <span className="reports-cat__sum">{units(qty)} · {money(amount)}</span>
+                                                </div>
+                                                <ListGroup>
+                                                    {g.rows.map(p => (
+                                                        <ListRow
+                                                            key={`${g.category}-${p.name}`}
+                                                            title={p.name}
+                                                            subtitle={p.qty > 0 ? money(p.amount) : 'Sin ventas'}
+                                                            value={<span className={`reports-qty${p.qty === 0 ? ' reports-qty--zero' : ''}`}>{p.qty}</span>}
+                                                        />
+                                                    ))}
+                                                </ListGroup>
+                                            </div>
+                                        )
+                                    })
+                                ) : ranking.length === 0 ? (
+                                    <Card><EmptyState compact icon="search" title="Nada coincide con tu búsqueda" description="Revisa el nombre del producto." /></Card>
+                                ) : (
+                                    <>
+                                        <ListGroup>
+                                            {rankingShown.map((p, i) => (
+                                                <ListRow
+                                                    key={`${p.category}-${p.name}`}
+                                                    leading={<span className="ui-avatar ui-avatar--sm tabular">{i + 1}</span>}
+                                                    title={p.name}
+                                                    subtitle={`${p.category} · ${money(p.amount)}`}
+                                                    value={<span className="reports-qty">{p.qty}</span>}
+                                                />
+                                            ))}
+                                        </ListGroup>
+                                        {!showAll && !q && ranking.length > 10 && (
+                                            <div style={{ marginTop: 'var(--space-3)' }}>
+                                                <Button variant="secondary" onClick={() => setShowAll(true)}>Ver los {ranking.length}</Button>
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </>
+                        )}
+                    </Section>
                 </div>
             )}
-
-            <div className="reports-layout">
-                <Section title="Ventas por día" id="ventas-dia">
-                    <Card pad={false} className="ui-chart">
-                        {dailySales.length === 0 ? (
-                            <EmptyState compact icon="chart" title="Sin ventas en el periodo" />
-                        ) : (
-                            <div className="ui-bars" role="img" aria-label="Ventas por día de los últimos 7 días">
-                                {dailySales.map(day => (
-                                    <div key={day.date} className="ui-bars__col" title={`${money(day.total)} · ${day.orders} ventas`}>
-                                        <span className="ui-bars__value">${day.total.toFixed(0)}</span>
-                                        <div className="ui-bars__bar" style={{ height: `${Math.max(2, (day.total / getMaxSales()) * 100)}%` }} />
-                                        <span className="ui-bars__label">{formatDate(day.date)}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </Card>
-                </Section>
-
-                <Section title="Gastos por categoría" id="gastos">
-                    {expenseCategories.length === 0 ? (
-                        <Card>
-                            <EmptyState
-                                compact
-                                icon="receipt"
-                                title="Sin gastos registrados"
-                                description="GastroOS todavía no tiene una pantalla para capturar gastos; aquí aparecerán los que existan en el sistema."
-                            />
-                        </Card>
-                    ) : (
-                        <ListGroup>
-                            {expenseCategories.map(cat => (
-                                <div key={cat.name} className="ui-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-3)' }}>
-                                        <span className="ui-row__title">{cat.name}</span>
-                                        <span className="ui-row__value">{money(cat.total)} · {cat.percentage.toFixed(0)}%</span>
-                                    </div>
-                                    <ProgressBar value={cat.percentage} max={100} label={`Gastos de ${cat.name}`} />
-                                </div>
-                            ))}
-                        </ListGroup>
-                    )}
-                </Section>
-            </div>
-
-            <Section title="Productos más vendidos" description="Top 10 del periodo" id="top">
-                {topProducts.length === 0 ? (
-                    <Card><EmptyState compact icon="package" title="Sin ventas en este periodo" /></Card>
-                ) : (
-                    <ListGroup>
-                        {topProducts.map((product, index) => (
-                            <ListRow
-                                key={product.name}
-                                leading={<span className="ui-avatar ui-avatar--sm tabular">{index + 1}</span>}
-                                title={product.name}
-                                subtitle={`${product.quantity} unidades`}
-                                value={money(product.revenue)}
-                            />
-                        ))}
-                    </ListGroup>
-                )}
-            </Section>
         </Page>
     )
 }

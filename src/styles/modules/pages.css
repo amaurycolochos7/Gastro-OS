@@ -628,3 +628,72 @@
 .print-update-steps li + li {
   margin-top: 2px;
 }
+
+/* ── Reportes: periodo y productos ───────────────────────────────────── */
+.reports-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-top: var(--space-4);
+}
+
+.reports-period > * {
+  margin-right: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.reports-period__select {
+  min-width: 220px;
+}
+
+.reports-cat {
+  margin-top: var(--space-5);
+}
+
+.reports-cat__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 var(--space-1) var(--space-2);
+}
+
+.reports-cat__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.reports-cat__sum {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.reports-qty {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.reports-qty--zero {
+  color: var(--ink-3);
+}
+
+.reports-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.reports-tools > * {
+  margin-right: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.reports-tools__search {
+  flex: 1 1 220px;
+  min-width: 200px;
+}

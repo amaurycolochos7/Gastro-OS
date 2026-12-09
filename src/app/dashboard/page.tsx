@@ -161,7 +161,7 @@ export default function DashboardPage() {
         return !!(navCtx && item && canSee(item, navCtx))
     }
     // Las ventas de TODO el negocio son del dueño/administrador; el cajero solo ve su propio turno.
-    const seesSales = can('/dashboard/analytics')
+    const seesSales = can('/dashboard/reports')
 
     const planNeedsAttention = !!planData && (
         planData.status === 'expired' || planData.status === 'canceled' || planData.status === 'past_due' ||
@@ -233,7 +233,7 @@ export default function DashboardPage() {
                             label="Ventas de hoy"
                             value={money(stats.todaySales)}
                             hint={`${stats.todayOrders} ${stats.todayOrders === 1 ? 'venta' : 'ventas'}`}
-                            href={can('/dashboard/analytics') ? '/dashboard/analytics' : undefined}
+                            href={can('/dashboard/reports') ? '/dashboard/reports' : undefined}
                         />
                     )}
                     {seesSales && (

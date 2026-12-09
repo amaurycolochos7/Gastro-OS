@@ -49,7 +49,6 @@ export const NAV_GROUPS: NavGroup[] = [
     },
     {
         id: 'analisis', label: 'Análisis', items: [
-            { href: '/dashboard/analytics', label: 'Analítica', icon: 'chart', rule: { kind: 'permission', permission: 'report:sales' } },
             { href: '/dashboard/reports', label: 'Reportes', icon: 'fileChart', rule: { kind: 'permission', permission: 'report:sales' } },
             // La página ya admitía OWNER y ADMIN; el menú solo la mostraba al OWNER (hallazgo H07).
             { href: '/dashboard/audit', label: 'Auditoría', icon: 'shield', rule: { kind: 'roles', roles: ['OWNER', 'ADMIN'] } },
