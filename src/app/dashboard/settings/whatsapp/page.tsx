@@ -13,7 +13,7 @@ import s from './whatsapp.module.css'
 import { Page, PageHeader, Section } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Card, DataTable, ListRow } from '@/components/ui/Data'
-import { FormField, Input, Switch, Textarea } from '@/components/ui/Field'
+import { FormField, PhoneInput, Switch, Textarea } from '@/components/ui/Field'
 import { Badge, BadgeTone, EmptyState, LoadingState, StatusIndicator } from '@/components/ui/Feedback'
 
 type StatusResponse = {
@@ -293,7 +293,7 @@ export default function WhatsAppSettingsPage() {
                             </div>
                             <FormField label="Mandar un mensaje de prueba a" htmlFor="wa-test" error={testMsg && !testMsg.ok ? testMsg.text : undefined} hint={testMsg?.ok ? testMsg.text : undefined}>
                                 <div className="wa-test-row">
-                                    <Input id="wa-test" type="tel" inputMode="tel" placeholder="961 123 4567" value={testPhone} onChange={e => setTestPhone(e.target.value)} leadingIcon="phone" />
+                                    <PhoneInput id="wa-test" placeholder="961 123 4567" value={testPhone} onChange={setTestPhone} leadingIcon="phone" />
                                     <Button variant="secondary" loading={testing} disabled={testPhone.replace(/\D/g, '').length < 10} onClick={sendTest} leadingIcon="send">
                                         Enviar prueba
                                     </Button>
@@ -405,8 +405,8 @@ export default function WhatsAppSettingsPage() {
                     )}
                     <form className="ui-form shift-add-form" onSubmit={(e) => { e.preventDefault(); addReportPhone() }}>
                         <FormField label="Agregar número" htmlFor="wa-report-phone" error={reportError} hint="10 dígitos, con WhatsApp.">
-                            <Input id="wa-report-phone" type="tel" inputMode="tel" placeholder="961 123 4567" value={reportPhone}
-                                onChange={(e) => { setReportPhone(e.target.value); setReportError(null) }} autoComplete="off" />
+                            <PhoneInput id="wa-report-phone" placeholder="961 123 4567" value={reportPhone}
+                                onChange={(v) => { setReportPhone(v); setReportError(null) }} autoComplete="off" />
                         </FormField>
                         <div>
                             <Button type="submit" variant="secondary" leadingIcon="plus" disabled={!reportPhone.trim()}>Agregar número</Button>

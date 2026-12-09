@@ -8,7 +8,7 @@ import s from './printing.module.css'
 import { Page, PageHeader, Section } from '@/components/ui/Page'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { Card, DataTable, KeyValue, ListRow } from '@/components/ui/Data'
-import { FormField, Input, Select, SegmentedControl, Switch } from '@/components/ui/Field'
+import { FormField, Input, PhoneInput, Select, SegmentedControl, Switch } from '@/components/ui/Field'
 import { Badge, BadgeTone, EmptyState, InlineAlert, LoadingState, StatusIndicator } from '@/components/ui/Feedback'
 import { Icon } from '@/components/ui/Icon'
 
@@ -334,7 +334,7 @@ export default function PrintingSettingsPage() {
                             </FormField>
                             <div className="ui-form-row">
                                 <FormField label="Teléfono" htmlFor="p-phone" optional>
-                                    <Input id="p-phone" type="tel" maxLength={30} value={draft.phone} onChange={e => set('phone', e.target.value)} />
+                                    <PhoneInput id="p-phone" value={draft.phone} onChange={v => set('phone', v)} />
                                 </FormField>
                                 <FormField label="Papel" htmlFor="p-paper">
                                     <Select id="p-paper" value={draft.paper_cols} onChange={e => set('paper_cols', Number(e.target.value) === 32 ? 32 : 48)}>

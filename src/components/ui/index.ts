@@ -4,7 +4,7 @@ export { Icon, type IconName } from './Icon'
 export { Button, IconButton, ButtonLink, ButtonGroup, buttonClass, type ButtonVariant, type ButtonSize } from './Button'
 export {
     FormField, Input, Textarea, Select, SearchInput, CurrencyInput, Checkbox, Switch, SegmentedControl,
-    QuantityControl, normalizeSearch, type SegmentOption,
+    QuantityControl, normalizeSearch, PhoneInput, PHONE_KEYPAD_PROPS, phoneDigits, type SegmentOption,
 } from './Field'
 export { Modal, AlertDialog, Drawer, type ModalSize, type AlertTone } from './Overlay'
 export { ToastProvider, useToast, type ToastTone } from './Toast'

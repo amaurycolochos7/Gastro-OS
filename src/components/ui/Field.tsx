@@ -102,6 +102,41 @@ export const Select = forwardRef<HTMLSelectElement, Omit<SelectHTMLAttributes<HT
     },
 )
 
+/** Solo dígitos: quita letras, espacios, guiones y "+" (pegados o escritos). */
+export function phoneDigits(v: string) {
+    return (v || '').replace(/\D/g, '')
+}
+
+/**
+ * Atributos para cualquier campo de teléfono/WhatsApp: el teclado del celular o iPad abre en modo
+ * numérico (sin letras). `type="tel"` queda como respaldo para iOS anteriores a 12.2.
+ */
+export const PHONE_KEYPAD_PROPS = {
+    type: 'tel',
+    inputMode: 'numeric',
+    pattern: '[0-9]*',
+    autoCorrect: 'off',
+    autoCapitalize: 'off',
+    spellCheck: false,
+} as const
+
+/** Campo de teléfono/WhatsApp: teclado numérico y solo acepta dígitos. `onChange` recibe el texto ya limpio. */
+export const PhoneInput = forwardRef<HTMLInputElement, Omit<InputProps, 'type' | 'inputMode' | 'onChange' | 'value'> & {
+    value: string
+    onChange: (digits: string) => void
+}>(function PhoneInput({ value, onChange, maxLength = 15, ...rest }, ref) {
+    return (
+        <Input
+            ref={ref}
+            {...PHONE_KEYPAD_PROPS}
+            maxLength={maxLength}
+            value={value}
+            onChange={(e) => onChange(phoneDigits(e.target.value).slice(0, maxLength))}
+            {...rest}
+        />
+    )
+})
+
 /** Búsqueda: tolera acentos y mayúsculas mediante `normalizeSearch`. */
 export function SearchInput({
     value,

@@ -10,7 +10,7 @@ import { LimitReachedModal } from '@/components/LimitReachedModal'
 import { Page, PageHeader } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { DataTable, Avatar } from '@/components/ui/Data'
-import { FormField, Input, Select } from '@/components/ui/Field'
+import { FormField, Input, PhoneInput, Select } from '@/components/ui/Field'
 import { Badge, EmptyState, InlineAlert, LoadingState, StatusIndicator, StatusTone } from '@/components/ui/Feedback'
 import { Modal } from '@/components/ui/Overlay'
 import { useToast } from '@/components/ui/Toast'
@@ -366,7 +366,7 @@ export default function TeamPage() {
                             <Input id="tm-email" type="email" placeholder="correo@ejemplo.com" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} autoComplete="off" />
                         </FormField>
                         <FormField label="Teléfono" htmlFor="tm-phone" optional>
-                            <Input id="tm-phone" type="tel" inputMode="tel" placeholder="55 1234 5678" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} autoComplete="off" />
+                            <PhoneInput id="tm-phone" placeholder="55 1234 5678" value={newPhone} onChange={setNewPhone} autoComplete="off" />
                         </FormField>
                     </div>
                     <p className="ui-hint">Se usa el correo o el teléfono para iniciar sesión. Indica al menos uno.</p>

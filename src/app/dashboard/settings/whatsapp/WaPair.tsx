@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
 import s from './whatsapp.module.css'
 import { Button } from '@/components/ui/Button'
-import { FormField, Input } from '@/components/ui/Field'
+import { FormField, PhoneInput } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 
 /**
@@ -120,14 +120,12 @@ export function WaCodeLink({
             {st?.lastError && !pairMsg && <p className={s.error}>{st.lastError}</p>}
             <div style={{ maxWidth: 360, marginTop: 'var(--space-4)' }}>
                 <FormField label="Número del WhatsApp de tu negocio" htmlFor="wa-pair-phone">
-                    <Input
+                    <PhoneInput
                         id="wa-pair-phone"
-                        type="tel"
-                        inputMode="tel"
                         autoComplete="tel"
                         leadingIcon="phone"
                         value={phone}
-                        onChange={e => setPhone(e.target.value)}
+                        onChange={setPhone}
                         onKeyDown={e => e.key === 'Enter' && digits.length >= 10 && !busy && ask()}
                         placeholder="961 123 4567"
                     />

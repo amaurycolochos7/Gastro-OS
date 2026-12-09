@@ -14,7 +14,7 @@ import { Modal } from '@/components/ui/Overlay'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { InlineAlert } from '@/components/ui/Feedback'
-import { FormField, Input, Textarea, Select, SegmentedControl, QuantityControl } from '@/components/ui/Field'
+import { FormField, Input, PhoneInput, Textarea, Select, SegmentedControl, QuantityControl } from '@/components/ui/Field'
 import { parseVoiceOrder, type CatalogProduct, type VoiceDraft, type VoiceItem, type VoiceServiceType } from '@/lib/pos/voice-order'
 import { canRecordPcm, createPcmRecorder, PCM_MAX_SECONDS, type PcmRecorder } from '@/lib/pos/wav-recorder'
 import { formatPhone, normalizePhone } from '@/lib/whatsapp/phone'
@@ -481,8 +481,8 @@ export function VoiceOrderModal({
                                 onChange={(e) => patch({ customerName: e.target.value, table: '' })} />
                         </FormField>
                         <FormField label="WhatsApp" htmlFor="voice-phone" optional error={phoneInvalid ? 'Deben ser 10 dígitos' : undefined}>
-                            <Input id="voice-phone" inputMode="tel" value={draft.phone} autoComplete="off" invalid={phoneInvalid}
-                                onChange={(e) => patch({ phone: e.target.value })} />
+                            <PhoneInput id="voice-phone" value={draft.phone} autoComplete="off" invalid={phoneInvalid}
+                                onChange={(v) => patch({ phone: v })} />
                         </FormField>
                         {service === 'delivery' && (
                             <>

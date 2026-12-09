@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Icon } from '@/components/ui/Icon'
-import { SearchInput, normalizeSearch, FormField, Input, QuantityControl } from '@/components/ui/Field'
+import { SearchInput, normalizeSearch, FormField, Input, QuantityControl, PHONE_KEYPAD_PROPS, phoneDigits } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
@@ -1341,7 +1341,7 @@ export default function POSPage() {
                         )}
                         {!editingOrderId && (
                             <input
-                                type="tel" inputMode="tel" autoComplete="off"
+                                {...PHONE_KEYPAD_PROPS} maxLength={15} autoComplete="off"
                                 className="pos-builder-table-input"
                                 placeholder="WhatsApp (opcional)"
                                 title="Si pones el teléfono del cliente, le llega el resumen y el aviso de su pedido por WhatsApp"
@@ -1350,8 +1350,9 @@ export default function POSPage() {
                                 onFocus={() => setCustSearchFor('phone')}
                                 onBlur={() => setTimeout(() => setCustSearchFor(s => (s === 'phone' ? null : s)), 250)}
                                 onChange={e => {
-                                    setCustomerPhone(e.target.value); setCustSearchFor('phone')
-                                    if (selectedCustomer && normalizePhone(e.target.value) !== selectedCustomer.phone) setSelectedCustomer(null)
+                                    const digits = phoneDigits(e.target.value)
+                                    setCustomerPhone(digits); setCustSearchFor('phone')
+                                    if (selectedCustomer && normalizePhone(digits) !== selectedCustomer.phone) setSelectedCustomer(null)
                                 }}
                                 style={customerPhone.trim() && !normalizePhone(customerPhone)
                                     ? { borderColor: 'var(--color-warning)' }
@@ -1361,12 +1362,12 @@ export default function POSPage() {
                         {editingOrderId && !payingOpenOrderId && (
                             <>
                                 <input
-                                    type="tel" inputMode="tel" autoComplete="off"
+                                    {...PHONE_KEYPAD_PROPS} maxLength={15} autoComplete="off"
                                     className="pos-builder-table-input"
                                     placeholder="WhatsApp (opcional)"
                                     aria-label="Teléfono del cliente para WhatsApp (opcional)"
                                     value={customerPhone}
-                                    onChange={e => setCustomerPhone(e.target.value)}
+                                    onChange={e => setCustomerPhone(phoneDigits(e.target.value))}
                                     onKeyDown={e => { if (e.key === 'Enter' && editingPhoneChanged && !processing) handleSaveOrderPhone() }}
                                     style={customerPhone.trim() && !normalizePhone(customerPhone)
                                         ? { borderColor: 'var(--color-warning)' } : undefined}
