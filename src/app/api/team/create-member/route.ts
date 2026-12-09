@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createSessionClient } from '@/lib/supabase/server'
+import { normalizePhone } from '@/lib/whatsapp/phone'
 
 const ASSIGNABLE_ROLES = ['ADMIN', 'CASHIER', 'KITCHEN', 'INVENTORY']
 
@@ -21,7 +22,13 @@ function getSupabaseAdmin() {
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json()
-        const { name, email, phone, password, role, businessId } = body
+        const { name, email, password, role, businessId } = body
+        const phoneInput = typeof body.phone === 'string' ? body.phone.trim() : ''
+        // El teléfono se guarda siempre como 10 dígitos para poder entrar con él.
+        const phone: string | null = phoneInput ? normalizePhone(phoneInput) : null
+        if (phoneInput && !phone) {
+            return NextResponse.json({ error: 'El teléfono debe tener 10 dígitos.' }, { status: 400 })
+        }
 
         // El middleware deja pasar /api sin sesión: aquí se comprueba que quien llama es el
         // DUEÑO activo de ese negocio. El creador sale de la sesión, nunca del cuerpo.
@@ -64,6 +71,13 @@ export async function POST(request: NextRequest) {
                 { error: 'Se requiere email o telefono' },
                 { status: 400 }
             )
+        }
+
+        if (phone) {
+            const { data: takenBy } = await supabaseAdmin.rpc('user_id_for_phone', { p_phone: phone })
+            if (takenBy) {
+                return NextResponse.json({ error: 'Ese teléfono ya tiene una cuenta. Usa otro, o pide a esa persona que entre con su cuenta.' }, { status: 400 })
+            }
         }
 
         // Crear el usuario con el admin client (sin verificacion de email)

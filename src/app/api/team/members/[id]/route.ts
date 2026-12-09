@@ -70,6 +70,13 @@ export async function PATCH(request: Request, ctx: Ctx) {
         if (!phone) return NextResponse.json({ error: 'El teléfono debe tener 10 dígitos.' }, { status: 400 })
     }
 
+    if (phone) {
+        const { data: takenBy } = await db.rpc('user_id_for_phone', { p_phone: phone })
+        if (typeof takenBy === 'string' && takenBy !== member.user_id) {
+            return NextResponse.json({ error: 'Ese teléfono ya está en otra cuenta. Usa otro.' }, { status: 400 })
+        }
+    }
+
     const { data: current, error: getErr } = await db.auth.admin.getUserById(member.user_id)
     const user = current?.user
     if (getErr || !user) return NextResponse.json({ error: 'No encontré la cuenta de esa persona.' }, { status: 404 })

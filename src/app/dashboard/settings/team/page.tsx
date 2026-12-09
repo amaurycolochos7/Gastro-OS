@@ -179,7 +179,7 @@ export default function TeamPage() {
             setNewPassword('')
             setNewRole('CASHIER')
             await loadTeam()
-            toast.success(`${created} ya está en tu equipo. Inicia sesión con ${how}.`)
+            toast.success(`${created} ya está en tu equipo. Entra con ${how}${newEmail.trim() && newPhone.trim() ? ' (o con su teléfono)' : ''}.`)
         } catch (error) {
             console.error('Error:', error)
             setCreateError('Error de conexión')
@@ -366,7 +366,7 @@ export default function TeamPage() {
                 open={showCreateModal}
                 onClose={() => setShowCreateModal(false)}
                 title="Agregar empleado"
-                description="Entrará con su propio correo o teléfono y la contraseña que definas."
+                description="Entrará con su correo o su teléfono y la contraseña que definas."
                 footer={
                     <>
                         <Button variant="secondary" onClick={() => setShowCreateModal(false)}>Cancelar</Button>
@@ -396,7 +396,7 @@ export default function TeamPage() {
                             <PhoneInput id="tm-phone" placeholder="55 1234 5678" value={newPhone} onChange={setNewPhone} autoComplete="off" />
                         </FormField>
                     </div>
-                    <p className="ui-hint">Se usa el correo o el teléfono para iniciar sesión. Indica al menos uno.</p>
+                    <p className="ui-hint">Podrá iniciar sesión con su correo o con su teléfono: indica al menos uno (o los dos).</p>
 
                     <FormField label="Contraseña" htmlFor="tm-pass" hint="Mínimo 6 caracteres. El empleado puede cambiarla después.">
                         <Input id="tm-pass" type="password" placeholder="Contraseña inicial" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />

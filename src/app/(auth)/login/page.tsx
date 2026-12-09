@@ -1,19 +1,24 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { authErrorMessage } from '@/lib/auth-errors'
 import AuthHeroLayout from '../components/AuthHeroLayout'
 import GoogleSignInButton from '../components/GoogleSignInButton'
-import { FormField, Input } from '@/components/ui/Field'
+import { FormField, Input, PhoneInput, SegmentedControl } from '@/components/ui/Field'
 import { Button } from '@/components/ui/Button'
 import { InlineAlert } from '@/components/ui/Feedback'
 import { PasswordToggle } from '../components/PasswordToggle'
 
+type Mode = 'email' | 'phone'
+const MODE_KEY = 'gastroos-login-mode'
+
 export default function LoginPage() {
+    const [mode, setMode] = useState<Mode>('email')
     const [email, setEmail] = useState('')
+    const [phone, setPhone] = useState('')
     const [password, setPassword] = useState('')
     const [showPassword, setShowPassword] = useState(false)
     const [error, setError] = useState('')
@@ -21,10 +26,42 @@ export default function LoginPage() {
     const router = useRouter()
     const supabase = createClient()
 
+    // Recuerda con qué entró la última vez en este dispositivo.
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem(MODE_KEY)
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- preferencia guardada, se lee una sola vez
+            if (saved === 'phone' || saved === 'email') setMode(saved)
+        } catch { /* sin almacenamiento: se queda en correo */ }
+    }, [])
+
+    const chooseMode = (m: Mode) => {
+        setMode(m); setError('')
+        try { localStorage.setItem(MODE_KEY, m) } catch { /* ignorar */ }
+    }
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         setError('')
         setLoading(true)
+
+        if (mode === 'phone') {
+            if (phone.length < 10) { setError('Escribe tu teléfono de 10 dígitos.'); setLoading(false); return }
+            try {
+                const res = await fetch('/api/auth/phone-login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone, password }),
+                })
+                const data = await res.json().catch(() => ({}))
+                if (!res.ok) { setError(data.error || 'No se pudo iniciar sesión. Intenta de nuevo.'); setLoading(false); return }
+            } catch {
+                setError('Error de conexión. Intenta de nuevo.'); setLoading(false); return
+            }
+            router.push('/dashboard')
+            router.refresh()
+            return
+        }
 
         const { error } = await supabase.auth.signInWithPassword({
             email,
@@ -51,28 +88,52 @@ export default function LoginPage() {
             <div className="auth__card">
                 <GoogleSignInButton />
 
-                <div className="auth__divider">o con tu correo</div>
+                <div className="auth__divider">o entra con</div>
 
                 <form onSubmit={handleSubmit} className="auth__form" noValidate={false}>
-                    <FormField label="Correo electrónico" htmlFor="login-email">
-                        <Input
-                            id="login-email"
-                            type="email"
-                            leadingIcon="mail"
-                            placeholder="tu@correo.com"
-                            autoComplete="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            required
-                            autoFocus
-                            size="lg"
-                        />
-                    </FormField>
+                    <SegmentedControl<Mode>
+                        label="Cómo quieres entrar"
+                        value={mode}
+                        onChange={chooseMode}
+                        options={[{ value: 'email', label: 'Correo', icon: 'mail' }, { value: 'phone', label: 'Teléfono', icon: 'phone' }]}
+                    />
+
+                    {mode === 'email' ? (
+                        <FormField label="Correo electrónico" htmlFor="login-email">
+                            <Input
+                                id="login-email"
+                                type="email"
+                                leadingIcon="mail"
+                                placeholder="tu@correo.com"
+                                autoComplete="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                required
+                                autoFocus
+                                size="lg"
+                            />
+                        </FormField>
+                    ) : (
+                        <FormField label="Teléfono" htmlFor="login-phone" hint="Tu número de 10 dígitos.">
+                            <PhoneInput
+                                id="login-phone"
+                                leadingIcon="phone"
+                                placeholder="961 123 4567"
+                                autoComplete="tel-national"
+                                value={phone}
+                                onChange={setPhone}
+                                required
+                                autoFocus
+                                size="lg"
+                            />
+                        </FormField>
+                    )}
 
                     <FormField
                         label="Contraseña"
                         htmlFor="login-password"
-                        trailing={<Link href="/forgot-password" className="auth__link" style={{ fontSize: 'var(--text-sm)' }}>¿La olvidaste?</Link>}
+                        trailing={mode === 'email' ? <Link href="/forgot-password" className="auth__link" style={{ fontSize: 'var(--text-sm)' }}>¿La olvidaste?</Link> : undefined}
+                        hint={mode === 'phone' ? '¿La olvidaste? Pídele al dueño que te la cambie en Equipo.' : undefined}
                     >
                         <Input
                             id="login-password"
