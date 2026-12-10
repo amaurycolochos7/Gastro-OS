@@ -15,6 +15,7 @@ import "../styles/modules/pages.css";
 import "../styles/modules/cash-close.css";
 import "../styles/modules/wa-bot.css";
 import "../styles/modules/wa-inbox.css";
+import { SessionKeeper } from "@/components/layout/SessionKeeper";
 
 // Sin descarga de fuentes: la pila del sistema usa San Francisco en iPad/Mac y
 // Segoe UI en Windows (ver --font-system en styles/tokens.css).
@@ -72,6 +73,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>
       <body>
+        <SessionKeeper />
         {children}
       </body>
     </html>

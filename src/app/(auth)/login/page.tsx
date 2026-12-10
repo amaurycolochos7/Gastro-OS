@@ -9,7 +9,8 @@ import AuthHeroLayout from '../components/AuthHeroLayout'
 import GoogleSignInButton from '../components/GoogleSignInButton'
 import { FormField, Input, PhoneInput, SegmentedControl } from '@/components/ui/Field'
 import { Button } from '@/components/ui/Button'
-import { InlineAlert } from '@/components/ui/Feedback'
+import { InlineAlert, LoadingState } from '@/components/ui/Feedback'
+import { hasSessionBackup, recoverSession, reportSessionEvent } from '@/lib/auth/session-backup'
 import { PasswordToggle } from '../components/PasswordToggle'
 
 type Mode = 'email' | 'phone'
@@ -23,8 +24,26 @@ export default function LoginPage() {
     const [showPassword, setShowPassword] = useState(false)
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
+    const [recovering, setRecovering] = useState(false)
     const router = useRouter()
     const supabase = createClient()
+
+    // Si el dispositivo perdió la sesión (cookies que Safari del iPad no manda) pero la copia de seguridad
+    // sigue ahí, se restaura sola y se entra sin pedir la contraseña.
+    useEffect(() => {
+        if (!hasSessionBackup()) return
+        let cancelled = false
+        // Solo si hay copia: así el formulario no parpadea.
+        setRecovering(true)
+        recoverSession(supabase).then((r) => {
+            if (cancelled) return
+            if (r === 'ok') { reportSessionEvent('recovered'); window.location.replace('/dashboard'); return }
+            if (r === 'failed') reportSessionEvent('recover_failed')
+            setRecovering(false)
+        })
+        return () => { cancelled = true }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
     // Recuerda con qué entró la última vez en este dispositivo.
     useEffect(() => {
@@ -85,6 +104,12 @@ export default function LoginPage() {
             brandSubtitle="Entra a tu punto de venta"
             title="Inicia sesión"
         >
+            {recovering ? (
+                <div className="auth__card">
+                    <LoadingState label="Recuperando tu sesión…" />
+                </div>
+            ) : (
+            <>
             <div className="auth__card">
                 <GoogleSignInButton />
 
@@ -160,6 +185,8 @@ export default function LoginPage() {
             <p className="auth__alt">
                 ¿Aún no tienes cuenta? <Link href="/register">Crea una gratis</Link>
             </p>
+            </>
+            )}
         </AuthHeroLayout>
     )
 }
