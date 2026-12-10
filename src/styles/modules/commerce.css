@@ -551,6 +551,8 @@
 .pos-layout-v2 .pos-card-status-strip {
   height: auto;
   padding: 0;
+  margin: 0;
+  border-radius: 0;
   background: transparent !important;
 }
 
@@ -605,24 +607,16 @@
 /* Cuentas abiertas: "Retomar" + grupo de íconos. En iPad (columna angosta) los íconos bajan
    a su propia fila para que "Retomar" se lea completo. */
 .pos-layout-v2 .pos-card-actionbar-sub {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-flow: row;
 }
 
 .pos-layout-v2 .pos-card-actionbar-icons {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 40px;
+  grid-auto-columns: minmax(0, 1fr);
   grid-gap: 6px;
   gap: 6px;
-}
-
-@media (min-width: 769px) and (max-width: 1180px) {
-  .pos-layout-v2 .pos-card-actionbar-icons {
-    grid-auto-columns: 40px;
-    grid-gap: 4px;
-    gap: 4px;
-  }
 }
 
 /* Direcciones guardadas: "Ver todas" y lista completa */

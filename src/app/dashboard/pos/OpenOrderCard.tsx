@@ -156,6 +156,8 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
                     const showCobrar = !isPaid && operationMode === 'counter'
                     const showCancel = !isPaid && (order.status === 'OPEN' || order.status === 'IN_PREP' || order.status === 'READY')
                     const mainCount = (showDispatch ? 1 : 0) + (showCobrar || isPaid ? 1 : 0)
+                    // Tocar la tarjeta ya la retoma; aquí solo van los íconos que apliquen.
+                    const hasIcons = !!(order.customer_phone && waEnabled) || canPrint || showCancel
                     return (
                         <div className="pos-card-actionbar">
                             {mainCount > 0 && (
@@ -187,12 +189,8 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
                                     )}
                                 </div>
                             )}
+                            {hasIcons && (
                             <div className="pos-card-actionbar-sub">
-                                <button className="pos-card-action-btn pos-card-action-retomar"
-                                    onClick={(e) => { e.stopPropagation(); actions.retomar(order) }}>
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" ry="1" /></svg>
-                                    <span>Retomar</span>
-                                </button>
                                 <div className="pos-card-actionbar-icons">
                                 {/* WhatsApp: enviar resumen o preguntar con cuánto paga */}
                                 {order.customer_phone && waEnabled && (
@@ -221,6 +219,7 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
                                 )}
                                 </div>
                             </div>
+                            )}
                         </div>
                     )
                 })()}
