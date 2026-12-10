@@ -1616,6 +1616,29 @@
     flex-shrink: 0;
     padding: var(--space-2) var(--space-3) 0;
   }
+
+  /* Cuentas abiertas más compactas: caben más por pantalla; toques de 44 px */
+  .pos-layout-v2 .pos-sidebar-card {
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .pos-layout-v2 .pos-card-items-list {
+    padding: 0;
+  }
+
+  .pos-layout-v2 .pos-card-items-list > * + * {
+    margin-top: 2px;
+  }
+
+  /* Solo las 2 primeras líneas; el detalle completo está al tocar la cuenta (arriba dice cuántos productos) */
+  .pos-layout-v2 .pos-card-item-row:nth-child(n+3) {
+    display: none;
+  }
+
+  .pos-layout-v2 .pos-card-action-btn {
+    min-height: 44px;
+  }
 }
 
 /* Interruptor "Imprimir: Sí / No" en el encabezado de Abiertas */
