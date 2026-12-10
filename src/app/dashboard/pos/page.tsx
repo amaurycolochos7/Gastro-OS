@@ -274,6 +274,7 @@ export default function POSPage() {
     // WhatsApp: "enviado" se muestra en el mismo botón (sin aviso abajo)
     const [sentId, setSentId] = useState<string | null>(null)
     const [showAllOrders, setShowAllOrders] = useState(false)
+    const [openSearch, setOpenSearch] = useState('')
     // Se puede imprimir: con internet y con la impresión encendida.
     const canPrint = online && printEnabled
 
@@ -1276,6 +1277,12 @@ export default function POSPage() {
         )
     }
 
+    // Abiertas: filtro por nombre/mesa, folio o teléfono (el campo solo se muestra en teléfono)
+    const openQuery = normalizeSearch(openSearch.trim())
+    const openShown = openQuery
+        ? openOrders.filter(o => normalizeSearch(`${o.table_number ?? ''} ${o.folio ?? ''} ${o.customer_name ?? ''} ${o.customer_phone ?? ''}`).includes(openQuery))
+        : openOrders
+
     // ── Payment total for open order
     const payingOrder = payingOpenOrderId ? openOrders.find(o => o.id === payingOpenOrderId) : null
     const payingTotal = payingOrder
@@ -1715,6 +1722,13 @@ export default function POSPage() {
                     </div>
                 </div>
 
+                {openOrders.length > 0 && (
+                    <div className="pos-open-search">
+                        <SearchInput value={openSearch} onChange={setOpenSearch} placeholder="Buscar cuenta, folio o teléfono"
+                            label="Buscar entre las cuentas abiertas" />
+                    </div>
+                )}
+
                 <div className="pos-sidebar-body">
                     {loadingOpenOrders ? (
                         <p className="text-muted text-center" style={{ padding: 'var(--spacing-lg)' }}>Cargando...</p>
@@ -1728,8 +1742,13 @@ export default function POSPage() {
                                     : 'Las cuentas aparecen aquí cuando las guardas sin cobrar o las dejas abiertas.'}
                             </div>
                         </div>
+                    ) : openShown.length === 0 ? (
+                        <div className="pos-sidebar-empty">
+                            <div className="pos-sidebar-empty-title">Sin resultados</div>
+                            <div className="pos-sidebar-empty-tip">Ninguna cuenta abierta coincide con «{openSearch.trim()}».</div>
+                        </div>
                     ) : (
-                        (showAllOrders ? openOrders : openOrders.slice(0, VISIBLE_ORDERS)).map(order => (
+                        (showAllOrders || openQuery ? openShown : openShown.slice(0, VISIBLE_ORDERS)).map(order => (
                             <OpenOrderCard key={order.id} order={order} selected={editingOrderId === order.id} tick={slaTick}
                                 operationMode={operationMode} waEnabled={!!waState?.enabled}
                                 resending={resendingId === order.id} sent={sentId === order.id}
@@ -1737,7 +1756,7 @@ export default function POSPage() {
                         ))
                     )}
                     {/* Muchas cuentas abiertas: se dibujan las más recientes (el iPad antiguo se pone lento con decenas) */}
-                    {!loadingOpenOrders && !showAllOrders && openOrders.length > VISIBLE_ORDERS && (
+                    {!loadingOpenOrders && !showAllOrders && !openQuery && openOrders.length > VISIBLE_ORDERS && (
                         <button type="button" className="pos-orders-more" onClick={() => setShowAllOrders(true)}>
                             Ver las {openOrders.length - VISIBLE_ORDERS} restantes
                         </button>

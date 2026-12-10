@@ -1521,6 +1521,11 @@
   display: none;
 }
 
+/* Buscar entre las cuentas abiertas: solo en teléfono */
+.pos-layout-v2 .pos-open-search {
+  display: none;
+}
+
 @media (max-width: 599px) {
   .pos-layout-v2 .pos-line-edit {
     display: flex;
@@ -1604,6 +1609,12 @@
 
   .pos-back-to-catalog {
     min-height: 44px;
+  }
+
+  .pos-layout-v2 .pos-open-search {
+    display: block;
+    flex-shrink: 0;
+    padding: var(--space-2) var(--space-3) 0;
   }
 }
 
