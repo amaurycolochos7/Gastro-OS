@@ -55,6 +55,12 @@ export type PosOp =
     | { kind: 'close'; orderId: string }
     | { kind: 'dispatch'; orderId: string; at: string }
     | { kind: 'phone'; orderId: string; phone: string | null }
+    | { kind: 'details'; orderId: string; patch: OrderDetailsPatch }
+
+/** Datos de una cuenta abierta que se pueden corregir después de crearla (solo los que cambiaron). */
+export type OrderDetailsPatch = Partial<Pick<OrderRow,
+    'service_type' | 'table_number' | 'customer_name' | 'customer_phone' |
+    'delivery_address' | 'delivery_reference' | 'pay_with'>>
 
 export const opOrderId = (op: PosOp): string => (op.kind === 'create' ? op.order.id : op.orderId)
 
@@ -160,6 +166,8 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
             return orders.map((o) => (o.id === op.orderId ? { ...o, dispatched_at: o.dispatched_at || op.at, pending: true } : o))
         case 'phone':
             return orders.map((o) => (o.id === op.orderId ? { ...o, customer_phone: op.phone, pending: true } : o))
+        case 'details':
+            return orders.map((o) => (o.id === op.orderId ? { ...o, ...op.patch, pending: true } : o))
     }
     return orders
 }
@@ -243,6 +251,9 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = f
         case 'phone':
             await q(supabase.from('orders').update({ customer_phone: op.phone }).eq('id', op.orderId))
             return {}
+        case 'details':
+            if (Object.keys(op.patch).length) await q(supabase.from('orders').update(op.patch).eq('id', op.orderId))
+            return {}
     }
     return {}
 }
@@ -260,6 +271,7 @@ export function describeOp(op: PosOp): string {
         case 'close': return 'Orden finalizada'
         case 'dispatch': return 'Pedido en camino'
         case 'phone': return 'Teléfono de la orden'
+        case 'details': return 'Datos del pedido'
     }
     return 'Cambio'
 }

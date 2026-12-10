@@ -18,7 +18,7 @@ import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
 import { printOrderTicket, fetchAutoPrint, setPrintingEnabled } from '@/lib/print/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
-import { applyOpLocal, describeOp, type LocalOrder, type LocalOrderItem, type PosOp, type ItemRow, type PaymentRow } from '@/lib/offline/pos-ops'
+import { applyOpLocal, describeOp, type LocalOrder, type LocalOrderItem, type PosOp, type ItemRow, type PaymentRow, type OrderDetailsPatch } from '@/lib/offline/pos-ops'
 import { enqueue, onSynced, onSyncFailed, pendingOps, waitOrderSynced } from '@/lib/offline/outbox'
 import { isOnline, isTransientError, markOffline, onOnlineChange, withTimeout } from '@/lib/offline/net'
 import { newId } from '@/lib/offline/store'
@@ -79,6 +79,52 @@ type RealtimeStatus = 'live' | 'connecting' | 'error'
 
 const OPEN_STATUSES = ['OPEN', 'IN_PREP', 'READY', 'PAID']
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * Datos de una cuenta abierta que el cajero cambió al retomarla (solo lo que realmente cambió).
+ * Sirve para corregir nombre, teléfono, tipo de servicio, dirección, referencia y "paga con".
+ * Si algo está mal escrito devuelve `error` y no se guarda nada.
+ */
+function orderEditPatch(
+    o: OpenOrder,
+    f: { label: string; phone: string; serviceType: ServiceType; address: string; reference: string; payWith: string },
+): { patch: OrderDetailsPatch; error: string | null } {
+    const patch: OrderDetailsPatch = {}
+    const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim() === (b ?? '').trim()
+
+    const typed = f.phone.trim()
+    const phone = typed ? normalizePhone(typed) : null
+    if (typed && !phone) return { patch, error: 'El teléfono debe tener 10 dígitos (o déjalo vacío)' }
+    if ((phone ?? null) !== (o.customer_phone ?? null)) patch.customer_phone = phone
+
+    // "Mesa / nombre" sirve para las dos cosas: "Mesa 4" o "12" no es un nombre para saludar.
+    const label = f.label.trim()
+    if (!same(label, o.table_number)) {
+        patch.table_number = label || null
+        patch.customer_name = label && !/^(mesa\s*)?#?\d+$/i.test(label) ? label : null
+    }
+
+    if (f.serviceType !== ((o.service_type as ServiceType) || 'dine_in')) patch.service_type = f.serviceType
+
+    if (f.serviceType === 'delivery') {
+        const address = f.address.trim()
+        const reference = f.reference.trim()
+        if (!same(address, o.delivery_address)) patch.delivery_address = address || null
+        if (!same(reference, o.delivery_reference)) patch.delivery_reference = reference || null
+        const payTyped = f.payWith.trim()
+        const pay = payTyped ? Number(payTyped.replace(/[$,\s]/g, '')) : null
+        if (payTyped && (pay === null || !Number.isFinite(pay) || pay < 0)) return { patch, error: '"Paga con" debe ser una cantidad (o déjalo vacío)' }
+        const newPay = pay ? round2(pay) : null
+        const oldPay = o.pay_with != null && Number(o.pay_with) > 0 ? Number(o.pay_with) : null
+        if (newPay !== oldPay) patch.pay_with = newPay
+    } else {
+        // Si dejó de ser a domicilio, ya no aplican dirección ni "paga con".
+        if (o.delivery_address) patch.delivery_address = null
+        if (o.delivery_reference) patch.delivery_reference = null
+        if (o.pay_with != null) patch.pay_with = null
+    }
+    return { patch, error: null }
+}
 
 type BaseData = {
     business: { operation_mode: string | null; kitchen_enabled: boolean | null; name: string | null } | null
@@ -818,6 +864,12 @@ export default function POSPage() {
         setEditingOrderItems(order.items)
         setTableNumber(order.table_number || '')
         setCustomerPhone(order.customer_phone ? formatPhone(order.customer_phone) : '')
+        // Datos del envío de la orden: se pueden corregir desde aquí.
+        setServiceType((order.service_type as ServiceType) || 'dine_in')
+        setDeliveryAddress(order.delivery_address || '')
+        setDeliveryReference(order.delivery_reference || '')
+        setPayWith(order.pay_with != null && Number(order.pay_with) > 0 ? String(Number(order.pay_with)) : '')
+        setSelectedCustomer(null); setCustHits([]); setCustSearchFor(null); setAddrChoice('new')
         setOrderItems([]) // New items to add start empty
         setPayingOpenOrderId(null)
         setMobileTab('builder')
@@ -830,24 +882,31 @@ export default function POSPage() {
         setOrderItems([])
         setTableNumber('')
         setCustomerPhone('')
+        setServiceType('dine_in')
+        resetDeliveryFields()
         setPayingOpenOrderId(null)
     }
 
-    // ── Teléfono de una orden ya creada (Retomar) ──
+    // ── Datos de una orden ya creada (Retomar): nombre, teléfono, tipo de servicio y datos del envío ──
     // Si antes no tenía teléfono, al guardarlo el servidor le manda el resumen por WhatsApp.
     const editingOrder = editingOrderId ? openOrders.find(o => o.id === editingOrderId) : null
-    const editingPhoneChanged = !!editingOrder &&
-        (normalizePhone(customerPhone) ?? null) !== (editingOrder.customer_phone ?? null) &&
-        (!customerPhone.trim() || !!normalizePhone(customerPhone))
+    const editDraft = editingOrder
+        ? orderEditPatch(editingOrder, { label: tableNumber, phone: customerPhone, serviceType, address: deliveryAddress, reference: deliveryReference, payWith })
+        : null
+    const editingDetailsChanged = !!editDraft && Object.keys(editDraft.patch).length > 0
 
-    const handleSaveOrderPhone = async () => {
-        if (!editingOrder) return
-        const phone = customerPhone.trim() ? normalizePhone(customerPhone) : null
-        if (customerPhone.trim() && !phone) { showToast('El teléfono debe tener 10 dígitos', 'error'); return }
+    const handleSaveOrderDetails = async () => {
+        if (!editingOrder || !editDraft) return
+        if (editDraft.error) { showToast(editDraft.error, 'error'); return }
+        if (!editingDetailsChanged) return
         setProcessing(true)
-        const r = await commit({ kind: 'phone', orderId: editingOrder.id, phone })
+        const r = await commit({ kind: 'details', orderId: editingOrder.id, patch: editDraft.patch })
         setProcessing(false)
-        if (r.ok && !r.queued) loadOpenOrders()
+        if (r.ok) {
+            showToast('Datos del pedido guardados')
+            if (editDraft.patch.table_number !== undefined) setEditingOrderLabel(editDraft.patch.table_number || editingOrder.folio)
+            if (!r.queued) loadOpenOrders()
+        }
     }
 
     // ── Cancel order ──
@@ -875,11 +934,15 @@ export default function POSPage() {
         if (editingOrderId) {
             // Agregar productos a una orden existente. Si ya estaba Pagada, vuelve a Abierta.
             const currentOrder = openOrders.find(o => o.id === editingOrderId)
-            // Si escribieron el teléfono al retomar y no tocaron "Guardar teléfono", se guarda aquí.
-            const phone = editingPhoneChanged ? (customerPhone.trim() ? normalizePhone(customerPhone) : null) : undefined
+            // Si cambiaron datos del pedido al retomar y no tocaron "Guardar cambios", se guardan aquí.
+            if (editDraft?.error) { showToast(editDraft.error, 'error'); setProcessing(false); return }
+            if (editingDetailsChanged && editDraft) {
+                const d = await commit({ kind: 'details', orderId: editingOrderId, patch: editDraft.patch })
+                if (!d.ok) { setProcessing(false); return }
+            }
             const r = await commit({
                 kind: 'add_items', orderId: editingOrderId, items: itemRows(editingOrderId),
-                phone, reopen: currentOrder?.status === 'PAID',
+                reopen: currentOrder?.status === 'PAID',
             })
             if (!r.ok) { setProcessing(false); return }
             cancelEditingOrder()
@@ -1325,7 +1388,7 @@ export default function POSPage() {
 
                     {/* Fila 2: cliente + WhatsApp */}
                     <div className="pos-order-fields">
-                        {!editingOrderId && (
+                        {!payingOpenOrderId && (
                             <input
                                 type="text" className="pos-builder-table-input"
                                 placeholder={kitchenEnabled ? 'Mesa / nombre...' : 'Cliente / cuenta...'}
@@ -1339,7 +1402,7 @@ export default function POSPage() {
                                 onBlur={() => setTimeout(() => setCustSearchFor(s => (s === 'name' ? null : s)), 250)}
                             />
                         )}
-                        {!editingOrderId && (
+                        {!payingOpenOrderId && (
                             <input
                                 {...PHONE_KEYPAD_PROPS} maxLength={15} autoComplete="off"
                                 className="pos-builder-table-input"
@@ -1358,26 +1421,6 @@ export default function POSPage() {
                                     ? { borderColor: 'var(--color-warning)' }
                                     : normalizePhone(customerPhone) ? { borderColor: 'var(--color-success)' } : undefined}
                             />
-                        )}
-                        {editingOrderId && !payingOpenOrderId && (
-                            <>
-                                <input
-                                    {...PHONE_KEYPAD_PROPS} maxLength={15} autoComplete="off"
-                                    className="pos-builder-table-input"
-                                    placeholder="WhatsApp (opcional)"
-                                    aria-label="Teléfono del cliente para WhatsApp (opcional)"
-                                    value={customerPhone}
-                                    onChange={e => setCustomerPhone(phoneDigits(e.target.value))}
-                                    onKeyDown={e => { if (e.key === 'Enter' && editingPhoneChanged && !processing) handleSaveOrderPhone() }}
-                                    style={customerPhone.trim() && !normalizePhone(customerPhone)
-                                        ? { borderColor: 'var(--color-warning)' } : undefined}
-                                />
-                                {editingPhoneChanged && (
-                                    <button className="btn btn-primary btn-sm pos-order-fields-btn" onClick={handleSaveOrderPhone} disabled={processing}>
-                                        Guardar teléfono
-                                    </button>
-                                )}
-                            </>
                         )}
                     </div>
 
@@ -1423,8 +1466,8 @@ export default function POSPage() {
                         </div>
                     )}
 
-                    {/* Fila 3: tipo de servicio */}
-                    {!editingOrderId && (
+                    {/* Fila 3: tipo de servicio (también al retomar una orden: se puede corregir) */}
+                    {!payingOpenOrderId && (
                             <div className="pos-service-toggle">
                                 <button
                                     className={`pos-service-btn ${serviceType === 'dine_in' ? 'active' : ''}`}
@@ -1448,10 +1491,12 @@ export default function POSPage() {
                     )}
 
                     {/* Fila 4: pedido a domicilio: dirección y con cuánto paga (para llevar cambio) */}
-                    {!editingOrderId && serviceType === 'delivery' && (() => {
+                    {!payingOpenOrderId && serviceType === 'delivery' && (() => {
                         const pay = Number(payWith.replace(/[$,\s]/g, ''))
                         const hasPay = payWith.trim() !== '' && Number.isFinite(pay) && pay > 0
-                        const change = hasPay ? pay - total : 0
+                        // Al retomar, el cambio se calcula sobre toda la cuenta (lo que ya tenía + lo nuevo).
+                        const payBase = editingOrderId ? editingOrderItems.reduce((sum, i) => sum + i.price_snapshot * i.quantity, 0) + total : total
+                        const change = hasPay ? pay - payBase : 0
                         return (
                             <div className="pos-delivery-box">
                                 {/* Cliente frecuente: elegir una de sus direcciones guardadas o escribir otra */}
@@ -1499,7 +1544,7 @@ export default function POSPage() {
                                         onChange={e => setPayWith(e.target.value)} />
                                     <span className={`pos-delivery-change ${hasPay ? (change >= 0 ? 'ok' : 'short') : ''}`}>
                                         {!hasPay ? 'Para llevar cambio'
-                                            : total <= 0 ? 'Agrega productos'
+                                            : payBase <= 0 ? 'Agrega productos'
                                                 : change >= 0 ? `Cambio: $${change.toFixed(2)}`
                                                     : `Faltan: $${Math.abs(change).toFixed(2)}`}
                                     </span>
@@ -1507,6 +1552,12 @@ export default function POSPage() {
                             </div>
                         )
                     })()}
+
+                    {editingOrderId && !payingOpenOrderId && editingDetailsChanged && (
+                        <Button variant="primary" block onClick={handleSaveOrderDetails} loading={processing}>
+                            Guardar cambios del pedido
+                        </Button>
+                    )}
                 </div>
 
                 {/* Existing items (when editing) */}
