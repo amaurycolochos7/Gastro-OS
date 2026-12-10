@@ -31,6 +31,8 @@ import { ProductTile } from './ProductTile'
 // ── Types ──
 
 interface OrderItem {
+    /** Identidad propia de la línea: dos líneas del mismo producto con notas distintas nunca se mezclan. */
+    lineId: string
     product: Product
     quantity: number
     notes?: string
@@ -650,7 +652,7 @@ export default function POSPage() {
     const confirmAddProduct = () => {
         if (!customizingProduct) return
         const newItem: OrderItem = {
-            product: customizingProduct, quantity: customQuantity,
+            lineId: newId(), product: customizingProduct, quantity: customQuantity,
             notes: customNotes.trim() || undefined,
         }
         setOrderItems(prev => {
@@ -679,7 +681,7 @@ export default function POSPage() {
         setOrderItems(prev => {
             const existing = prev.find(i => i.product.id === product.id && !i.notes)
             if (existing) return prev.map(i => i === existing ? { ...i, quantity: i.quantity + 1 } : i)
-            return [...prev, { product, quantity: 1 }]
+            return [...prev, { lineId: newId(), product, quantity: 1 }]
         })
     }, [])
 
@@ -707,14 +709,47 @@ export default function POSPage() {
         return () => document.removeEventListener('keydown', onKey)
     }, [editingOrderId, orderItems.length, showPaymentModal])
 
-    const updateQuantity = (index: number, delta: number) => {
+    const updateQuantity = (lineId: string, delta: number) => {
         setOrderItems(prev => prev
-            .map((item, i) => i === index ? { ...item, quantity: item.quantity + delta } : item)
+            .map(item => item.lineId === lineId ? { ...item, quantity: item.quantity + delta } : item)
             .filter(item => item.quantity > 0))
     }
 
-    const removeItem = (index: number) => {
-        setOrderItems(prev => prev.filter((_, i) => i !== index))
+    // ── Edición de una línea (hoja inferior en teléfono) ──
+    // Solo líneas nuevas (aún sin enviar). Cada línea conserva su identidad: cambiar las notas de una
+    // no toca a las demás aunque sean del mismo producto.
+    const [lineEdit, setLineEdit] = useState<{ lineId: string; quantity: number; notes: string } | null>(null)
+    const lineBeingEdited = lineEdit ? orderItems.find(i => i.lineId === lineEdit.lineId) ?? null : null
+
+    const openLineEditor = (item: OrderItem) => setLineEdit({ lineId: item.lineId, quantity: item.quantity, notes: item.notes ?? '' })
+
+    const saveLineEdit = () => {
+        if (!lineEdit) return
+        const notes = lineEdit.notes.trim()
+        setOrderItems(prev => prev.map(i => i.lineId === lineEdit.lineId
+            ? { ...i, quantity: Math.max(1, lineEdit.quantity), notes: notes || undefined } : i))
+        setLineEdit(null)
+    }
+
+    /** Saca UNA unidad a su propia línea (mismo producto, mismas notas) para poder modificarla sola. */
+    const splitLineEdit = () => {
+        if (!lineEdit || !lineBeingEdited || lineBeingEdited.quantity < 2) return
+        const created: OrderItem = { lineId: newId(), product: lineBeingEdited.product, quantity: 1, notes: lineBeingEdited.notes }
+        setOrderItems(prev => {
+            const at = prev.findIndex(i => i.lineId === lineEdit.lineId)
+            if (at < 0) return prev
+            const next = prev.slice()
+            next[at] = { ...prev[at], quantity: prev[at].quantity - 1 }
+            next.splice(at + 1, 0, created)
+            return next
+        })
+        setLineEdit({ lineId: created.lineId, quantity: 1, notes: created.notes ?? '' })
+    }
+
+    const removeLineEdit = () => {
+        if (!lineEdit) return
+        setOrderItems(prev => prev.filter(i => i.lineId !== lineEdit.lineId))
+        setLineEdit(null)
     }
 
     const formatNotesForDB = (item: OrderItem): string | undefined => item.notes || undefined
@@ -845,7 +880,7 @@ export default function POSPage() {
 
     // ── Pedido dictado: llena la orden nueva (se revisa y se envía con el flujo normal) ──
     const applyVoiceOrder = (r: VoiceOrderResult) => {
-        setOrderItems(prev => [...prev, ...r.items.map(i => ({ product: i.product, quantity: i.quantity, notes: i.notes }))])
+        setOrderItems(prev => [...prev, ...r.items.map(i => ({ lineId: newId(), product: i.product, quantity: i.quantity, notes: i.notes }))])
         setServiceType(r.serviceType)
         if (r.label) setTableNumber(r.label)
         if (r.phone) setCustomerPhone(r.phone)
@@ -1584,17 +1619,21 @@ export default function POSPage() {
                             {editingOrderId && orderItems.length > 0 && (
                                 <div style={{ fontSize: '0.7rem', color: 'var(--color-primary)', marginBottom: 4, fontWeight: 600 }}>+ NUEVOS</div>
                             )}
-                            {orderItems.map((item, index) => (
-                                <div key={index} className="order-item">
+                            {orderItems.map(item => (
+                                <div key={item.lineId} className="order-item">
                                     <div className="order-item-info">
                                         <div className="order-item-name">{item.product.name}</div>
                                         {item.notes && <div className="order-item-notes">{item.notes}</div>}
                                         <div className="order-item-price">${(item.product.price * item.quantity).toFixed(2)}</div>
                                     </div>
+                                    <button type="button" className="pos-line-edit" onClick={() => openLineEditor(item)}
+                                        aria-label={`Editar ${item.product.name}: cantidad, notas o quitar`}>
+                                        <Icon name="edit" size={18} />
+                                    </button>
                                     <div className="order-item-qty">
-                                        <button className="btn btn-icon btn-secondary" onClick={() => updateQuantity(index, -1)}>−</button>
+                                        <button className="btn btn-icon btn-secondary" onClick={() => updateQuantity(item.lineId, -1)}>−</button>
                                         <span>{item.quantity}</span>
-                                        <button className="btn btn-icon btn-secondary" onClick={() => updateQuantity(index, 1)}>+</button>
+                                        <button className="btn btn-icon btn-secondary" onClick={() => updateQuantity(item.lineId, 1)}>+</button>
                                     </div>
                                 </div>
                             ))}
@@ -1754,6 +1793,46 @@ export default function POSPage() {
                         <FormField label="Notas para cocina" htmlFor="pos-custom-notes" optional>
                             <Input id="pos-custom-notes" placeholder="Ej. sin cebolla, extra queso" value={customNotes} onChange={e => setCustomNotes(e.target.value)} autoComplete="off" data-autofocus />
                         </FormField>
+                        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+                    </form>
+                )}
+            </Modal>
+
+            {/* Editar una línea de la orden (hoja inferior en teléfono) */}
+            <Modal
+                open={!!lineEdit && !!lineBeingEdited}
+                onClose={() => setLineEdit(null)}
+                title={lineBeingEdited?.product.name}
+                description={lineBeingEdited && lineEdit ? `$${(lineBeingEdited.product.price * Math.max(1, lineEdit.quantity)).toFixed(2)} · $${lineBeingEdited.product.price.toFixed(2)} c/u` : undefined}
+                size="sm"
+                footer={(
+                    <Button variant="primary" size="lg" block onClick={saveLineEdit}>Listo</Button>
+                )}
+            >
+                {lineEdit && lineBeingEdited && (
+                    <form className="ui-form" onSubmit={(e) => { e.preventDefault(); saveLineEdit() }}>
+                        <div className="pos-customize-qty">
+                            <span>Cantidad</span>
+                            <QuantityControl
+                                size="lg"
+                                value={lineEdit.quantity}
+                                min={1}
+                                onDecrement={() => setLineEdit({ ...lineEdit, quantity: Math.max(1, lineEdit.quantity - 1) })}
+                                onIncrement={() => setLineEdit({ ...lineEdit, quantity: lineEdit.quantity + 1 })}
+                            />
+                        </div>
+                        <FormField label="Notas para cocina" htmlFor="pos-line-notes" optional>
+                            <Input id="pos-line-notes" placeholder="Ej. sin cebolla, extra queso" value={lineEdit.notes}
+                                onChange={e => setLineEdit({ ...lineEdit, notes: e.target.value })} autoComplete="off" />
+                        </FormField>
+                        {lineBeingEdited.quantity > 1 && (
+                            <Button type="button" variant="tinted" block onClick={splitLineEdit}>
+                                Separar 1 para modificarla sola
+                            </Button>
+                        )}
+                        <Button type="button" variant="danger-tinted" block onClick={removeLineEdit}>
+                            Quitar de la orden
+                        </Button>
                         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
                     </form>
                 )}

@@ -1516,6 +1516,97 @@
   }
 }
 
+/* Editar una línea de la orden: solo existe en teléfono (en iPad y escritorio no se muestra). */
+.pos-layout-v2 .pos-line-edit {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .pos-layout-v2 .pos-line-edit {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-left: auto;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface-2);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .pos-layout-v2 .pos-line-edit:active {
+    background: var(--surface-3);
+  }
+
+  .pos-layout-v2 .order-item {
+    padding: var(--space-2) 0;
+  }
+
+  .pos-layout-v2 .order-item-info {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .pos-layout-v2 .order-item-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pos-layout-v2 .order-item-qty .btn-icon {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  /* Barra inferior de la orden: total a la vista y las dos acciones en una sola fila */
+  .pos-layout-v2 .pos-order-footer {
+    padding: var(--space-2) var(--space-3) calc(var(--space-2) + var(--safe-bottom));
+  }
+
+  .pos-layout-v2 .pos-total-section {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .pos-layout-v2 .pos-total-items {
+    padding: 0;
+  }
+
+  .pos-layout-v2 .pos-total-amount {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
+  .pos-layout-v2 .pos-total-value {
+    font-size: var(--text-2xl);
+  }
+
+  .pos-layout-v2 .pos-footer-buttons {
+    flex-direction: row;
+    margin-top: var(--space-2);
+  }
+
+  .pos-layout-v2 .pos-footer-buttons .pos-action-btn {
+    flex: 1 1 0;
+    min-height: 48px;
+    padding: 0 var(--space-2);
+    font-size: var(--text-base);
+  }
+
+  .pos-layout-v2 .pos-footer-buttons .pos-action-icon {
+    display: none;
+  }
+
+  .pos-back-to-catalog {
+    min-height: 44px;
+  }
+}
+
 /* Interruptor "Imprimir: Sí / No" en el encabezado de Abiertas */
 .pos-print-toggle {
   display: inline-flex;
