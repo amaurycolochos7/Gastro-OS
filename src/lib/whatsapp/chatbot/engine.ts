@@ -4,9 +4,10 @@
 import { LIMITS, checkReply, norm } from './guard'
 import { buildSchema, buildSystemPrompt, type ModelOutput } from './prompt'
 import {
-    CONFIRM_ASK, CONFIRM_ASK_UPDATE, FALLBACK_REPLY, asksIngredients, cantChangeMessage, closingMessage, humanMessage, ingredientQuestion, missingFields, noServiceMessage,
+    CONFIRM_ASK, CONFIRM_ASK_UPDATE, FALLBACK_REPLY, closedMessages, asksIngredients, cantChangeMessage, closingMessage, humanMessage, ingredientQuestion, missingFields, noServiceMessage,
     bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, asksEta, asksWhere, etaMessage, openPoints, orderHash, pendingIngredientItems, pendingProposal, pickupAvailable, pointsInfo, proposalQuestion, renderLlevas, orderTotals, totalMessage, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
 } from './render'
+import { mxDate, scheduleStatus, scheduleSummary, timeLabel } from './schedule'
 import type { BotSettings, ChatState, HistoryMsg, IngredientAnswer, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
 
 const MAX_HISTORY = 8
@@ -143,6 +144,18 @@ export async function runTurn(args: {
 
     if (menu.available.length === 0) return silent(state, 'sin_menu', { parts: [noServiceMessage(businessName)], historyParts: [noServiceMessage(businessName)] })
 
+    // Fuera de horario: aviso fijo (sin IA, sin tomar pedidos nuevos). Quien ya tiene un pedido en el local sigue
+    // pudiendo agregarle cosas o preguntar por él.
+    const sched = scheduleStatus(settings.schedule, now)
+    if ((sched.kind === 'closed' || sched.kind === 'never') && !hasSent && !state.waOrderId && state.stage !== 'confirmed') {
+        const today = mxDate(now)
+        if (state.closedDay !== today) { state.closedDay = today; state.closedNotices = 0 }
+        if (state.closedNotices >= 3) return silent(state, 'cerrado_silencio')
+        const msgs = closedMessages(businessName, sched.kind === 'closed' ? { when: sched.whenLabel, closesLabel: timeLabel(sched.closesAt) } : null, state.closedNotices)
+        state.closedNotices += 1
+        return silent(state, 'cerrado', { parts: msgs, historyParts: msgs })
+    }
+
     if (input.location) state.location = input.location
 
     const userText = [
@@ -155,7 +168,7 @@ export async function runTurn(args: {
 
     const schema = buildSchema(menu)
     const known = input.known || null
-    const system = buildSystemPrompt({ businessName, settings, menu, state, known })
+    const system = buildSystemPrompt({ businessName, settings, menu, state, known, now })
     const base: ModelMessage[] = [
         { role: 'system', content: system },
         ...history.slice(-MAX_HISTORY).map((h): ModelMessage => ({ role: h.role, content: h.content })),
@@ -180,7 +193,7 @@ export async function runTurn(args: {
         tokens += res.tokens
         const parsed = parseOutput(res.content)
         if (!parsed) { problem = 'formato inválido'; continue }
-        const bad = parsed.replies.map(r => checkReply(String(r), input.text, settings.notes)).find(Boolean)
+        const bad = parsed.replies.map(r => checkReply(String(r), input.text, `${settings.notes} ${settings.schedule.enabled ? scheduleSummary(settings.schedule) : ''}`)).find(Boolean)
         if (bad) { problem = bad; continue }
         out = parsed
     }

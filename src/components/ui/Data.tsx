@@ -221,6 +221,23 @@ export function Chips<T extends string>({ value, onChange, options, label }: { v
     )
 }
 
+/** Chips de selección múltiple (p. ej. días de la semana). */
+export function MultiChips<T extends string | number>({ value, onChange, options, label }: { value: T[]; onChange: (v: T[]) => void; options: { value: T; label: ReactNode; title?: string }[]; label: string }) {
+    return (
+        <div className="ui-chips" role="group" aria-label={label}>
+            {options.map((o) => {
+                const on = value.includes(o.value)
+                return (
+                    <button key={String(o.value)} type="button" className="ui-chip" aria-pressed={on} title={o.title} aria-label={o.title}
+                        onClick={() => onChange(on ? value.filter((x) => x !== o.value) : [...value, o.value])}>
+                        {o.label}
+                    </button>
+                )
+            })}
+        </div>
+    )
+}
+
 export function Tabs<T extends string>({ value, onChange, tabs, label }: { value: T; onChange: (v: T) => void; tabs: { value: T; label: ReactNode }[]; label: string }) {
     return (
         <div className="ui-tabs" role="tablist" aria-label={label}>

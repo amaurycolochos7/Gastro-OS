@@ -1,4 +1,5 @@
 // Tipos del bot conversacional de WhatsApp. Sin imports del servidor: se usan también en la pantalla de ajustes.
+import { DEFAULT_SCHEDULE, parseSchedule, type BotSchedule } from './schedule'
 
 /** Un lugar donde el cliente puede recoger su pedido (p. ej. una combi en el centro). */
 export type PickupPoint = { id: string; name: string; description: string; open: boolean }
@@ -23,11 +24,13 @@ export type BotSettings = {
     pickupPoints: PickupPoint[]
     /** Tiempo estimado que el bot puede decir si le preguntan. */
     eta: string
+    /** Horario de atención (hora de México). Fuera de horario el bot avisa que no hay servicio y a qué hora abre. */
+    schedule: BotSchedule
 }
 
 export const DEFAULT_BOT_SETTINGS: BotSettings = {
     enabled: false, delivery: true, pickup: true, askChange: true, upsell: true, notes: '', offProductIds: [], offCategoryIds: [],
-    ingredients: '', ingredientCategoryIds: [], pickupPoints: [], eta: DEFAULT_ETA,
+    ingredients: '', ingredientCategoryIds: [], pickupPoints: [], eta: DEFAULT_ETA, schedule: { ...DEFAULT_SCHEDULE },
 }
 
 /** Lee los puntos de recoger de la base con cuidado: lo que no tenga forma válida se ignora. */
@@ -63,6 +66,7 @@ export function botSettingsFromRow(row: Record<string, unknown> | null | undefin
         ingredientCategoryIds: ids(r.bot_ingredient_category_ids),
         pickupPoints: parsePickupPoints(r.bot_pickup_points),
         eta: typeof r.bot_eta === 'string' && r.bot_eta.trim() ? r.bot_eta.trim().slice(0, 60) : DEFAULT_ETA,
+        schedule: parseSchedule(r.bot_schedule),
     }
 }
 
@@ -130,6 +134,9 @@ export type ChatState = {
     /** Cuántos turnos con IA lleva este cliente hoy (YYYY-MM-DD). */
     day: string
     dayCalls: number
+    /** Fuera de horario: cuántos avisos de "no hay servicio" se le dieron hoy (tras 3 el bot se calla). */
+    closedDay: string
+    closedNotices: number
     /** Últimos mensajes ya procesados (para ignorar repetidos). */
     seen: string[]
 }
@@ -138,7 +145,7 @@ export const emptyState = (): ChatState => ({
     stage: 'chatting', items: [], serviceType: 'unknown', address: '', location: null, customerName: '',
     pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, ingAsked: false, proposal: '', proposedAddr: false, proposedName: false, sentItems: [], amending: false, waOrderId: '',
     greeted: false, menuAt: '', offtopicStreak: 0,
-    summaryHash: '', confirmedAt: null, day: '', dayCalls: 0, seen: [],
+    summaryHash: '', confirmedAt: null, day: '', dayCalls: 0, closedDay: '', closedNotices: 0, seen: [],
 })
 
 export type HistoryMsg = { role: 'user' | 'assistant'; content: string }

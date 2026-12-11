@@ -5,10 +5,11 @@ import { createClient } from '@/lib/supabase/client'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Section } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Data'
+import { Card, MultiChips } from '@/components/ui/Data'
 import { FormField, Input, Switch, Textarea } from '@/components/ui/Field'
 import { Badge, InlineAlert, LoadingState } from '@/components/ui/Feedback'
 import { Icon } from '@/components/ui/Icon'
+import { DAY_CHIPS, scheduleStatus, scheduleSummary, type BotSchedule } from '@/lib/whatsapp/chatbot/schedule'
 import { DEFAULT_ETA, type BotSettings as BotValues, type ChatState, type HistoryMsg, type PickupPoint } from '@/lib/whatsapp/chatbot/types'
 
 type SavePatch = {
@@ -23,6 +24,7 @@ type SavePatch = {
     bot_ingredient_category_ids?: string[]
     bot_pickup_points?: PickupPoint[]
     bot_eta?: string | null
+    bot_schedule?: BotSchedule | null
 }
 
 type CatRow = { id: string; name: string; position: number | null }
@@ -174,6 +176,20 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
         if (ok) setEtaDraft(null)
     }
 
+    // Horario de atención (hora de México): fuera de él el bot avisa que no hay servicio y a qué hora abre
+    const [schedDraft, setSchedDraft] = useState<BotSchedule | null>(null)
+    const sched = schedDraft ?? bot.schedule
+    const [savingSched, setSavingSched] = useState(false)
+    const schedChanged = schedDraft !== null && JSON.stringify(schedDraft) !== JSON.stringify(bot.schedule)
+    const saveSchedule = async () => {
+        if (!schedDraft) return
+        setSavingSched(true)
+        const ok = await saveSettings({ bot_schedule: schedDraft })
+        setSavingSched(false)
+        if (ok) setSchedDraft(null)
+    }
+    const schedNow = scheduleStatus(sched)
+
     const saveNotes = async () => {
         setSavingNotes(true)
         const ok = await saveSettings({ bot_notes: notes.trim() || null })
@@ -324,6 +340,57 @@ export function BotSettings({ bot, connected, saveSettings, onToggled }: {
                                 <div className="bot-tools">
                                     <Button variant="primary" onClick={saveNotes} loading={savingNotes}>Guardar indicaciones</Button>
                                     <Button variant="secondary" onClick={() => setDraft(null)} disabled={savingNotes}>Descartar</Button>
+                                </div>
+                            )}
+                        </div>
+                    </Card>
+
+                    <Card>
+                        <div className="bot-stack">
+                            <div>
+                                <h3 className="bot-heading">Horario de atención</h3>
+                                <p className="bot-note">
+                                    Fuera de este horario el bot avisa que por el momento no hay servicio y a qué hora abren, y no toma pedidos nuevos
+                                    (no gasta inteligencia artificial). Quien ya tiene un pedido en cola sigue pudiendo agregarle cosas. Hora de México.
+                                </p>
+                            </div>
+                            <div className="ui-settings__row">
+                                <span className="ui-setting__text">
+                                    <label className="ui-setting__title" htmlFor="bot-sched">Atender solo en este horario</label>
+                                    <span className="ui-setting__desc">{sched.enabled ? 'Fuera de horario avisa a qué hora abren.' : 'Apagado: contesta a cualquier hora.'}</span>
+                                </span>
+                                <Switch id="bot-sched" label="Atender solo en este horario" checked={sched.enabled}
+                                    onChange={v => setSchedDraft({ ...sched, enabled: v })} />
+                            </div>
+                            {sched.enabled && (
+                                <>
+                                    <div className="ui-form-row">
+                                        <FormField label="Abre" htmlFor="bot-open">
+                                            <Input id="bot-open" type="time" value={sched.open} onChange={e => e.target.value && setSchedDraft({ ...sched, open: e.target.value })} />
+                                        </FormField>
+                                        <FormField label="Cierra" htmlFor="bot-close" hint="Si cierras después de medianoche, pon la hora de la madrugada (ej. 2:00 a.m.).">
+                                            <Input id="bot-close" type="time" value={sched.close} onChange={e => e.target.value && setSchedDraft({ ...sched, close: e.target.value })} />
+                                        </FormField>
+                                    </div>
+                                    <FormField label="Días que atiendes">
+                                        <MultiChips label="Días que atiendes" value={sched.days}
+                                            onChange={days => setSchedDraft({ ...sched, days: days.slice().sort() })}
+                                            options={DAY_CHIPS.map(d => ({ value: d.day, label: d.label, title: d.name }))} />
+                                    </FormField>
+                                    {sched.days.length === 0 ? (
+                                        <InlineAlert tone="warning" title="Elige al menos un día">Sin días el bot dirá que no está tomando pedidos.</InlineAlert>
+                                    ) : (
+                                        <p className="bot-note">
+                                            {scheduleSummary(sched).replace(/\.$/, '')}. Ahora mismo:{' '}
+                                            <strong>{schedNow.kind === 'open' ? `abierto (hasta las ${schedNow.untilLabel})` : schedNow.kind === 'closed' ? `cerrado (abre ${schedNow.whenLabel})` : 'sin servicio'}</strong>.
+                                        </p>
+                                    )}
+                                </>
+                            )}
+                            {schedChanged && (
+                                <div className="bot-tools">
+                                    <Button variant="primary" onClick={saveSchedule} loading={savingSched} disabled={sched.enabled && sched.days.length === 0}>Guardar horario</Button>
+                                    <Button variant="secondary" onClick={() => setSchedDraft(null)} disabled={savingSched}>Descartar</Button>
                                 </div>
                             )}
                         </div>

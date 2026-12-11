@@ -171,6 +171,21 @@ export const closingMessage = (name: string, serviceType: ChatState['serviceType
 export const offTopicMessage = (business: string) =>
     `Hola ${E.wave} Soy el asistente de *${business}* y solo puedo ayudarte con nuestro menú y tus pedidos. ¿Se te antoja algo?`
 
+/**
+ * Fuera de horario: mensaje fijo (la IA no interviene). La primera vez del día explica y dice cuándo abren;
+ * las siguientes veces es corto. `when` = "hoy a las 6:00 p.m." / "mañana a las 6:00 p.m.".
+ */
+export function closedMessages(businessName: string, closed: { when: string; closesLabel: string } | null, notices: number): string[] {
+    if (!closed) return [`Por el momento ${businessName} no está tomando pedidos por aquí. Gracias por escribir.`]
+    if (notices === 0) {
+        return [
+            `¡Hola! Gracias por escribir a ${businessName}. Por el momento no tenemos servicio.`,
+            `Abrimos ${closed.when} y atendemos hasta las ${closed.closesLabel}. Escríbenos a esa hora y con gusto te tomamos tu pedido 🙌`,
+        ]
+    }
+    return [`Seguimos sin servicio por ahora. Abrimos ${closed.when} 🙌`]
+}
+
 export const humanMessage = () => 'Claro, en un momento alguien del equipo te escribe por aquí.'
 
 /** «¿Algo más?» sin volver a listar productos: el cliente ya tiene el menú. */
