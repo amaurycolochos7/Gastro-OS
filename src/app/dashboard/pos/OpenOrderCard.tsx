@@ -133,7 +133,7 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
                     {order.items.slice(0, 3).map((item, idx) => (
                         <div key={idx} className="pos-card-item-row">
                             <span className="pos-card-item-qty">{item.quantity}×</span>
-                            <span className="pos-card-item-name">{item.name_snapshot}</span>
+                            <span className="pos-card-item-name">{item.name_snapshot}{item.notes && <span className="pos-card-item-note">{item.notes}</span>}</span>
                             <span className="pos-card-item-price">${(item.price_snapshot * item.quantity).toFixed(2)}</span>
                         </div>
                     ))}

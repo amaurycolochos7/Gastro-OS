@@ -581,6 +581,14 @@
   font-size: var(--text-sm);
 }
 
+/* Extras y notas de la línea ("+ Extra queso") debajo del nombre */
+.pos-layout-v2 .pos-card-item-note {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--warning);
+  line-height: 1.25;
+}
+
 .pos-layout-v2 .pos-card-total-amount {
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
@@ -1518,7 +1526,22 @@
 
 /* Editar una línea de la orden: solo existe en teléfono (en iPad y escritorio no se muestra). */
 .pos-layout-v2 .pos-line-edit {
-  display: none;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.pos-layout-v2 .pos-line-edit:active {
+  background: var(--surface-3);
 }
 
 /* Buscar entre las cuentas abiertas: solo en teléfono */
@@ -1528,22 +1551,8 @@
 
 @media (max-width: 599px) {
   .pos-layout-v2 .pos-line-edit {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
     width: 44px;
     height: 44px;
-    margin-left: auto;
-    border: 0;
-    border-radius: 50%;
-    background: var(--surface-2);
-    color: var(--ink-2);
-    cursor: pointer;
-  }
-
-  .pos-layout-v2 .pos-line-edit:active {
-    background: var(--surface-3);
   }
 
   .pos-layout-v2 .order-item {

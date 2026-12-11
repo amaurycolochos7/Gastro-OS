@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Product, Category, InventoryItem } from '@/lib/types'
+import { Product, Category, InventoryItem, ProductExtra } from '@/lib/types'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
 import { checkLimit, LimitResult } from '@/lib/limits'
@@ -23,6 +23,11 @@ export default function MenuPage() {
     const [categories, setCategories] = useState<Category[]>([])
     const [products, setProducts] = useState<Product[]>([])
     const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([])
+    const [extras, setExtras] = useState<ProductExtra[]>([])
+    const [extrasCategory, setExtrasCategory] = useState<Category | null>(null)
+    const [extraName, setExtraName] = useState('')
+    const [extraPrice, setExtraPrice] = useState('')
+    const [savingExtra, setSavingExtra] = useState(false)
     const [loading, setLoading] = useState(true)
     const [selectedCategory, setSelectedCategory] = useState<string>('all')
     const [search, setSearch] = useState('')
@@ -49,7 +54,7 @@ export default function MenuPage() {
 
         setLoading(true)
 
-        const [catsResult, prodsResult, invResult] = await Promise.all([
+        const [catsResult, prodsResult, invResult, extrasResult] = await Promise.all([
             supabase
                 .from('categories')
                 .select('*')
@@ -67,12 +72,19 @@ export default function MenuPage() {
                 .eq('business_id', businessId)
                 .eq('active', true)
                 .is('deleted_at', null)
-                .order('name')
+                .order('name'),
+            supabase
+                .from('product_extras')
+                .select('*')
+                .eq('business_id', businessId)
+                .is('deleted_at', null)
+                .order('position')
         ])
 
         setCategories(catsResult.data || [])
         setProducts(prodsResult.data || [])
         setInventoryItems(invResult.data || [])
+        setExtras(extrasResult.error ? [] : ((extrasResult.data || []) as ProductExtra[]).map(x => ({ ...x, price: Number(x.price) })))
         setLoading(false)
     }, [businessId, supabase])
 
@@ -239,6 +251,44 @@ export default function MenuPage() {
 
         if (error) toast.error('No se pudo eliminar la categoría.')
         if (selectedCategory === id) setSelectedCategory('all')
+        loadData()
+    }
+
+    const extrasOf = (categoryId: string) => extras.filter(e => e.category_id === categoryId)
+
+    const handleAddExtra = async () => {
+        const name = extraName.trim()
+        if (!name || !businessId || !extrasCategory) return
+        const price = extraPrice.trim() === '' ? 0 : parseFloat(extraPrice)
+        if (!Number.isFinite(price) || price < 0) { toast.error('El precio del extra no es válido.'); return }
+        setSavingExtra(true)
+        const { error } = await supabase.from('product_extras').insert({
+            business_id: businessId, category_id: extrasCategory.id, name, price,
+            position: extrasOf(extrasCategory.id).length,
+        })
+        setSavingExtra(false)
+        if (error) {
+            console.error('[Menu] Error al crear extra:', error)
+            toast.error('No se pudo guardar el extra. Revisa tu conexión e inténtalo de nuevo.')
+            return
+        }
+        setExtraName(''); setExtraPrice('')
+        toast.success('Extra agregado')
+        loadData()
+    }
+
+    const handleDeleteExtra = async (extra: ProductExtra) => {
+        const confirmed = await confirm({
+            title: 'Quitar extra',
+            message: `"${extra.name}" dejará de ofrecerse en el punto de venta. Las ventas anteriores no se modifican.`,
+            confirmText: 'Quitar',
+            variant: 'danger',
+        })
+        if (!confirmed) return
+        const { error } = await supabase.from('product_extras')
+            .update({ deleted_at: new Date().toISOString(), active: false }).eq('id', extra.id)
+        if (error) toast.error('No se pudo quitar el extra.')
+        else toast.success('Extra quitado')
         loadData()
     }
 
@@ -485,9 +535,11 @@ export default function MenuPage() {
                                     <span className="ui-row__title" style={{ display: 'block' }}>{cat.name}</span>
                                     <span className="ui-row__subtitle" style={{ display: 'block' }}>
                                         {getProductCount(cat.id)} {getProductCount(cat.id) === 1 ? 'producto' : 'productos'}
+                                        {' · '}{extrasOf(cat.id).length} {extrasOf(cat.id).length === 1 ? 'extra' : 'extras'}
                                     </span>
                                 </span>
                                 <span className="ui-row__trailing">
+                                    <Button variant="tinted" size="sm" leadingIcon="plus" onClick={() => { setShowCategoryModal(false); setExtrasCategory(cat) }}>Extras</Button>
                                     <IconButton icon="trash" label={`Eliminar categoría ${cat.name}`} variant="plain" className="is-danger" onClick={() => handleDeleteCategory(cat.id, cat.name)} />
                                 </span>
                             </div>
@@ -495,6 +547,43 @@ export default function MenuPage() {
                     </div>
                 ) : (
                     <p className="ui-hint" style={{ marginTop: 'var(--space-4)' }}>Todavía no hay categorías.</p>
+                )}
+            </Modal>
+
+            {/* Extras (variantes) de una categoría: se ofrecen al agregar sus productos en el POS */}
+            <Modal
+                open={!!extrasCategory}
+                onClose={() => { setExtrasCategory(null); setExtraName(''); setExtraPrice('') }}
+                title={extrasCategory ? `Extras · ${extrasCategory.name}` : 'Extras'}
+                description="Aplican a todos los productos de esta categoría. Se suman al precio del producto."
+                footer={<Button variant="primary" onClick={() => { setExtrasCategory(null); setExtraName(''); setExtraPrice('') }}>Listo</Button>}
+            >
+                <form className="ui-form" onSubmit={(e) => { e.preventDefault(); handleAddExtra() }}>
+                    <FormField label="Nombre del extra" htmlFor="extra-name">
+                        <Input id="extra-name" value={extraName} onChange={(e) => setExtraName(e.target.value)}
+                            placeholder="Ej. Extra queso, Doble carne, Piña" autoComplete="off" data-autofocus />
+                    </FormField>
+                    <FormField label="Precio extra" htmlFor="extra-price" hint="Lo que se suma al precio del producto. Déjalo en 0 si no cuesta.">
+                        <CurrencyInput id="extra-price" value={extraPrice} onChange={(e) => setExtraPrice(e.target.value)} placeholder="0.00" />
+                    </FormField>
+                    <Button type="submit" variant="primary" leadingIcon="plus" loading={savingExtra} disabled={!extraName.trim()}>Agregar extra</Button>
+                </form>
+                {extrasCategory && extrasOf(extrasCategory.id).length > 0 ? (
+                    <div className="ui-list menu-categories">
+                        {extrasOf(extrasCategory.id).map(extra => (
+                            <div key={extra.id} className="ui-row">
+                                <span className="ui-row__main">
+                                    <span className="ui-row__title" style={{ display: 'block' }}>{extra.name}</span>
+                                </span>
+                                <span className="ui-row__trailing">
+                                    <span className="ui-row__value tabular">{extra.price > 0 ? `+$${extra.price.toFixed(2)}` : 'Sin costo'}</span>
+                                    <IconButton icon="trash" label={`Quitar extra ${extra.name}`} variant="plain" className="is-danger" onClick={() => handleDeleteExtra(extra)} />
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="ui-hint" style={{ marginTop: 'var(--space-4)' }}>Todavía no hay extras en esta categoría.</p>
                 )}
             </Modal>
 

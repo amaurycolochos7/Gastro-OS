@@ -2,14 +2,14 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Icon } from '@/components/ui/Icon'
-import { SearchInput, normalizeSearch, FormField, Input, QuantityControl, PHONE_KEYPAD_PROPS, phoneDigits } from '@/components/ui/Field'
+import { SearchInput, normalizeSearch, FormField, Input, QuantityControl, Checkbox, PHONE_KEYPAD_PROPS, phoneDigits } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { InlineAlert } from '@/components/ui/Feedback'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { Product, Category, CashRegister, PaymentMethod } from '@/lib/types'
+import { Product, Category, CashRegister, PaymentMethod, ProductExtra } from '@/lib/types'
 import { checkLimit, LimitResult } from '@/lib/limits'
 import { LimitReachedModal } from '@/components/LimitReachedModal'
 import TicketPreview from './TicketPreview'
@@ -30,13 +30,24 @@ import { ProductTile } from './ProductTile'
 
 // ── Types ──
 
+/** Extra elegido en una línea (copia de nombre y precio: no cambia si luego editan el catálogo). */
+interface ItemExtra { id: string; name: string; price: number }
+
 interface OrderItem {
     /** Identidad propia de la línea: dos líneas del mismo producto con notas distintas nunca se mezclan. */
     lineId: string
     product: Product
     quantity: number
     notes?: string
+    extras?: ItemExtra[]
 }
+
+/** Precio de UNA unidad: producto + extras. */
+const unitPrice = (i: OrderItem) => i.product.price + (i.extras || []).reduce((s, e) => s + e.price, 0)
+/** Notas que viajan a cocina, ticket y reportes: extras primero ("+ Extra queso") y luego las notas escritas. */
+const composeNotes = (i: OrderItem): string | undefined =>
+    [(i.extras || []).map(e => `+ ${e.name}`).join(', '), i.notes].filter(Boolean).join(' · ') || undefined
+const sameExtras = (a?: ItemExtra[], b?: ItemExtra[]) => (a?.length || 0) === 0 && (b?.length || 0) === 0
 
 type OpenOrderItem = LocalOrderItem
 
@@ -133,6 +144,7 @@ type BaseData = {
     register: CashRegister | null
     cats: Category[]
     prods: Product[]
+    extras?: ProductExtra[]
     agent: boolean
     /** Impresión encendida (interruptor "Imprimir" del POS) */
     printEnabled?: boolean
@@ -170,6 +182,7 @@ export default function POSPage() {
     const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole } = useBusiness()
 
     // Core data
+    const [extras, setExtras] = useState<ProductExtra[]>([])
     const [categories, setCategories] = useState<Category[]>([])
     const [products, setProducts] = useState<Product[]>([])
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
@@ -186,6 +199,8 @@ export default function POSPage() {
     const [togglingPrint, setTogglingPrint] = useState(false)
     // Nunca se imprime solo: tras cobrar una cuenta abierta se pregunta "¿Imprimir ticket?".
     const [printPrompt, setPrintPrompt] = useState<{ order: OpenOrder; cash?: { received?: number; change?: number } } | null>(null)
+    /** false durante los primeros 0.9 s de "¿Imprimir ticket?": el toque que cobró no puede imprimir. */
+    const [printArmed, setPrintArmed] = useState(true)
 
     // Builder state
     const [orderItems, setOrderItems] = useState<OrderItem[]>([])
@@ -294,7 +309,7 @@ export default function POSPage() {
     // ── Computed values ──
 
     const subtotal = orderItems.reduce(
-        (sum, item) => sum + item.product.price * item.quantity, 0
+        (sum, item) => sum + unitPrice(item) * item.quantity, 0
     )
 
     const discountAmount = useMemo(() => {
@@ -309,6 +324,12 @@ export default function POSPage() {
     const changeAmount = paymentMethod === 'cash'
         ? Math.max(0, (parseFloat(cashReceived) || 0) - total) : 0
     const itemCount = orderItems.reduce((sum, item) => sum + item.quantity, 0)
+    const extrasByCategory = useMemo(() => {
+        const m = new Map<string, ProductExtra[]>()
+        for (const e of extras) m.set(e.category_id, [...(m.get(e.category_id) || []), e])
+        return m
+    }, [extras])
+    const extrasFor = (p: Product): ProductExtra[] => (p.category_id ? extrasByCategory.get(p.category_id) : undefined) || []
 
     // Catálogo: búsqueda (sin acentos, por nombre o categoría) sobre todos los productos;
     // sin búsqueda, la categoría elegida o todos.
@@ -371,12 +392,13 @@ export default function POSPage() {
             setCashRegister(d.register)
             setCategories(d.cats || [])
             setProducts(d.prods || [])
+            setExtras(d.extras || [])
         }
         let fresh: BaseData | null = null
         if (isOnline()) {
             try {
                 // Las consultas son independientes: en paralelo (1 viaje en vez de 4 seguidos).
-                const [biz, reg, cats, prods, print] = await withTimeout(Promise.all([
+                const [biz, reg, cats, prods, print, ext] = await withTimeout(Promise.all([
                     supabase.from('businesses').select('operation_mode, kitchen_enabled, name').eq('id', bizId).single(),
                     supabase.from('cash_registers').select('*')
                         .eq('business_id', bizId).eq('opened_by', uid).eq('status', 'open')
@@ -384,10 +406,13 @@ export default function POSPage() {
                     supabase.from('categories').select('*').eq('business_id', bizId).order('position'),
                     supabase.from('products').select('*').eq('business_id', bizId).is('deleted_at', null).order('name'),
                     fetchAutoPrint(),
+                    // Extras: si la tabla aún no existe (migración pendiente) la venta sigue sin extras
+                    supabase.from('product_extras').select('id, business_id, category_id, name, price, position, active')
+                        .eq('business_id', bizId).eq('active', true).is('deleted_at', null).order('position'),
                 ]), 12_000)
                 const failed = [biz, reg, cats, prods].find(r => r.error)
                 if (!failed) {
-                    fresh = { business: biz.data, register: reg.data, cats: cats.data || [], prods: prods.data || [], agent: print.agentConfigured, printEnabled: print.enabled }
+                    fresh = { business: biz.data, register: reg.data, cats: cats.data || [], prods: prods.data || [], extras: (ext.error ? [] : (ext.data || [])).map(x => ({ ...x, price: Number(x.price) })) as ProductExtra[], agent: print.agentConfigured, printEnabled: print.enabled }
                 } else if (isTransientError(failed.error, failed.status)) markOffline()
             } catch {
                 markOffline()
@@ -584,10 +609,29 @@ export default function POSPage() {
 
     // ── Realtime ──
 
+    // Mientras se cobra o se decide si imprimir, la lista de cuentas NO se mueve: una recarga a media
+    // operación movía las tarjetas bajo el dedo y el toque caía en otra cuenta. Se aplica al cerrar.
+    useEffect(() => {
+        if (printArmed) return
+        const t = setTimeout(() => setPrintArmed(true), 900)
+        return () => clearTimeout(t)
+    }, [printArmed])
+    const busyDialogRef = useRef(false)
+    busyDialogRef.current = showPaymentModal || !!printPrompt || showConfirmation
+    const reloadPendingRef = useRef(false)
     const scheduleReload = useCallback(() => {
         if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
-        reloadTimerRef.current = setTimeout(() => loadOpenOrders(), 300)
+        reloadTimerRef.current = setTimeout(() => {
+            if (busyDialogRef.current) { reloadPendingRef.current = true; return }
+            void loadOpenOrders()
+        }, 300)
     }, [loadOpenOrders])
+    useEffect(() => {
+        if (!showPaymentModal && !printPrompt && !showConfirmation && reloadPendingRef.current) {
+            reloadPendingRef.current = false
+            void loadOpenOrders()
+        }
+    }, [showPaymentModal, printPrompt, showConfirmation, loadOpenOrders])
 
     useEffect(() => {
         if (!businessId) return
@@ -620,7 +664,10 @@ export default function POSPage() {
     // Polling fallback
     useEffect(() => {
         if (realtimeStatus === 'error') {
-            pollingIntervalRef.current = setInterval(loadOpenOrders, 10000)
+            pollingIntervalRef.current = setInterval(() => {
+                if (busyDialogRef.current) { reloadPendingRef.current = true; return }
+                void loadOpenOrders()
+            }, 10000)
         } else {
             if (pollingIntervalRef.current) {
                 clearInterval(pollingIntervalRef.current)
@@ -643,22 +690,27 @@ export default function POSPage() {
 
     // ── Builder actions ──
 
+    const [customExtraIds, setCustomExtraIds] = useState<string[]>([])
     const openCustomizeModal = useCallback((product: Product) => {
         setCustomizingProduct(product)
         setCustomQuantity(1)
         setCustomNotes('')
+        setCustomExtraIds([])
         setShowCustomizeModal(true)
     }, [])
 
     const confirmAddProduct = () => {
         if (!customizingProduct) return
+        const chosen = extrasFor(customizingProduct).filter(e => customExtraIds.includes(e.id))
+            .map(e => ({ id: e.id, name: e.name, price: e.price }))
         const newItem: OrderItem = {
             lineId: newId(), product: customizingProduct, quantity: customQuantity,
             notes: customNotes.trim() || undefined,
+            extras: chosen.length ? chosen : undefined,
         }
         setOrderItems(prev => {
-            if (!newItem.notes) {
-                const existing = prev.find(i => i.product.id === customizingProduct.id && !i.notes)
+            if (!newItem.notes && !newItem.extras) {
+                const existing = prev.find(i => i.product.id === customizingProduct.id && !i.notes && sameExtras(i.extras, undefined))
                 if (existing) {
                     return prev.map(i => i === existing
                         ? { ...i, quantity: i.quantity + customQuantity } : i)
@@ -680,7 +732,7 @@ export default function POSPage() {
         if (lastQuickAdd.current.id === product.id && now - lastQuickAdd.current.t < 120) return
         lastQuickAdd.current = { id: product.id, t: now }
         setOrderItems(prev => {
-            const existing = prev.find(i => i.product.id === product.id && !i.notes)
+            const existing = prev.find(i => i.product.id === product.id && !i.notes && sameExtras(i.extras, undefined))
             if (existing) return prev.map(i => i === existing ? { ...i, quantity: i.quantity + 1 } : i)
             return [...prev, { lineId: newId(), product, quantity: 1 }]
         })
@@ -719,23 +771,32 @@ export default function POSPage() {
     // ── Edición de una línea (hoja inferior en teléfono) ──
     // Solo líneas nuevas (aún sin enviar). Cada línea conserva su identidad: cambiar las notas de una
     // no toca a las demás aunque sean del mismo producto.
-    const [lineEdit, setLineEdit] = useState<{ lineId: string; quantity: number; notes: string } | null>(null)
+    const [lineEdit, setLineEdit] = useState<{ lineId: string; quantity: number; notes: string; extraIds: string[] } | null>(null)
     const lineBeingEdited = lineEdit ? orderItems.find(i => i.lineId === lineEdit.lineId) ?? null : null
 
-    const openLineEditor = (item: OrderItem) => setLineEdit({ lineId: item.lineId, quantity: item.quantity, notes: item.notes ?? '' })
+    const openLineEditor = (item: OrderItem) => setLineEdit({ lineId: item.lineId, quantity: item.quantity, notes: item.notes ?? '', extraIds: (item.extras || []).map(e => e.id) })
 
     const saveLineEdit = () => {
         if (!lineEdit) return
         const notes = lineEdit.notes.trim()
-        setOrderItems(prev => prev.map(i => i.lineId === lineEdit.lineId
-            ? { ...i, quantity: Math.max(1, lineEdit.quantity), notes: notes || undefined } : i))
+        setOrderItems(prev => prev.map(i => {
+            if (i.lineId !== lineEdit.lineId) return i
+            // Extras elegidos: del catálogo vigente o, si ya no está, el que la línea ya traía
+            const chosen: ItemExtra[] = lineEdit.extraIds.flatMap(id => {
+                const cur = extrasFor(i.product).find(e => e.id === id)
+                if (cur) return [{ id: cur.id, name: cur.name, price: cur.price }]
+                const old = (i.extras || []).find(e => e.id === id)
+                return old ? [old] : []
+            })
+            return { ...i, quantity: Math.max(1, lineEdit.quantity), notes: notes || undefined, extras: chosen.length ? chosen : undefined }
+        }))
         setLineEdit(null)
     }
 
     /** Saca UNA unidad a su propia línea (mismo producto, mismas notas) para poder modificarla sola. */
     const splitLineEdit = () => {
         if (!lineEdit || !lineBeingEdited || lineBeingEdited.quantity < 2) return
-        const created: OrderItem = { lineId: newId(), product: lineBeingEdited.product, quantity: 1, notes: lineBeingEdited.notes }
+        const created: OrderItem = { lineId: newId(), product: lineBeingEdited.product, quantity: 1, notes: lineBeingEdited.notes, extras: lineBeingEdited.extras }
         setOrderItems(prev => {
             const at = prev.findIndex(i => i.lineId === lineEdit.lineId)
             if (at < 0) return prev
@@ -744,7 +805,7 @@ export default function POSPage() {
             next.splice(at + 1, 0, created)
             return next
         })
-        setLineEdit({ lineId: created.lineId, quantity: 1, notes: created.notes ?? '' })
+        setLineEdit({ lineId: created.lineId, quantity: 1, notes: created.notes ?? '', extraIds: (created.extras || []).map(e => e.id) })
     }
 
     const removeLineEdit = () => {
@@ -753,7 +814,7 @@ export default function POSPage() {
         setLineEdit(null)
     }
 
-    const formatNotesForDB = (item: OrderItem): string | undefined => item.notes || undefined
+    const formatNotesForDB = (item: OrderItem): string | undefined => composeNotes(item)
 
     /**
      * Datos del cliente para una orden nueva. El teléfono es opcional: vacío → null (sin avisos).
@@ -830,13 +891,14 @@ export default function POSPage() {
     const itemRows = (orderId: string): ItemRow[] => orderItems.map(item => ({
         id: newId(), order_id: orderId, business_id: businessId,
         product_id: item.product.id, name_snapshot: item.product.name,
-        price_snapshot: item.product.price, quantity: item.quantity,
+        price_snapshot: unitPrice(item), quantity: item.quantity,
         notes: formatNotesForDB(item) || null,
     }))
 
     // ── Impresión por el agente ──
     // Con agente: el ticket sale en la impresora del negocio aunque se cobre desde el celular.
     // Sin agente (o si la API dice que no hay): `fallback` (window.print del navegador, como antes).
+    const printGuardRef = useRef<{ busy: boolean; at: number }>({ busy: false, at: 0 })
     const sendTicketToPrinter = async (
         orderId: string,
         cash?: { received?: number; change?: number },
@@ -844,6 +906,22 @@ export default function POSPage() {
     ) => {
         if (!isOnline()) { showToast('Sin internet no hay impresión', 'error'); return }
         if (!printEnabled) { showToast('La impresión está apagada (Imprimir: No)', 'error'); return }
+        // Anti toques repetidos: un iPad lento acumula toques y los entrega juntos. Solo se manda UN
+        // ticket a la vez y se espera 5 s antes de aceptar otro.
+        const guard = printGuardRef.current
+        if (guard.busy || Date.now() - guard.at < 5000) { showToast('Ya se mandó un ticket a imprimir. Espera unos segundos.', 'error'); return }
+        guard.busy = true; guard.at = Date.now()
+        try {
+            await sendTicketToPrinterNow(orderId, cash, fallback)
+        } finally {
+            guard.busy = false; guard.at = Date.now()
+        }
+    }
+    const sendTicketToPrinterNow = async (
+        orderId: string,
+        cash?: { received?: number; change?: number },
+        fallback?: () => void,
+    ) => {
         // La orden recién creada se está subiendo (1–2 s): se espera antes de pedir el ticket
         if (!(await waitOrderSynced(orderId, 12_000))) { showToast('La orden aún se está subiendo: intenta en unos segundos', 'error'); return }
         const r = await printOrderTicket(orderId, { cash })
@@ -1024,6 +1102,13 @@ export default function POSPage() {
 
     const handleReprintFromSidebar = async (order: OpenOrder) => {
         if (!canPrint) return
+        const label = order.table_number || order.customer_name || `#${order.folio}`
+        const okPrint = await confirm({
+            title: 'Imprimir ticket',
+            message: `¿Imprimir el ticket de ${label}?`,
+            confirmText: 'Imprimir',
+        })
+        if (!okPrint) return
         if (printAgentConfigured) {
             await sendTicketToPrinter(order.id, undefined, () => { void reprintInBrowser(order) })
             return
@@ -1103,7 +1188,13 @@ export default function POSPage() {
         setShowPaymentModal(true)
     }
 
+    const payingRef = useRef(false)
     const handlePayment = async () => {
+        if (payingRef.current) return
+        payingRef.current = true
+        try { await handlePaymentNow() } finally { payingRef.current = false }
+    }
+    const handlePaymentNow = async () => {
         if (!cashRegister) { showToast('Debes abrir caja antes de cobrar', 'error'); return }
 
         // Validate cash amount when paying with cash
@@ -1138,6 +1229,7 @@ export default function POSPage() {
             // Sin internet o con la impresión apagada no hay impresión: no se pregunta.
             if (isOnline() && printEnabled) {
                 const received = paymentMethod === 'cash' ? parseFloat(cashReceived) || undefined : undefined
+                setPrintArmed(false)
                 setPrintPrompt({
                     order,
                     cash: received ? { received, change: Math.max(0, received - payingTotal) } : undefined,
@@ -1194,6 +1286,7 @@ export default function POSPage() {
             changeAmount: paymentMethod === 'cash' ? changeAmount : undefined,
         })
         // No se imprime solo: "Venta completada" pregunta (Imprimir ticket / No, nueva venta).
+        setPrintArmed(false)
         setShowConfirmation(true)
         setOrderItems([]); setShowPaymentModal(false); setProcessing(false)
         setTableNumber(''); setCustomerPhone(''); resetDeliveryFields()
@@ -1630,8 +1723,8 @@ export default function POSPage() {
                                 <div key={item.lineId} className="order-item">
                                     <div className="order-item-info">
                                         <div className="order-item-name">{item.product.name}</div>
-                                        {item.notes && <div className="order-item-notes">{item.notes}</div>}
-                                        <div className="order-item-price">${(item.product.price * item.quantity).toFixed(2)}</div>
+                                        {composeNotes(item) && <div className="order-item-notes">{composeNotes(item)}</div>}
+                                        <div className="order-item-price">${(unitPrice(item) * item.quantity).toFixed(2)}</div>
                                     </div>
                                     <button type="button" className="pos-line-edit" onClick={() => openLineEditor(item)}
                                         aria-label={`Editar ${item.product.name}: cantidad, notas o quitar`}>
@@ -1793,7 +1886,7 @@ export default function POSPage() {
                 size="sm"
                 footer={customizingProduct && (
                     <Button variant="primary" size="lg" block onClick={confirmAddProduct}>
-                        Agregar · ${(customizingProduct.price * customQuantity).toFixed(2)}
+                        Agregar · ${((customizingProduct.price + extrasFor(customizingProduct).filter(e => customExtraIds.includes(e.id)).reduce((s, e) => s + e.price, 0)) * customQuantity).toFixed(2)}
                     </Button>
                 )}
             >
@@ -1809,6 +1902,16 @@ export default function POSPage() {
                                 onIncrement={() => setCustomQuantity(customQuantity + 1)}
                             />
                         </div>
+                        {extrasFor(customizingProduct).length > 0 && (
+                            <FormField label="Extras" htmlFor="pos-extra-0">
+                                {extrasFor(customizingProduct).map((e, idx) => (
+                                    <Checkbox key={e.id} id={`pos-extra-${idx}`} label={e.name}
+                                        description={e.price > 0 ? `+$${e.price.toFixed(2)}` : 'Sin costo'}
+                                        checked={customExtraIds.includes(e.id)}
+                                        onChange={(on) => setCustomExtraIds(on ? [...customExtraIds, e.id] : customExtraIds.filter(x => x !== e.id))} />
+                                ))}
+                            </FormField>
+                        )}
                         <FormField label="Notas para cocina" htmlFor="pos-custom-notes" optional>
                             <Input id="pos-custom-notes" placeholder="Ej. sin cebolla, extra queso" value={customNotes} onChange={e => setCustomNotes(e.target.value)} autoComplete="off" data-autofocus />
                         </FormField>
@@ -1822,7 +1925,10 @@ export default function POSPage() {
                 open={!!lineEdit && !!lineBeingEdited}
                 onClose={() => setLineEdit(null)}
                 title={lineBeingEdited?.product.name}
-                description={lineBeingEdited && lineEdit ? `$${(lineBeingEdited.product.price * Math.max(1, lineEdit.quantity)).toFixed(2)} · $${lineBeingEdited.product.price.toFixed(2)} c/u` : undefined}
+                description={lineBeingEdited && lineEdit ? (() => {
+                    const unit = lineBeingEdited.product.price + lineEdit.extraIds.reduce((s, id) => s + (extrasFor(lineBeingEdited.product).find(e => e.id === id)?.price ?? (lineBeingEdited.extras || []).find(e => e.id === id)?.price ?? 0), 0)
+                    return `$${(unit * Math.max(1, lineEdit.quantity)).toFixed(2)} · $${unit.toFixed(2)} c/u`
+                })() : undefined}
                 size="sm"
                 footer={(
                     <Button variant="primary" size="lg" block onClick={saveLineEdit}>Listo</Button>
@@ -1840,6 +1946,16 @@ export default function POSPage() {
                                 onIncrement={() => setLineEdit({ ...lineEdit, quantity: lineEdit.quantity + 1 })}
                             />
                         </div>
+                        {extrasFor(lineBeingEdited.product).length > 0 && (
+                            <FormField label="Extras" htmlFor="pos-line-extra-0">
+                                {extrasFor(lineBeingEdited.product).map((e, idx) => (
+                                    <Checkbox key={e.id} id={`pos-line-extra-${idx}`} label={e.name}
+                                        description={e.price > 0 ? `+$${e.price.toFixed(2)}` : 'Sin costo'}
+                                        checked={lineEdit.extraIds.includes(e.id)}
+                                        onChange={(on) => setLineEdit({ ...lineEdit, extraIds: on ? [...lineEdit.extraIds, e.id] : lineEdit.extraIds.filter(x => x !== e.id) })} />
+                                ))}
+                            </FormField>
+                        )}
                         <FormField label="Notas para cocina" htmlFor="pos-line-notes" optional>
                             <Input id="pos-line-notes" placeholder="Ej. sin cebolla, extra queso" value={lineEdit.notes}
                                 onChange={e => setLineEdit({ ...lineEdit, notes: e.target.value })} autoComplete="off" />
@@ -2035,8 +2151,8 @@ export default function POSPage() {
                                     {completedOrder.items.map((item, idx) => (
                                         <div key={idx} className="done-item">
                                             <span className="done-item-qty">{item.quantity}×</span>
-                                            <span className="done-item-name">{item.product.name}</span>
-                                            <span className="done-item-total">${(item.product.price * item.quantity).toFixed(2)}</span>
+                                            <span className="done-item-name">{item.product.name}{item.extras?.length ? ` (${item.extras.map(e => '+ ' + e.name).join(', ')})` : ''}</span>
+                                            <span className="done-item-total">${(unitPrice(item) * item.quantity).toFixed(2)}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -2053,7 +2169,7 @@ export default function POSPage() {
                             </div>
 
                             <div className="done-actions">
-                                {canPrint && <button className="done-btn done-btn-print" onClick={() => {
+                                {canPrint && <button className="done-btn done-btn-print" disabled={!printArmed} onClick={() => {
                                     if (printAgentConfigured && completedOrder) {
                                         void sendTicketToPrinter(completedOrder.orderId,
                                             completedOrder.cashReceived ? { received: completedOrder.cashReceived, change: completedOrder.changeAmount } : undefined,
@@ -2094,7 +2210,7 @@ export default function POSPage() {
                         <div className="pos-print-prompt-q">¿Imprimir ticket?</div>
                         <div className="pos-print-prompt-actions">
                             <button className="pos-print-prompt-no" onClick={() => setPrintPrompt(null)}>No</button>
-                            <button className="pos-print-prompt-yes" onClick={() => {
+                            <button className="pos-print-prompt-yes" disabled={!printArmed} onClick={() => {
                                 const { order, cash } = printPrompt
                                 setPrintPrompt(null)
                                 if (printAgentConfigured) void sendTicketToPrinter(order.id, cash, () => { void reprintInBrowser(order) })
@@ -2113,7 +2229,7 @@ export default function POSPage() {
                 completedOrder && (
                     <TicketPreview businessName={businessName} folio={completedOrder.folio} date={completedOrder.date}
                         serviceType={completedOrder.serviceType}
-                        items={completedOrder.items.map(item => ({ name: item.product.name, quantity: item.quantity, price: item.product.price, notes: item.notes, category: ticketCategory(item.product.id) }))}
+                        items={completedOrder.items.map(item => ({ name: item.product.name, quantity: item.quantity, price: unitPrice(item), notes: composeNotes(item), category: ticketCategory(item.product.id) }))}
                         subtotal={completedOrder.subtotal} discountAmount={completedOrder.discountAmount}
                         discountReason={completedOrder.discountReason} total={completedOrder.total}
                         paymentMethod={completedOrder.paymentMethod}

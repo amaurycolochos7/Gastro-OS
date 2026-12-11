@@ -61,6 +61,17 @@ export interface Category {
     active: boolean
 }
 
+/** Extra o variante de una categoría (ej. Hamburguesas: "Extra queso" +$15). */
+export interface ProductExtra {
+    id: string
+    business_id: string
+    category_id: string
+    name: string
+    price: number
+    position: number
+    active: boolean
+}
+
 export interface Product {
     id: string
     business_id: string
