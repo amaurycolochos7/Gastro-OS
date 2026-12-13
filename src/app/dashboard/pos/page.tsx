@@ -141,7 +141,7 @@ function orderEditPatch(
 }
 
 type BaseData = {
-    business: { operation_mode: string | null; kitchen_enabled: boolean | null; name: string | null } | null
+    business: { operation_mode: string | null; kitchen_enabled: boolean | null; name: string | null; customers_source_id?: string | null } | null
     register: CashRegister | null
     cats: Category[]
     prods: Product[]
@@ -192,6 +192,8 @@ export default function POSPage() {
     const [businessId, setBusinessId] = useState<string>(ctxBusinessId ?? '')
     const [operationMode, setOperationMode] = useState<'restaurant' | 'counter'>('restaurant')
     const [kitchenEnabled, setKitchenEnabled] = useState(true)
+    // Sucursal que comparte clientes con otro negocio: los clientes viven en el negocio "fuente".
+    const [customersBizId, setCustomersBizId] = useState<string | null>(null)
     const [businessName, setBusinessName] = useState('')
     // Impresión por el agente (pantalla Impresión). Sin agente: window.print() como antes.
     const [printAgentConfigured, setPrintAgentConfigured] = useState(false)
@@ -387,6 +389,7 @@ export default function POSPage() {
                 setOperationMode((d.business.operation_mode as 'restaurant' | 'counter') || 'restaurant')
                 setKitchenEnabled(d.business.kitchen_enabled ?? true)
                 setBusinessName(d.business.name || '')
+                setCustomersBizId(d.business.customers_source_id ?? null)
             }
             setPrintAgentConfigured(d.agent)
             setPrintEnabled(d.printEnabled !== false)
@@ -400,7 +403,7 @@ export default function POSPage() {
             try {
                 // Las consultas son independientes: en paralelo (1 viaje en vez de 4 seguidos).
                 const [biz, reg, cats, prods, print, ext] = await withTimeout(Promise.all([
-                    supabase.from('businesses').select('operation_mode, kitchen_enabled, name').eq('id', bizId).single(),
+                    supabase.from('businesses').select('operation_mode, kitchen_enabled, name, customers_source_id').eq('id', bizId).single(),
                     supabase.from('cash_registers').select('*')
                         .eq('business_id', bizId).eq('opened_by', uid).eq('status', 'open')
                         .is('deleted_at', null).maybeSingle(),
@@ -426,7 +429,7 @@ export default function POSPage() {
             setNoOfflineData(false)
             void saveCached(baseKey(bizId, uid), fresh)
             // Clientes frecuentes al dispositivo (para encontrarlos sin internet)
-            void syncCustomers(supabase, bizId)
+            void syncCustomers(supabase, bizId, false, fresh.business?.customers_source_id ?? bizId)
         } else {
             const cached = await loadCached<BaseData>(baseKey(bizId, uid))
             if (cached) { apply(await withRegister({ ...cached, agent: false })); setNoOfflineData(false) }
@@ -549,7 +552,7 @@ export default function POSPage() {
                 const safe = raw.replace(/[%,()*\\:."']/g, ' ').trim()
                 let q = supabase.from('customers')
                     .select('id, name, phone, orders_count, customer_addresses(address, reference, last_used_at)')
-                    .eq('business_id', businessId)
+                    .eq('business_id', customersBizId ?? businessId)
                     .order('last_order_at', { ascending: false })
                     .limit(6)
                 q = custSearchFor === 'name' ? q.ilike('name', `%${safe}%`) : q.like('phone', `%${safe}%`)
@@ -563,7 +566,7 @@ export default function POSPage() {
             setCustHits(hits)
         }, 220)
         return () => clearTimeout(t)
-    }, [custSearchFor, tableNumber, customerPhone, businessId, editingOrderId, supabase])
+    }, [custSearchFor, tableNumber, customerPhone, businessId, customersBizId, editingOrderId, supabase])
 
     // ¿El teléfono escrito tiene WhatsApp? Se pregunta 0.5 s después de dejar de escribir.
     const typedPhone = normalizePhone(customerPhone)

@@ -39,15 +39,16 @@ export async function nextLocalFolio(biz: string): Promise<string> {
 
 let lastCustomersSync = 0
 
-/** Baja (como máximo cada 5 min) todos los clientes del negocio con sus direcciones. */
-export async function syncCustomers(supabase: SupabaseClient, biz: string, force = false): Promise<void> {
+/** Baja (como máximo cada 5 min) todos los clientes del negocio con sus direcciones.
+ *  `source`: negocio donde viven los clientes cuando la sucursal los comparte con otro. */
+export async function syncCustomers(supabase: SupabaseClient, biz: string, force = false, source: string = biz): Promise<void> {
     if (!force && Date.now() - lastCustomersSync < CUSTOMERS_EVERY_MS) return
     lastCustomersSync = Date.now()
     try {
         const { data, error } = await withTimeout(
             supabase.from('customers')
                 .select('id, name, phone, orders_count, last_order_at, customer_addresses(address, reference, last_used_at)')
-                .eq('business_id', biz)
+                .eq('business_id', source)
                 .order('last_order_at', { ascending: false })
                 .limit(CUSTOMERS_MAX),
             20_000,
