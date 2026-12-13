@@ -31,17 +31,18 @@ export async function loadServerRegister(biz: string, uid: string): Promise<{ kn
 }
 
 const toRegister = (r: RegisterRow): CashRegister => ({
-    id: r.id, business_id: r.business_id, status: 'open', opened_by: r.opened_by, opened_at: r.opened_at,
+    id: r.id, business_id: r.business_id, branch_id: r.branch_id ?? undefined, status: 'open', opened_by: r.opened_by, opened_at: r.opened_at,
     opening_amount: r.opening_amount, closed_by: null, closed_at: null, expected_cash: null, counted_cash: null,
     difference: null, keep_float_amount: null, withdrawn_cash: null, closing_notes: null, expected_cash_snapshot: null,
     requires_review: false, reviewed_by: null, reviewed_at: null, count_breakdown: null, summary_snapshot: null, deleted_at: null,
 })
 
 /** El turno abierto de este usuario: lo del servidor + abrir/cerrar hechos aquí que aún no suben. */
-export function effectiveRegister(ops: PosOp[], serverReg: CashRegister | null, userId: string): CashRegister | null {
+export function effectiveRegister(ops: PosOp[], serverReg: CashRegister | null, userId: string, branchId?: string | null): CashRegister | null {
     let reg = serverReg && serverReg.status === 'open' ? serverReg : null
     for (const op of ops) {
-        if (op.kind === 'open_register' && op.register.opened_by === userId) reg = toRegister(op.register)
+        // Un turno abierto sin internet en otra sucursal no cuenta aquí (los anteriores a las sucursales no traen sucursal).
+        if (op.kind === 'open_register' && op.register.opened_by === userId && (!branchId || !op.register.branch_id || op.register.branch_id === branchId)) reg = toRegister(op.register)
         else if (op.kind === 'close_register' && reg && reg.id === op.close.registerId) reg = null
     }
     return reg
@@ -184,8 +185,8 @@ export async function buildLocalSummary(biz: string, uid: string, register: Cash
 }
 
 // ── Acciones (todas van a la cola) ──
-export async function queueOpenRegister(biz: string, uid: string, amount: number): Promise<RegisterRow> {
-    const register: RegisterRow = { id: newId(), business_id: biz, opened_by: uid, opened_at: new Date().toISOString(), opening_amount: round2(amount), status: 'open' }
+export async function queueOpenRegister(biz: string, uid: string, amount: number, branchId: string | null): Promise<RegisterRow> {
+    const register: RegisterRow = { id: newId(), business_id: biz, branch_id: branchId, opened_by: uid, opened_at: new Date().toISOString(), opening_amount: round2(amount), status: 'open' }
     await enqueue({ kind: 'open_register', register }, biz)
     return register
 }

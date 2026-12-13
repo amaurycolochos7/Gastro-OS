@@ -22,7 +22,7 @@ export type CashMovementType = 'in' | 'out'
 
 export type AuditAction = string
 
-export type AuditEntity = 'order' | 'payment' | 'cash_register' | 'cash_movement' | 'inventory' | 'product'
+export type AuditEntity = 'order' | 'payment' | 'cash_register' | 'cash_movement' | 'inventory' | 'product' | 'branch'
 
 export type BusinessType = 'taqueria' | 'pizzeria' | 'cafeteria' | 'fast_food' | 'other'
 
@@ -43,6 +43,17 @@ export interface Business {
     limits_users: number
     limits_storage_mb: number
     created_at: string
+}
+
+/** Sucursal de un negocio: las ventas y la caja son por sucursal; carta y clientes son del negocio. */
+export interface Branch {
+    id: string
+    name: string
+    position: number
+    is_default: boolean
+    active: boolean
+    print_enabled: boolean
+    whatsapp_orders: boolean
 }
 
 export interface BusinessMembership {
@@ -111,6 +122,8 @@ export interface InventoryItem {
 export interface CashRegister {
     id: string
     business_id: string
+    /** Sucursal del turno (cada sucursal tiene su propia caja). */
+    branch_id?: string
     status: CashRegisterStatus
     opened_by: string
     opened_at: string

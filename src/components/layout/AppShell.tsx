@@ -11,6 +11,8 @@ import { InstallAppButton } from '@/app/dashboard/components/InstallAppButton'
 import { clearOfflineCopies } from '@/app/dashboard/components/OfflineSupport'
 import { getSyncState } from '@/lib/offline/outbox'
 import { RequireAccess } from './RequireAccess'
+import { BranchSwitcher } from './BranchSwitcher'
+import { useBusiness } from '@/lib/context/BusinessContext'
 import { OfflineBanner } from './OfflineBanner'
 import { ROLE_LABEL, WORKSPACE_ROUTES, visibleGroups, type NavItem } from '@/lib/navigation'
 import type { Role } from '@/lib/types'
@@ -48,6 +50,7 @@ export function AppShell({
     const pathname = usePathname() || ''
     const router = useRouter()
     const { confirm } = useDialog()
+    const { branchName, branches } = useBusiness()
     const [drawerOpen, setDrawerOpen] = useState(false)
     const [rail, setRail] = useState(false)
     const navRef = useRef<HTMLElement>(null)
@@ -165,7 +168,7 @@ export function AppShell({
                 <button type="button" className="ui-btn ui-btn--plain ui-btn--icon" onClick={() => setDrawerOpen(true)} aria-label="Abrir menú" aria-expanded={drawerOpen}>
                     <Icon name="menu" size={24} />
                 </button>
-                <span className="app-topbar__title">{businessName}</span>
+                <span className="app-topbar__title">{businessName}{branches.length > 1 && branchName ? <span className="app-topbar__branch"> · {branchName}</span> : null}</span>
             </header>
 
             {/* iPad horizontal: lo único visible del menú; al tocarlo se despliega */}
@@ -191,6 +194,8 @@ export function AppShell({
                         ? <Link href="/dashboard/settings/plan" className="app-sidebar__brand" title={`${businessName} · Mi cuenta y plan`}>{brand}</Link>
                         : <div className="app-sidebar__brand" title={businessName}>{brand}</div>
                 })()}
+
+                <BranchSwitcher />
 
                 <nav className="app-nav" ref={navRef} aria-label="Principal">
                     {groups.map((g) => (

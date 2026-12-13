@@ -54,9 +54,11 @@ export function useWaUpdateChime(orders: LocalOrder[], onUpdated?: (o: LocalOrde
     }, [orders, onUpdated])
 }
 
-export function WaOrderInbox({ supabase, businessId, pickupPoints, onAccepted }: {
+export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onAccepted }: {
     supabase: SupabaseClient
     businessId: string
+    /** Sucursal donde se acepta: la orden queda ahí. */
+    branchId?: string | null
     /** Puntos para recoger abiertos hoy: en pedidos para recoger, se elige uno al aceptar. */
     pickupPoints: { id: string; name: string }[]
     /** Se llama al aceptar: el POS vuelve a leer la cola para mostrar la orden nueva. */
@@ -114,7 +116,7 @@ export function WaOrderInbox({ supabase, businessId, pickupPoints, onAccepted }:
         try {
             const r = await fetch('/api/whatsapp/orders', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: req.id, action, reason: action === 'reject' ? reason : undefined, pickupPoint }),
+                body: JSON.stringify({ id: req.id, action, reason: action === 'reject' ? reason : undefined, pickupPoint, branchId: branchId || undefined }),
             })
             const d = await r.json().catch(() => ({}))
             if (!r.ok || !d.ok) {

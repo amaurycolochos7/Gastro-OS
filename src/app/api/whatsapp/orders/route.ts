@@ -72,10 +72,17 @@ export async function POST(request: Request) {
     try {
         const { data: folio, error: fe } = await db.rpc('get_next_folio', { p_business_id: member.businessId })
         if (fe || !folio) throw new Error(fe?.message || 'sin folio')
+        // La orden queda en la sucursal que la aceptó (la fija del cajero, o la que trae el POS del dueño/administrador).
+        let branchId: string | null = member.branchId
+        if (!branchId && typeof body?.branchId === 'string') {
+            const { data: br } = await db.from('branches').select('id').eq('id', body.branchId).eq('business_id', member.businessId).maybeSingle()
+            branchId = (br?.id as string | undefined) ?? null
+        }
         const { address, reference } = deliveryFields(req)
         const total = Math.round(Number(req.total) * 100) / 100
         const { data: order, error: oe } = await db.from('orders').insert({
             business_id: member.businessId,
+            branch_id: branchId,
             folio,
             status: 'OPEN',
             service_type: req.service_type === 'delivery' ? 'delivery' : 'takeaway',

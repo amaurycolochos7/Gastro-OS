@@ -31,7 +31,8 @@ const METHOD_LABEL: Record<string, string> = { cash: 'Efectivo', card: 'Tarjeta'
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 export default function CashPage() {
-    const { businessId, businessName, userId, role, loading: businessLoading } = useBusiness()
+    const { businessId, businessName, userId, role, branchId, branches, loading: businessLoading } = useBusiness()
+    const branchPrints = (branches.find((b) => b.id === branchId)?.print_enabled) !== false
     const [sync, setSync] = useState<SyncState | null>(null)
     const [pendingSales, setPendingSales] = useState<CashMovement[]>([])
     useEffect(() => subscribeSync(setSync), [])
@@ -138,15 +139,15 @@ export default function CashPage() {
         try {
             const { data, error } = await supabase
                 .from('cash_registers').select('*')
-                .eq('opened_by', userId).eq('status', 'open').is('deleted_at', null)
+                .eq('branch_id', branchId ?? '').eq('opened_by', userId).eq('status', 'open').is('deleted_at', null)
                 .maybeSingle()
             if (error) throw error
             serverReg = (data as CashRegister | null) ?? null
-            void saveServerRegister(businessId, userId, serverReg)
+            void saveServerRegister(`${businessId}:${branchId}`, userId, serverReg)
         } catch {
-            serverReg = (await loadServerRegister(businessId, userId)).reg
+            serverReg = (await loadServerRegister(`${businessId}:${branchId}`, userId)).reg
         }
-        const openRegister = effectiveRegister(await pendingOps(businessId), serverReg, userId)
+        const openRegister = effectiveRegister(await pendingOps(businessId), serverReg, userId, branchId)
         if (openRegister) {
             setRegister(openRegister)
             await Promise.all([loadMovements(openRegister.id), loadSales(openRegister.id), loadLive(openRegister)])
@@ -154,7 +155,7 @@ export default function CashPage() {
             setRegister(null); setMovements([]); setSaleMovements([]); setPendingSales([]); setLiveSummary(null); setStaffMeals([])
         }
         setLoading(false)
-    }, [supabase, userId, businessId, loadMovements, loadSales, loadLive])
+    }, [supabase, userId, businessId, branchId, loadMovements, loadSales, loadLive])
 
     // Al terminar de subirse lo hecho sin internet, se recarga con lo oficial del servidor.
     useEffect(() => onSynced(() => { void loadCashRegister(true) }), [loadCashRegister])
@@ -186,7 +187,7 @@ export default function CashPage() {
         let queued = false
         if (isOnline() && !(await hasPending())) {
             const { error } = await supabase.from('cash_registers').insert({
-                business_id: businessId, status: 'open', opened_by: userId, opening_amount: amount,
+                business_id: businessId, branch_id: branchId, status: 'open', opened_by: userId, opening_amount: amount,
             })
             if (error) {
                 if (!isTransientError(error)) { setOpening(false); toast.error('No se pudo abrir la caja. Intenta de nuevo.'); return }
@@ -194,7 +195,7 @@ export default function CashPage() {
             }
         } else queued = true
         if (queued) {
-            await queueOpenRegister(businessId, userId, amount)
+            await queueOpenRegister(businessId, userId, amount, branchId)
             toast.success('Caja abierta sin internet. Se subirá sola al volver la conexión.')
         }
         setOpening(false)
@@ -265,7 +266,7 @@ export default function CashPage() {
                 footer={
                     <>
                         <Button variant="secondary" onClick={finishClosed}>Listo</Button>
-                        <Button variant="primary" leadingIcon="printer" onClick={() => window.print()}>Imprimir corte</Button>
+                        {branchPrints && <Button variant="primary" leadingIcon="printer" onClick={() => window.print()}>Imprimir corte</Button>}
                     </>
                 }
             >

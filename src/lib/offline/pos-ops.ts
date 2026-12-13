@@ -31,6 +31,8 @@ export type PaymentRow = {
 export type OrderRow = {
     id: string
     business_id: string
+    /** Sucursal donde se hizo (las operaciones guardadas antes de las sucursales no lo traen: la base usa la del usuario). */
+    branch_id?: string | null
     status: string
     service_type: 'dine_in' | 'takeaway' | 'delivery'
     table_number: string | null
@@ -51,6 +53,7 @@ export type OrderRow = {
 export type RegisterRow = {
     id: string
     business_id: string
+    branch_id?: string | null
     opened_by: string
     opened_at: string
     opening_amount: number

@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Role } from '@/lib/types'
+import { Role, Branch } from '@/lib/types'
+import { switchBranchAndReload } from '@/lib/branch'
 
 interface BusinessContextType {
     businessId: string | null
@@ -11,6 +12,14 @@ interface BusinessContextType {
     userId: string | null
     permissionOverrides: Record<string, string[]> | null
     kitchenEnabled: boolean
+    /** Sucursales a las que tiene acceso el usuario (una sola si está limitado a una). */
+    branches: Branch[]
+    /** Sucursal en la que trabaja ahora: las ventas, la caja y la cocina son de esta sucursal. */
+    branchId: string | null
+    branchName: string | null
+    /** Acceso a varias sucursales: puede cambiar de una a otra. */
+    canSwitchBranch: boolean
+    switchBranch: (branchId: string) => void
     loading: boolean
 }
 
@@ -21,6 +30,11 @@ const BusinessContext = createContext<BusinessContextType>({
     userId: null,
     permissionOverrides: null,
     kitchenEnabled: true,
+    branches: [],
+    branchId: null,
+    branchName: null,
+    canSwitchBranch: false,
+    switchBranch: () => { },
     loading: true,
 })
 
@@ -35,6 +49,10 @@ export interface BusinessInitial {
     userId: string
     permissionOverrides?: Record<string, string[]> | null
     kitchenEnabled?: boolean
+    branches?: Branch[]
+    branchId?: string | null
+    /** El usuario puede cambiar de sucursal (no está limitado a una). */
+    canSwitchBranch?: boolean
 }
 
 /**
@@ -44,9 +62,20 @@ export interface BusinessInitial {
  * Sin `initial` se mantiene el comportamiento anterior (consulta en cliente).
  */
 export function BusinessProvider({ children, initial }: { children: ReactNode; initial?: BusinessInitial }) {
-    const [state, setState] = useState<BusinessContextType>(() => initial
-        ? { ...initial, permissionOverrides: initial.permissionOverrides ?? null, kitchenEnabled: initial.kitchenEnabled ?? true, loading: false }
-        : { businessId: null, businessName: null, role: null, userId: null, permissionOverrides: null, kitchenEnabled: true, loading: true })
+    const [state, setState] = useState<BusinessContextType>(() => {
+        if (!initial) {
+            return { businessId: null, businessName: null, role: null, userId: null, permissionOverrides: null, kitchenEnabled: true, branches: [], branchId: null, branchName: null, canSwitchBranch: false, switchBranch: switchBranchAndReload, loading: true }
+        }
+        const branches = initial.branches ?? []
+        const branchId = initial.branchId ?? null
+        return {
+            businessId: initial.businessId, businessName: initial.businessName, role: initial.role, userId: initial.userId,
+            permissionOverrides: initial.permissionOverrides ?? null, kitchenEnabled: initial.kitchenEnabled ?? true,
+            branches, branchId, branchName: branches.find((b) => b.id === branchId)?.name ?? null,
+            canSwitchBranch: !!initial.canSwitchBranch && branches.filter((b) => b.active).length > 1,
+            switchBranch: switchBranchAndReload, loading: false,
+        }
+    })
 
     useEffect(() => {
         if (initial) return
@@ -74,6 +103,11 @@ export function BusinessProvider({ children, initial }: { children: ReactNode; i
                     userId: user.id,
                     permissionOverrides: null,
                     kitchenEnabled: true,
+                    branches: [],
+                    branchId: null,
+                    branchName: null,
+                    canSwitchBranch: false,
+                    switchBranch: switchBranchAndReload,
                     loading: false,
                 })
             } else {

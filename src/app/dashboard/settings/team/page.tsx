@@ -21,6 +21,8 @@ interface TeamMember {
     role: Role
     status: 'pending' | 'active' | 'disabled'
     created_at: string
+    /** null = trabaja en todas las sucursales. */
+    branch_id: string | null
     /** Los pone el servidor (la tabla de membresías no trae nombre ni correo). */
     name: string | null
     email: string | null
@@ -55,7 +57,7 @@ const ROLE_HELP: Record<Role, string> = {
 // MAX_USERS_V1 removed — now using checkLimit() from limits.ts
 
 export default function TeamPage() {
-    const { businessId, businessName, role: currentUserRole, userId } = useBusiness()
+    const { businessId, businessName, role: currentUserRole, userId, branches, branchId } = useBusiness()
     const { confirm, alert } = useDialog()
     const [members, setMembers] = useState<TeamMember[]>([])
     const [loadError, setLoadError] = useState<string | null>(null)
@@ -68,6 +70,8 @@ export default function TeamPage() {
     const [newPhone, setNewPhone] = useState('')
     const [newPassword, setNewPassword] = useState('')
     const [newRole, setNewRole] = useState<Role>('CASHIER')
+    // '' = todas las sucursales
+    const [newBranch, setNewBranch] = useState<string>(branchId ?? '')
     const [creating, setCreating] = useState(false)
     const [createError, setCreateError] = useState<string | null>(null)
 
@@ -78,6 +82,7 @@ export default function TeamPage() {
     const [editPhone, setEditPhone] = useState('')
     const [editPassword, setEditPassword] = useState('')
     const [editRole, setEditRole] = useState<Role>('CASHIER')
+    const [editBranch, setEditBranch] = useState<string>('')
     const [savingEdit, setSavingEdit] = useState(false)
     const [editError, setEditError] = useState<string | null>(null)
 
@@ -157,6 +162,7 @@ export default function TeamPage() {
                     phone: newPhone.trim() || null,
                     password: newPassword,
                     role: newRole,
+                    branchId: newBranch || null,
                     businessId,
                 })
             })
@@ -178,6 +184,7 @@ export default function TeamPage() {
             setNewPhone('')
             setNewPassword('')
             setNewRole('CASHIER')
+            setNewBranch(branchId ?? '')
             await loadTeam()
             toast.success(`${created} ya está en tu equipo. Entra con ${how}${newEmail.trim() && newPhone.trim() ? ' (o con su teléfono)' : ''}.`)
         } catch (error) {
@@ -196,23 +203,25 @@ export default function TeamPage() {
         setEditPhone(member.phone ? member.phone.replace(/\D/g, '').slice(-10) : '')
         setEditPassword('')
         setEditRole(member.role)
+        setEditBranch(member.branch_id ?? '')
         setEditError(null)
     }
 
     const handleSaveEdit = async () => {
         if (!editingMember) return
         const m = editingMember
-        const body: Record<string, string> = {}
+        const body: Record<string, string | null> = {}
         if (editName.trim() && editName.trim() !== (m.name || '')) body.name = editName.trim()
         if (editEmail.trim() && editEmail.trim().toLowerCase() !== (m.email || '').toLowerCase()) body.email = editEmail.trim()
         const oldPhone = m.phone ? m.phone.replace(/\D/g, '').slice(-10) : ''
         if (editPhone && editPhone !== oldPhone) body.phone = editPhone
         if (editPassword) body.password = editPassword
         if (editRole !== m.role) body.role = editRole
+        if (editBranch !== (m.branch_id ?? '')) body.branchId = editBranch || null
 
         if (Object.keys(body).length === 0) { setEditingMember(null); return }
-        if (body.phone && body.phone.length !== 10) { setEditError('El teléfono debe tener 10 dígitos.'); return }
-        if (body.password && body.password.length < 6) { setEditError('La contraseña debe tener al menos 6 caracteres.'); return }
+        if (body.phone && (body.phone as string).length !== 10) { setEditError('El teléfono debe tener 10 dígitos.'); return }
+        if (body.password && (body.password as string).length < 6) { setEditError('La contraseña debe tener al menos 6 caracteres.'); return }
 
         setSavingEdit(true)
         setEditError(null)
@@ -290,6 +299,17 @@ export default function TeamPage() {
 
     const getMemberName = (member: TeamMember) => member.name || getMemberEmail(member)
 
+    const hasBranches = branches.length > 1
+    const branchLabel = (m: TeamMember) => m.role === 'OWNER' || !m.branch_id ? 'Todas las sucursales' : (branches.find(b => b.id === m.branch_id)?.name ?? 'Sucursal')
+    const branchSelect = (id: string, value: string, onChange: (v: string) => void) => (
+        <FormField label="Sucursal" htmlFor={id} hint="En cuál sucursal trabaja. Solo verá y operará lo de esa sucursal.">
+            <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+                <option value="">Todas las sucursales</option>
+                {branches.filter(b => b.active || b.id === value).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+        </FormField>
+    )
+
     if (!isOwner) {
         return (
             <Page>
@@ -346,6 +366,7 @@ export default function TeamPage() {
                         ),
                     },
                     { key: 'role', header: 'Rol', render: (m) => <Badge tone={m.role === 'OWNER' ? 'accent' : 'neutral'}>{ROLES_DISPLAY[m.role]}</Badge> },
+                    ...(hasBranches ? [{ key: 'branch', header: 'Sucursal', render: (m: TeamMember) => <span>{branchLabel(m)}</span> }] : []),
                     { key: 'status', header: 'Estado', render: (m) => <StatusIndicator tone={STATUS_DISPLAY[m.status].tone} label={STATUS_DISPLAY[m.status].label} /> },
                     { key: 'actions', header: <span className="sr-only">Acciones</span>, render: (m) => <span className="team-actions">{memberActions(m)}</span> },
                 ]}
@@ -354,7 +375,7 @@ export default function TeamPage() {
                         <span className="ui-row__icon"><Avatar name={getMemberName(m)} size="sm" /></span>
                         <span className="ui-row__main">
                             <span className="ui-row__title" style={{ display: 'block' }}>{getMemberName(m)}</span>
-                            <span className="ui-row__subtitle" style={{ display: 'block' }}>{ROLES_DISPLAY[m.role]} · {STATUS_DISPLAY[m.status].label}</span>
+                            <span className="ui-row__subtitle" style={{ display: 'block' }}>{ROLES_DISPLAY[m.role]}{hasBranches ? ` · ${branchLabel(m)}` : ''} · {STATUS_DISPLAY[m.status].label}</span>
                         </span>
                         <span className="team-actions">{memberActions(m)}</span>
                     </div>
@@ -409,6 +430,7 @@ export default function TeamPage() {
                             ))}
                         </Select>
                     </FormField>
+                    {hasBranches && branchSelect('tm-branch', newBranch, setNewBranch)}
                     <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
                 </form>
             </Modal>
@@ -453,6 +475,7 @@ export default function TeamPage() {
                             ))}
                         </Select>
                     </FormField>
+                    {hasBranches && branchSelect('tm-edit-branch', editBranch, setEditBranch)}
                     <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
                 </form>
             </Modal>

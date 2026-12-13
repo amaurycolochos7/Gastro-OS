@@ -58,7 +58,7 @@ function resumeAudio(ctx: AudioCtx | null, done: (ok: boolean) => void) {
 }
 
 export default function KitchenPage() {
-    const { businessId } = useBusiness()
+    const { businessId, branchId } = useBusiness()
     const [orders, setOrders] = useState<OrderWithItems[]>([])
     const [loading, setLoading] = useState(true)
     const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>('connecting')
@@ -81,13 +81,14 @@ export default function KitchenPage() {
             .from('orders')
             .select('*, order_items(*)')
             .eq('business_id', businessId)
+            .eq('branch_id', branchId ?? '')
             .in('status', ['OPEN', 'IN_PREP', 'READY'])
             .is('deleted_at', null)
             .order('created_at', { ascending: true })
 
         setOrders(data || [])
         setLoading(false)
-    }, [businessId, supabase])
+    }, [businessId, branchId, supabase])
 
     const scheduleReload = useCallback(() => {
         if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
@@ -173,7 +174,7 @@ export default function KitchenPage() {
                 event: 'INSERT',
                 schema: 'public',
                 table: 'orders',
-                filter: `business_id=eq.${businessId}`,
+                filter: `branch_id=eq.${branchId}`,
             }, (payload) => {
                 handleNewOrder(payload.new.id as string)
                 scheduleReload()
@@ -182,7 +183,7 @@ export default function KitchenPage() {
                 event: 'UPDATE',
                 schema: 'public',
                 table: 'orders',
-                filter: `business_id=eq.${businessId}`,
+                filter: `branch_id=eq.${branchId}`,
             }, () => {
                 scheduleReload()
             })
@@ -197,7 +198,7 @@ export default function KitchenPage() {
             if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
             if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current)
         }
-    }, [businessId, loadOrders, scheduleReload, handleNewOrder, supabase])
+    }, [businessId, branchId, loadOrders, scheduleReload, handleNewOrder, supabase])
 
     useEffect(() => {
         if (realtimeStatus === 'error') {

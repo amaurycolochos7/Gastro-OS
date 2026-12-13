@@ -15,7 +15,7 @@ import { useToast } from '@/components/ui/Toast'
 const PAGE_SIZE = 25
 
 const ACTION_OPTIONS = ['create', 'update', 'delete', 'close_register', 'open_register', 'auto_sale', 'refund_payment']
-const ENTITY_OPTIONS: AuditEntity[] = ['order', 'payment', 'cash_register', 'cash_movement', 'inventory', 'product']
+const ENTITY_OPTIONS: AuditEntity[] = ['order', 'payment', 'cash_register', 'cash_movement', 'inventory', 'product', 'branch']
 
 const ENTITY_LABELS: Record<string, string> = {
     order: 'Orden',
@@ -24,6 +24,7 @@ const ENTITY_LABELS: Record<string, string> = {
     cash_movement: 'Mov. Caja',
     inventory: 'Inventario',
     product: 'Producto',
+    branch: 'Sucursal',
 }
 
 const ACTION_LABELS: Record<string, string> = {

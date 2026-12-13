@@ -59,11 +59,17 @@ export async function PATCH(request: Request, ctx: Ctx) {
     const phoneRaw = str(body.phone)
     const password = typeof body.password === 'string' ? body.password : undefined
     const role = str(body.role)
+    // branchId: undefined = no cambia; null = todas las sucursales; uuid = solo esa sucursal.
+    const branchId = body.branchId === null ? null : (typeof body.branchId === 'string' && body.branchId ? body.branchId : undefined)
 
     if (name !== undefined && (name.length < 2 || name.length > 80)) return NextResponse.json({ error: 'Escribe el nombre completo (2 a 80 letras).' }, { status: 400 })
     if (email !== undefined && email !== '' && !EMAIL_RE.test(email)) return NextResponse.json({ error: 'El correo no es válido.' }, { status: 400 })
     if (password !== undefined && password !== '' && password.length < 6) return NextResponse.json({ error: 'La contraseña debe tener al menos 6 caracteres.' }, { status: 400 })
     if (role !== undefined && !ASSIGNABLE_ROLES.includes(role)) return NextResponse.json({ error: 'Rol no válido.' }, { status: 400 })
+    if (typeof branchId === 'string') {
+        const { data: br } = await db.from('branches').select('id').eq('id', branchId).eq('business_id', member.business_id).maybeSingle()
+        if (!br) return NextResponse.json({ error: 'Esa sucursal no existe en tu negocio.' }, { status: 400 })
+    }
     let phone: string | undefined
     if (phoneRaw !== undefined && phoneRaw !== '') {
         phone = normalizePhone(phoneRaw) ?? undefined
@@ -113,12 +119,13 @@ export async function PATCH(request: Request, ctx: Ctx) {
 
     const memberUpdate: Record<string, unknown> = {}
     if (role !== undefined && role !== member.role) memberUpdate.role = role
+    if (branchId !== undefined) memberUpdate.branch_id = branchId
     if (typeof attrs.email === 'string' && !attrs.email.endsWith(PHONE_LOCAL)) memberUpdate.invited_email = attrs.email
     if (Object.keys(memberUpdate).length > 0) {
         const { error } = await db.from('business_memberships').update(memberUpdate).eq('id', member.id).eq('business_id', member.business_id)
         if (error) {
             console.error('team PATCH membership:', error.message)
-            return NextResponse.json({ error: 'Se guardaron los datos, pero no se pudo cambiar el rol. Intenta de nuevo.' }, { status: 500 })
+            return NextResponse.json({ error: 'Se guardaron los datos, pero no se pudo cambiar el rol o la sucursal. Intenta de nuevo.' }, { status: 500 })
         }
     }
 

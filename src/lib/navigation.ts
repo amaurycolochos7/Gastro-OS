@@ -57,6 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
     {
         id: 'configuracion', label: 'Configuración', items: [
             { href: '/dashboard/settings/business', label: 'Negocio', icon: 'store', rule: { kind: 'roles', roles: ['OWNER'] } },
+            { href: '/dashboard/settings/branches', label: 'Sucursales', icon: 'pin', rule: { kind: 'roles', roles: ['OWNER'] } },
             { href: '/dashboard/settings/team', label: 'Equipo', icon: 'users', rule: { kind: 'roles', roles: ['OWNER'] } },
             // La página ya permitía editar a OWNER y ADMIN; el menú solo al OWNER (hallazgo H08).
             { href: '/dashboard/settings/printing', label: 'Impresión', icon: 'printer', rule: { kind: 'roles', roles: ['OWNER', 'ADMIN'] } },

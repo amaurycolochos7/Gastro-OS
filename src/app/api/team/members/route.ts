@@ -20,7 +20,7 @@ export async function GET() {
     const db = createAdminClient()
     const { data: rows, error } = await db
         .from('business_memberships')
-        .select('id, user_id, role, status, invited_email, created_at, last_active_at')
+        .select('id, user_id, role, status, invited_email, created_at, last_active_at, branch_id')
         .eq('business_id', me.businessId)
         .is('deleted_at', null)
         .order('created_at', { ascending: true })
@@ -38,6 +38,7 @@ export async function GET() {
             role: m.role as string,
             status: m.status as string,
             created_at: m.created_at as string,
+            branch_id: (m.branch_id as string | null) ?? null,
             last_active_at: (m.last_active_at as string | null) ?? null,
             name: meta.full_name || null,
             email: realEmail,

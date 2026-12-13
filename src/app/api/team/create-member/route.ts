@@ -23,6 +23,8 @@ export async function POST(request: NextRequest) {
     try {
         const body = await request.json()
         const { name, email, password, role, businessId } = body
+        // null / vacío = todas las sucursales
+        const branchId: string | null = typeof body.branchId === 'string' && body.branchId ? body.branchId : null
         const phoneInput = typeof body.phone === 'string' ? body.phone.trim() : ''
         // El teléfono se guarda siempre como 10 dígitos para poder entrar con él.
         const phone: string | null = phoneInput ? normalizePhone(phoneInput) : null
@@ -53,6 +55,12 @@ export async function POST(request: NextRequest) {
         }
         const creatorUserId = caller.id
         const supabaseAdmin = getSupabaseAdmin()
+
+        // La sucursal tiene que ser de este negocio.
+        if (branchId) {
+            const { data: br } = await supabaseAdmin.from('branches').select('id').eq('id', branchId).eq('business_id', businessId).maybeSingle()
+            if (!br) return NextResponse.json({ error: 'Esa sucursal no existe en tu negocio' }, { status: 400 })
+        }
 
         // Validaciones basicas
         if (!name || !password || !role || !businessId) {
@@ -111,6 +119,7 @@ export async function POST(request: NextRequest) {
                 user_id: newUser.user.id,
                 business_id: businessId,
                 role,
+                branch_id: branchId,
                 status: 'active',
                 invited_email: email || null
             })

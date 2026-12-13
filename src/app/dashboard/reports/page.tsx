@@ -16,12 +16,14 @@ import {
 
 type DayRow = { date: string; total: number; orders: number }
 type ProductRow = { category: string; cat_pos: number; name: string; qty: number; amount: number }
+type BranchRow = { branch_id: string; name: string; revenue: number; orders: number; units: number }
 type SalesReport = {
     revenue: number
     orders: number
     units: number
     by_method: Record<string, number>
     by_day: DayRow[]
+    by_branch?: BranchRow[]
     products: ProductRow[]
     previous: { revenue: number; orders: number }
 }
@@ -61,11 +63,13 @@ function chartBars(days: DayRow[]) {
 }
 
 export default function ReportsPage() {
-    const { businessId, loading: businessLoading } = useBusiness()
+    const { businessId, branches, loading: businessLoading } = useBusiness()
     const supabase = useMemo(() => createClient(), [])
     const today = useMemo(() => mxToday(), [])
     const months = useMemo(() => pastMonths(today, 12), [today])
 
+    // 'all' = el negocio completo (suma de todas las sucursales a las que tienes acceso).
+    const [branchFilter, setBranchFilter] = useState<string>('all')
     const [period, setPeriod] = useState<PeriodKey>('7d')
     const [custom, setCustom] = useState<Range>({ from: addDays(today, -6), to: today })
     const [report, setReport] = useState<SalesReport | null>(null)
@@ -84,11 +88,14 @@ export default function ReportsPage() {
         if (!businessId || customInvalid) return
         const id = ++reqId.current
         setLoading(true); setFailed(false)
-        const { data, error } = await supabase.rpc('get_sales_report', { p_business_id: businessId, p_from: range.from, p_to: range.to })
+        const { data, error } = await supabase.rpc('get_sales_report', {
+            p_business_id: businessId, p_from: range.from, p_to: range.to,
+            p_branch_id: branchFilter === 'all' ? null : branchFilter,
+        })
         if (id !== reqId.current) return // llegó una respuesta más nueva
         if (error || !data) { setFailed(true); setReport(null) } else { setReport(data as SalesReport) }
         setLoading(false)
-    }, [businessId, supabase, range.from, range.to, customInvalid])
+    }, [businessId, supabase, range.from, range.to, customInvalid, branchFilter])
 
     useEffect(() => {
         if (businessLoading) return
@@ -149,9 +156,17 @@ export default function ReportsPage() {
 
     return (
         <Page>
-            <PageHeader title="Reportes" subtitle={label} />
+            <PageHeader title="Reportes" subtitle={branches.length > 1 ? `${label} · ${branchFilter === 'all' ? 'Todas las sucursales' : (branches.find(b => b.id === branchFilter)?.name ?? '')}` : label} />
 
             <div className="reports-period">
+                {branches.length > 1 && (
+                    <FormField label="Sucursal" htmlFor="rep-branch" className="reports-period__select">
+                        <Select id="rep-branch" value={branchFilter} onChange={(e) => { setBranchFilter(e.target.value); setShowAll(false) }}>
+                            <option value="all">Todas las sucursales</option>
+                            {branches.map(b => <option key={b.id} value={b.id}>{b.name}{b.active ? '' : ' (archivada)'}</option>)}
+                        </Select>
+                    </FormField>
+                )}
                 <FormField label="Periodo" htmlFor="rep-period" className="reports-period__select">
                     <Select id="rep-period" value={period} onChange={(e) => { setPeriod(e.target.value as PeriodKey); setShowAll(false) }}>
                         {periodOptions}
@@ -185,6 +200,22 @@ export default function ReportsPage() {
                             hint={bestDay && bestDay.total > 0 ? dayLabel(bestDay.date, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin ventas'}
                         />
                     </div>
+
+ 
+                    {branchFilter === 'all' && (report.by_branch?.length ?? 0) > 1 && (
+                        <Section title="Por sucursal" description={`${label} · cómo le fue a cada sucursal`} id="sucursales">
+                            <ListGroup>
+                                {(report.by_branch || []).map(b => (
+                                    <ListRow
+                                        key={b.branch_id}
+                                        title={b.name}
+                                        subtitle={`${b.orders} ${b.orders === 1 ? 'venta' : 'ventas'} · ${units(b.units)}`}
+                                        value={money(b.revenue)}
+                                    />
+                                ))}
+                            </ListGroup>
+                        </Section>
+                    )}
 
                     <div className="reports-layout">
                         <Section title="Ventas por día" description={label} id="ventas-dia">

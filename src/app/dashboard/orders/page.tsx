@@ -53,7 +53,8 @@ interface CashRegister {
 }
 
 export default function OrdersPage() {
-    const { businessId, role, userId, loading: businessLoading } = useBusiness()
+    const { businessId, branchId, branches, role, userId, loading: businessLoading } = useBusiness()
+    const branchPrints = (branches.find((b) => b.id === branchId)?.print_enabled) !== false
     const [permissionOverrides, setPermissionOverrides] = useState<Record<string, string[]>>({})
     const [orders, setOrders] = useState<Order[]>([])
     const [loading, setLoading] = useState(true)
@@ -101,7 +102,7 @@ export default function OrdersPage() {
 
         loadOrders()
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [businessLoading, businessId, pageSize])
+    }, [businessLoading, businessId, branchId, pageSize])
 
     // Cargar cash register actual
     useEffect(() => {
@@ -112,6 +113,7 @@ export default function OrdersPage() {
                 .from('cash_registers')
                 .select('id, status')
                 .eq('business_id', businessId)
+                .eq('branch_id', branchId ?? '')
                 .eq('status', 'open')
                 .limit(1)
                 .single()
@@ -120,7 +122,7 @@ export default function OrdersPage() {
         }
 
         loadCashRegister()
-    }, [businessId])
+    }, [businessId, branchId])
 
     // Cargar business name para ticket
     useEffect(() => {
@@ -150,6 +152,7 @@ export default function OrdersPage() {
             .from('orders')
             .select('*')
             .eq('business_id', businessId)
+            .eq('branch_id', branchId ?? '')
             .is('deleted_at', null)
             .order('created_at', { ascending: false })
             .limit(pageSize)
@@ -218,7 +221,7 @@ export default function OrdersPage() {
         && !!role && hasPermission(role, 'payment:void', permissionOverrides)
     const canRefund = !!paidPayment && (!currentCashRegister || paidPayment.cash_register_id !== currentCashRegister.id)
         && !!role && hasPermission(role, 'payment:refund', permissionOverrides)
-    const canReprint = selectedOrder?.status !== 'CANCELLED' && paidPayment
+    const canReprint = branchPrints && selectedOrder?.status !== 'CANCELLED' && paidPayment
 
     // Acción: Cancelar orden (RPC)
     const handleCancelOrder = async () => {

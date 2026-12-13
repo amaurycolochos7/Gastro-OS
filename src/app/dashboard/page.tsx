@@ -20,7 +20,7 @@ interface PlanBannerData {
 }
 
 export default function DashboardPage() {
-    const { businessId, businessName, role, userId, permissionOverrides, kitchenEnabled, loading: businessLoading } = useBusiness()
+    const { businessId, businessName, role, userId, permissionOverrides, kitchenEnabled, branchId, canSwitchBranch, branches, loading: businessLoading } = useBusiness()
     const [stats, setStats] = useState({
         shiftSales: 0,
         shiftOrders: 0,
@@ -87,6 +87,7 @@ export default function DashboardPage() {
                     .from('cash_registers')
                     .select('id, opening_amount, opened_at')
                     .eq('business_id', businessId)
+                    .eq('branch_id', branchId ?? '')
                     .eq('opened_by', userId)
                     .eq('status', 'open')
                     .is('deleted_at', null)
@@ -232,7 +233,7 @@ export default function DashboardPage() {
                         <StatCard
                             label="Ventas de hoy"
                             value={money(stats.todaySales)}
-                            hint={`${stats.todayOrders} ${stats.todayOrders === 1 ? 'venta' : 'ventas'}`}
+                            hint={`${stats.todayOrders} ${stats.todayOrders === 1 ? 'venta' : 'ventas'}${canSwitchBranch && branches.length > 1 ? ' · todas las sucursales' : ''}`}
                             href={can('/dashboard/reports') ? '/dashboard/reports' : undefined}
                         />
                     )}

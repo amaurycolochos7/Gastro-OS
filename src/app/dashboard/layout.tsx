@@ -1,9 +1,11 @@
 import { createClient } from '@/lib/supabase/server'
 import { getAuthUser } from '@/lib/supabase/auth-user'
 import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
 import { AppShell } from '@/components/layout/AppShell'
 import { ToastProvider } from '@/components/ui/Toast'
-import { Role } from '@/lib/types'
+import { Role, Branch } from '@/lib/types'
+import { BRANCH_COOKIE, BRANCH_COLUMNS, resolveBranchId } from '@/lib/branch'
 import { BusinessProvider } from '@/lib/context/BusinessContext'
 import { DialogProvider } from '@/lib/context/DialogContext'
 import { SubscriptionGuard } from './components/SubscriptionGuard'
@@ -16,6 +18,8 @@ export const dynamic = 'force-dynamic'
 interface MembershipWithBusiness {
     business_id: string
     role: Role
+    /** null = trabaja en todas las sucursales (dueño / administrador general). */
+    branch_id: string | null
     businesses: {
         name: string
         deleted_at: string | null
@@ -49,7 +53,7 @@ export default async function DashboardLayout({
         // limit(1) por si tiene múltiples membresías
         supabase
             .from('business_memberships')
-            .select('role, business_id, businesses(name, deleted_at, kitchen_enabled, permission_overrides)')
+            .select('role, business_id, branch_id, businesses(name, deleted_at, kitchen_enabled, permission_overrides)')
             .eq('user_id', user.id)
             .eq('status', 'active')
             .order('created_at', { ascending: true })
@@ -80,10 +84,15 @@ export default async function DashboardLayout({
     }
 
     // Suscripción activa y (para mostrar el acceso al panel) si es admin de plataforma, en paralelo.
-    const [{ data: subStatus }, { data: isPlatformAdmin }] = await Promise.all([
+    const [{ data: subStatus }, { data: isPlatformAdmin }, { data: branchRows }, cookieStore] = await Promise.all([
         supabase.rpc('get_subscription_status', { p_business_id: typedMembership.business_id }),
         supabase.rpc('is_admin'),
+        // RLS entrega solo las sucursales a las que el usuario tiene acceso.
+        supabase.from('branches').select(BRANCH_COLUMNS).eq('business_id', typedMembership.business_id).order('position'),
+        cookies(),
     ])
+    const branches = (branchRows ?? []) as Branch[]
+    const branchId = resolveBranchId(branches, typedMembership.branch_id, cookieStore.get(BRANCH_COOKIE)?.value)
 
     if (!subStatus?.is_active) {
         if (subStatus?.status === 'suspended') {
@@ -101,6 +110,9 @@ export default async function DashboardLayout({
                 userId: user.id,
                 permissionOverrides: business.permission_overrides ?? null,
                 kitchenEnabled: business.kitchen_enabled,
+                branches,
+                branchId,
+                canSwitchBranch: !typedMembership.branch_id,
             }}
         >
             <ToastProvider>

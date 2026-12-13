@@ -6,7 +6,7 @@ import { SearchInput, normalizeSearch, FormField, Input, QuantityControl, Checkb
 import { Modal } from '@/components/ui/Overlay'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
-import { InlineAlert } from '@/components/ui/Feedback'
+import { InlineAlert, Badge } from '@/components/ui/Feedback'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Product, Category, CashRegister, PaymentMethod, ProductExtra } from '@/lib/types'
@@ -141,7 +141,7 @@ function orderEditPatch(
 }
 
 type BaseData = {
-    business: { operation_mode: string | null; kitchen_enabled: boolean | null; name: string | null; customers_source_id?: string | null } | null
+    business: { operation_mode: string | null; kitchen_enabled: boolean | null; name: string | null } | null
     register: CashRegister | null
     cats: Category[]
     prods: Product[]
@@ -180,7 +180,12 @@ function quickCashAmounts(total: number): number[] {
 export default function POSPage() {
     const supabase = createClient()
     // Negocio y usuario ya vienen del layout (servidor): sin getUser + membresía desde el navegador.
-    const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole } = useBusiness()
+    const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole, branchId, branches } = useBusiness()
+    // Las ventas, la caja y las cuentas abiertas son de la sucursal activa; la carta y los clientes, del negocio.
+    const branch = branches.find((b) => b.id === branchId)
+    const branchPrints = branch ? branch.print_enabled : true
+    const branchTakesWa = branch ? branch.whatsapp_orders : true
+    const branchKey = branchId ?? 'sin-sucursal'
 
     // Core data
     const [extras, setExtras] = useState<ProductExtra[]>([])
@@ -192,8 +197,6 @@ export default function POSPage() {
     const [businessId, setBusinessId] = useState<string>(ctxBusinessId ?? '')
     const [operationMode, setOperationMode] = useState<'restaurant' | 'counter'>('restaurant')
     const [kitchenEnabled, setKitchenEnabled] = useState(true)
-    // Sucursal que comparte clientes con otro negocio: los clientes viven en el negocio "fuente".
-    const [customersBizId, setCustomersBizId] = useState<string | null>(null)
     const [businessName, setBusinessName] = useState('')
     // Impresión por el agente (pantalla Impresión). Sin agente: window.print() como antes.
     const [printAgentConfigured, setPrintAgentConfigured] = useState(false)
@@ -389,10 +392,10 @@ export default function POSPage() {
                 setOperationMode((d.business.operation_mode as 'restaurant' | 'counter') || 'restaurant')
                 setKitchenEnabled(d.business.kitchen_enabled ?? true)
                 setBusinessName(d.business.name || '')
-                setCustomersBizId(d.business.customers_source_id ?? null)
             }
-            setPrintAgentConfigured(d.agent)
-            setPrintEnabled(d.printEnabled !== false)
+            // Una sucursal sin impresión nunca imprime (aunque el negocio tenga impresora).
+            setPrintAgentConfigured(d.agent && branchPrints)
+            setPrintEnabled(d.printEnabled !== false && branchPrints)
             setCashRegister(d.register)
             setCategories(d.cats || [])
             setProducts(d.prods || [])
@@ -403,9 +406,9 @@ export default function POSPage() {
             try {
                 // Las consultas son independientes: en paralelo (1 viaje en vez de 4 seguidos).
                 const [biz, reg, cats, prods, print, ext] = await withTimeout(Promise.all([
-                    supabase.from('businesses').select('operation_mode, kitchen_enabled, name, customers_source_id').eq('id', bizId).single(),
+                    supabase.from('businesses').select('operation_mode, kitchen_enabled, name').eq('id', bizId).single(),
                     supabase.from('cash_registers').select('*')
-                        .eq('business_id', bizId).eq('opened_by', uid).eq('status', 'open')
+                        .eq('business_id', bizId).eq('branch_id', branchId ?? '').eq('opened_by', uid).eq('status', 'open')
                         .is('deleted_at', null).maybeSingle(),
                     supabase.from('categories').select('*').eq('business_id', bizId).order('position'),
                     supabase.from('products').select('*').eq('business_id', bizId).is('deleted_at', null).order('name'),
@@ -423,20 +426,20 @@ export default function POSPage() {
             }
         }
         // Turno abierto o cerrado en este dispositivo y aún sin subir (caja sin internet)
-        const withRegister = async (d: BaseData): Promise<BaseData> => ({ ...d, register: effectiveRegister(await pendingOps(bizId), d.register, uid) })
+        const withRegister = async (d: BaseData): Promise<BaseData> => ({ ...d, register: effectiveRegister(await pendingOps(bizId), d.register, uid, branchId) })
         if (fresh) {
             apply(await withRegister(fresh))
             setNoOfflineData(false)
-            void saveCached(baseKey(bizId, uid), fresh)
+            void saveCached(baseKey(`${bizId}:${branchKey}`, uid), fresh)
             // Clientes frecuentes al dispositivo (para encontrarlos sin internet)
-            void syncCustomers(supabase, bizId, false, fresh.business?.customers_source_id ?? bizId)
+            void syncCustomers(supabase, bizId)
         } else {
-            const cached = await loadCached<BaseData>(baseKey(bizId, uid))
+            const cached = await loadCached<BaseData>(baseKey(`${bizId}:${branchKey}`, uid))
             if (cached) { apply(await withRegister({ ...cached, agent: false })); setNoOfflineData(false) }
             else setNoOfflineData(true)
         }
         setLoading(false)
-    }, [supabase, ctxBusinessId, getUserId])
+    }, [supabase, ctxBusinessId, getUserId, branchId, branchKey, branchPrints])
 
     // Solo la PRIMERA carga muestra "Cargando...": las recargas por realtime reemplazan la lista
     // sin parpadear ni re-animar las tarjetas.
@@ -464,6 +467,7 @@ export default function POSPage() {
                     .from('orders')
                     .select('id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, source, wa_changed, wa_changed_at, pickup_point, pickup_notified_at, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id), payments(id, amount, status, deleted_at)')
                     .eq('business_id', businessId)
+                    .eq('branch_id', branchId ?? '')
                     .in('status', OPEN_STATUSES)
                     .is('deleted_at', null)
                     .order('created_at', { ascending: false }), 12_000)
@@ -475,14 +479,14 @@ export default function POSPage() {
         }
         if (server) {
             serverOrdersRef.current = server
-            void saveCached(openKey(businessId), server)
+            void saveCached(openKey(`${businessId}:${branchKey}`), server)
         } else if (!serverOrdersRef.current) {
-            serverOrdersRef.current = (await loadCached<OpenOrder[]>(openKey(businessId))) || []
+            serverOrdersRef.current = (await loadCached<OpenOrder[]>(openKey(`${businessId}:${branchKey}`))) || []
         }
         await recomputeOpenOrders()
         openOrdersLoadedRef.current = true
         setLoadingOpenOrders(false)
-    }, [businessId, supabase, recomputeOpenOrders])
+    }, [businessId, branchId, branchKey, supabase, recomputeOpenOrders])
 
     /** Límite de órdenes del plan: se revisa con el último dato guardado (se refresca por detrás, sin esperar). */
     const limitRef = useRef<LimitResult | null>(null)
@@ -552,7 +556,7 @@ export default function POSPage() {
                 const safe = raw.replace(/[%,()*\\:."']/g, ' ').trim()
                 let q = supabase.from('customers')
                     .select('id, name, phone, orders_count, customer_addresses(address, reference, last_used_at)')
-                    .eq('business_id', customersBizId ?? businessId)
+                    .eq('business_id', businessId)
                     .order('last_order_at', { ascending: false })
                     .limit(6)
                 q = custSearchFor === 'name' ? q.ilike('name', `%${safe}%`) : q.like('phone', `%${safe}%`)
@@ -566,7 +570,7 @@ export default function POSPage() {
             setCustHits(hits)
         }, 220)
         return () => clearTimeout(t)
-    }, [custSearchFor, tableNumber, customerPhone, businessId, customersBizId, editingOrderId, supabase])
+    }, [custSearchFor, tableNumber, customerPhone, businessId, editingOrderId, supabase])
 
     // ¿El teléfono escrito tiene WhatsApp? Se pregunta 0.5 s después de dejar de escribir.
     const typedPhone = normalizePhone(customerPhone)
@@ -649,20 +653,20 @@ export default function POSPage() {
     }, [showPaymentModal, printPrompt, showConfirmation, loadOpenOrders])
 
     useEffect(() => {
-        if (!businessId) return
+        if (!businessId || !branchId) return
         const channel = supabase
             .channel('pos-open-orders')
             .on('postgres_changes', {
                 event: 'INSERT', schema: 'public', table: 'orders',
-                filter: `business_id=eq.${businessId}`,
+                filter: `branch_id=eq.${branchId}`,
             }, () => scheduleReload())
             .on('postgres_changes', {
                 event: 'UPDATE', schema: 'public', table: 'orders',
-                filter: `business_id=eq.${businessId}`,
+                filter: `branch_id=eq.${branchId}`,
             }, () => scheduleReload())
             .on('postgres_changes', {
                 event: 'INSERT', schema: 'public', table: 'payments',
-                filter: `business_id=eq.${businessId}`,
+                filter: `branch_id=eq.${branchId}`,
             }, () => scheduleReload())
             .subscribe((status) => {
                 if (status === 'SUBSCRIBED') setRealtimeStatus('live')
@@ -674,7 +678,7 @@ export default function POSPage() {
             if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
             if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current)
         }
-    }, [businessId, scheduleReload, supabase])
+    }, [businessId, branchId, scheduleReload, supabase])
 
     // Polling fallback
     useEffect(() => {
@@ -1084,7 +1088,7 @@ export default function POSPage() {
             const r = await commit({
                 kind: 'create', localFolio: '',
                 order: {
-                    id: orderId, business_id: businessId, status: 'OPEN',
+                    id: orderId, business_id: businessId, branch_id: branchId, status: 'OPEN',
                     service_type: serviceType,
                     table_number: tableNumber.trim() || null,
                     ...customer,
@@ -1274,7 +1278,7 @@ export default function POSPage() {
         const r = await commit({
             kind: 'create', localFolio: '',
             order: {
-                id: orderId, business_id: businessId, status: initialStatus,
+                id: orderId, business_id: businessId, branch_id: branchId, status: initialStatus,
                 service_type: serviceType, table_number: null,
                 ...customer,
                 subtotal_snapshot: subtotal,
@@ -1311,7 +1315,7 @@ export default function POSPage() {
     }
 
     /** "Imprimir: Sí/No". Al apagar se avisa que se cancelan los tickets en espera. */
-    const canTogglePrint = ctxRole === 'OWNER' || ctxRole === 'ADMIN' || ctxRole === 'CASHIER'
+    const canTogglePrint = branchPrints && (ctxRole === 'OWNER' || ctxRole === 'ADMIN' || ctxRole === 'CASHIER')
     const togglePrinting = async () => {
         if (togglingPrint) return
         if (!isOnline()) { showToast('Sin internet: la impresión se cambia con conexión', 'error'); return }
@@ -1373,7 +1377,7 @@ export default function POSPage() {
         return (
             <>
                 {/* Aunque no haya turno, los pedidos de WhatsApp avisan (se pueden aceptar y cobrar al abrir turno) */}
-                {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
+                {businessId && branchTakesWa && <WaOrderInbox supabase={supabase} businessId={businessId} branchId={branchId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
                 <div className="flex flex-col items-center justify-center" style={{ height: 'calc(100vh - 100px)' }}>
                     <div className="card text-center" style={{ maxWidth: 400 }}>
                         <h2 className="text-xl font-bold mb-md">Sin turno abierto</h2>
@@ -1399,7 +1403,7 @@ export default function POSPage() {
     return (
         <div className="pos-layout-v2">
             <SyncStatus online={online} variant="float" />
-            {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
+            {businessId && branchTakesWa && <WaOrderInbox supabase={supabase} businessId={businessId} branchId={branchId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
             <Modal open={!!pickupOrder} onClose={() => setPickupOrder(null)} title="¿Dónde va a recoger?"
                 description={pickupOrder ? `Le llega por WhatsApp a ${pickupOrder.customer_name || formatPhone(pickupOrder.customer_phone)}.` : undefined} size="sm">
                 <div className="wa-pick-list">
@@ -1814,6 +1818,7 @@ export default function POSPage() {
                             backgroundColor: realtimeStatus === 'live' ? 'var(--success)' : realtimeStatus === 'connecting' ? 'var(--warning)' : 'var(--danger)',
                             boxShadow: `0 0 4px ${realtimeStatus === 'live' ? 'var(--success)' : realtimeStatus === 'connecting' ? 'var(--warning)' : 'var(--danger)'}`
                         }} title={realtimeStatus === 'live' ? 'En vivo' : realtimeStatus === 'connecting' ? 'Conectando...' : 'Polling'} />
+                        {branches.length > 1 && branch && <Badge tone="neutral">{branch.name}</Badge>}
                         {canTogglePrint && (
                             <button type="button"
                                 className={`pos-print-toggle ${canPrint ? 'is-on' : 'is-off'}`}
