@@ -171,6 +171,34 @@
   overflow: hidden;
 }
 
+/* Aviso de módulos sin internet (arriba del contenido) */
+.app-offline {
+  margin-bottom: var(--space-4);
+}
+
+.app-offline .ui-inline-alert {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.app-offline .ui-inline-alert__body {
+  flex: 1 1 240px;
+}
+
+/* En pantallas de trabajo (Cocina) el aviso flota abajo para no mover el contenido */
+.app-offline--float {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  width: calc(100% - var(--space-8));
+  max-width: 560px;
+  margin: 0;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+}
+
 /* ── Riel (contraído manual en escritorio, o tablet) ─────────────────── */
 .app-shell.is-rail .app-sidebar {
   width: var(--sidebar-w-rail);

@@ -14,6 +14,9 @@ import { useDialog } from '@/lib/context/DialogContext'
 import { copyText } from '@/lib/clipboard'
 import { buildShiftReport, computeBalance, computeCardFee, money } from '@/lib/cash/report'
 import { StaffMealModal } from './StaffMealModal'
+import { isOnline } from '@/lib/offline/net'
+import { pendingOps, syncAll } from '@/lib/offline/outbox'
+import { buildLocalSummary, queueClose, saveSummarySnapshot } from '@/lib/offline/cash-local'
 
 type ReportInfo = { recipients: string[]; chats: string[]; whatsapp: 'connected' | 'disconnected' | 'off' }
 type SendResult = { to: string; ok: boolean; error?: string }
@@ -24,6 +27,8 @@ export type ShiftClosed = {
     difference: number
     notes: string
     reportSent: SendResult[] | null
+    /** El corte quedó en este dispositivo y se sube (con su reporte) al volver el internet. */
+    queued?: boolean
 }
 
 const STEPS = ['Ventas', 'Cuadre', 'Reporte']
@@ -67,14 +72,29 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
     const [closing, setClosing] = useState(false)
     const [mealOpen, setMealOpen] = useState(false)
     const [closeError, setCloseError] = useState<string | null>(null)
+    // Sin internet (o con ventas por subir): el resumen lo calcula el dispositivo y el corte se manda a la cola.
+    const [queueMode, setQueueMode] = useState(false)
+    const [localInfo, setLocalInfo] = useState<{ estimated: boolean; snapshotAt: number | null } | null>(null)
+    const [failedSales, setFailedSales] = useState(0)
     const resultRef = useRef<HTMLDivElement>(null)
+    // El turno puede recargarse en segundo plano (al subir cosas): el asistente no debe reiniciarse por eso.
+    const registerRef = useRef(register)
+    useEffect(() => { registerRef.current = register }, [register])
 
-    const loadSummary = useCallback(async () => {
-        setLoadFailed(false)
-        const { data, error } = await supabase.rpc('get_cash_register_summary', { p_cash_register_id: register.id })
-        if (error || !data) { setLoadFailed(true); return }
-        setSummary(data as CashRegisterSummary)
-    }, [supabase, register.id])
+    /** Devuelve true si el corte irá a la cola (sin internet o con cambios por subir). */
+    const loadSummary = useCallback(async (): Promise<boolean> => {
+        setLoadFailed(false); setLocalInfo(null)
+        // Con internet, primero se suben las ventas hechas sin conexión: el corte oficial cuenta lo que ya está en el servidor.
+        const r = await syncAll(businessId, 20_000)
+        setFailedSales(r.failed)
+        if (isOnline() && r.pending === 0 && r.failed === 0) {
+            const { data, error } = await supabase.rpc('get_cash_register_summary', { p_cash_register_id: register.id })
+            if (!error && data) { setSummary(data as CashRegisterSummary); setQueueMode(false); void saveSummarySnapshot(data as CashRegisterSummary); return false }
+        }
+        const local = await buildLocalSummary(businessId, userId, registerRef.current, await pendingOps(businessId))
+        setSummary(local.summary); setLocalInfo({ estimated: local.estimated, snapshotAt: local.snapshotAt }); setQueueMode(true)
+        return true
+    }, [supabase, register.id, businessId, userId])
 
     const loadInfo = useCallback(async () => {
         try {
@@ -90,8 +110,7 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
         setKeepFloat(String(config.defaultKeepFloat)); setSent(null); setShowReport(false); setCloseError(null)
         setInfoFailed(false); setManualSig(null)
         /* eslint-enable react-hooks/set-state-in-effect */
-        loadSummary()
-        loadInfo()
+        void loadSummary().then((q) => { if (q) setInfoFailed(true); else void loadInfo() })
     }, [open, loadSummary, loadInfo, config.defaultKeepFloat])
 
     const input = { countedCash: num(counted), payroll: num(payroll), keepFloat: num(keepFloat) }
@@ -151,6 +170,23 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
         if (needsNotes && !notes.trim()) {
             setStep(2)
             setCloseError('Explica la diferencia en las notas antes de cerrar el turno.')
+            return
+        }
+        if (queueMode) {
+            if (failedSales > 0) { setCloseError('Hay ventas que no se pudieron subir. Revísalas en el Punto de venta antes de cerrar el turno.'); return }
+            setClosing(true)
+            const online = isOnline()
+            await queueClose(businessId, {
+                registerId: register.id, countedCash: input.countedCash, keepFloat: input.keepFloat, payroll: input.payroll,
+                // Con una nota siempre, el servidor acepta el corte aunque su cálculo oficial difiera del estimado.
+                notes: notes.trim() || (online ? 'Corte con ventas pendientes de subir.' : 'Corte hecho sin internet.'),
+                sendReport: true,
+            })
+            setClosing(false)
+            onClosed({
+                summary: { ...summary, counted_cash: input.countedCash, difference: balance.difference, keep_float_amount: input.keepFloat, withdrawn_cash: balance.deliver },
+                counted: input.countedCash, difference: balance.difference, notes: notes.trim(), reportSent: null, queued: true,
+            })
             return
         }
         if (hasRecipients && !reportFresh) {
@@ -249,6 +285,14 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
                     ) : (
                         <>
                             {closeError && <InlineAlert tone="danger">{closeError}</InlineAlert>}
+                            {queueMode && localInfo && (
+                                <InlineAlert tone="warning" title={localInfo.estimated ? 'Cálculo hecho en este dispositivo' : 'Turno abierto sin internet'}>
+                                    {localInfo.estimated
+                                        ? `Estos números se calcularon con lo que tiene guardado el dispositivo${localInfo.snapshotAt ? ` (última actualización ${new Date(localInfo.snapshotAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false })})` : ''} más lo hecho sin internet. `
+                                        : 'Todo lo de este turno está en este dispositivo, así que el cálculo es exacto. '}
+                                    El corte oficial se confirma en el servidor al subir las ventas; el reporte al dueño sale solo cuando haya internet.
+                                </InlineAlert>
+                            )}
 
                             {step === 1 && (
                                 <div className="shift-step">
@@ -368,7 +412,11 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
                                         <LoadingState inline label="Revisando WhatsApp…" />
                                     ) : (
                                         <>
-                                            {infoFailed ? (
+                                            {queueMode ? (
+                                                <InlineAlert tone="info" title="El reporte saldrá solo">
+                                                    Al finalizar, el corte y el reporte para el dueño se mandan automáticamente en cuanto haya internet. Si prefieres, también puedes copiar el mensaje y mandarlo tú.
+                                                </InlineAlert>
+                                            ) : infoFailed ? (
                                                 <InlineAlert tone="warning" title="No pude revisar WhatsApp">
                                                     Parece que no hay conexión. Copia el mensaje y mándalo tú desde tu WhatsApp.
                                                 </InlineAlert>

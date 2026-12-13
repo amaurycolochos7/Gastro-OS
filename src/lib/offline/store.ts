@@ -76,6 +76,40 @@ export async function kvSet(key: string, value: unknown): Promise<void> {
     try { await run('kv', 'readwrite', (s) => s.put(value, key)) } catch { /* queda en memoria */ }
 }
 
+/** Quita copias viejas (más de maxAgeMs) y, si quedan más de maxCount, las más antiguas. Solo las que empiezan con prefix. */
+export async function kvPrune(prefix: string, maxAgeMs: number, maxCount: number): Promise<void> {
+    const now = Date.now()
+    const age = (v: unknown) => (v && typeof (v as { t?: unknown }).t === 'number' ? (v as { t: number }).t : 0)
+    try {
+        const db = await openDb()
+        if (!db) throw new Error('no-idb')
+        const keep: { key: string; t: number }[] = []
+        await new Promise<void>((resolve) => {
+            const tx = db.transaction('kv', 'readwrite')
+            const req = tx.objectStore('kv').openCursor()
+            req.onsuccess = () => {
+                const cur = req.result
+                if (!cur) return
+                const key = String(cur.key)
+                if (key.indexOf(prefix) === 0) {
+                    const t = age(cur.value)
+                    if (now - t > maxAgeMs) cur.delete()
+                    else keep.push({ key, t })
+                }
+                cur.continue()
+            }
+            tx.oncomplete = () => resolve()
+            tx.onerror = () => resolve()
+            tx.onabort = () => resolve()
+        })
+        if (keep.length > maxCount) {
+            const drop = keep.sort((a, b) => a.t - b.t).slice(0, keep.length - maxCount).map((k) => k.key)
+            await run('kv', 'readwrite', (s) => { for (const k of drop) s.delete(k) })
+        }
+    } catch { /* ignorar */ }
+    memKv.forEach((v, k) => { if (k.indexOf(prefix) === 0 && now - age(v) > maxAgeMs) memKv.delete(k) })
+}
+
 /** Borra las copias (no la cola de cambios pendientes: esos datos todavía no están en el servidor). */
 export async function kvClear(): Promise<void> {
     memKv.clear()

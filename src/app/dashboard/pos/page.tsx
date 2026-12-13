@@ -22,6 +22,7 @@ import { applyOpLocal, describeOp, type LocalOrder, type LocalOrderItem, type Po
 import { enqueue, onSynced, onSyncFailed, pendingOps, waitOrderSynced } from '@/lib/offline/outbox'
 import { isOnline, isTransientError, markOffline, onOnlineChange, withTimeout } from '@/lib/offline/net'
 import { newId } from '@/lib/offline/store'
+import { effectiveRegister, refreshSummarySnapshot } from '@/lib/offline/cash-local'
 import { baseKey, openKey, loadCached, saveCached, nextLocalFolio, syncCustomers, searchCustomersLocal, rememberCustomerLocal } from '@/lib/offline/pos-cache'
 import { SyncStatus } from './SyncStatus'
 import { OpenOrderCard, type OrderCardActions } from './OpenOrderCard'
@@ -418,15 +419,17 @@ export default function POSPage() {
                 markOffline()
             }
         }
+        // Turno abierto o cerrado en este dispositivo y aún sin subir (caja sin internet)
+        const withRegister = async (d: BaseData): Promise<BaseData> => ({ ...d, register: effectiveRegister(await pendingOps(bizId), d.register, uid) })
         if (fresh) {
-            apply(fresh)
+            apply(await withRegister(fresh))
             setNoOfflineData(false)
             void saveCached(baseKey(bizId, uid), fresh)
             // Clientes frecuentes al dispositivo (para encontrarlos sin internet)
             void syncCustomers(supabase, bizId)
         } else {
             const cached = await loadCached<BaseData>(baseKey(bizId, uid))
-            if (cached) { apply({ ...cached, agent: false }); setNoOfflineData(false) }
+            if (cached) { apply(await withRegister({ ...cached, agent: false })); setNoOfflineData(false) }
             else setNoOfflineData(true)
         }
         setLoading(false)
@@ -502,12 +505,21 @@ export default function POSPage() {
         })
     }, [loadData, loadOpenOrders])
 
+    const registerIdRef = useRef<string | null>(null)
+    useEffect(() => { registerIdRef.current = cashRegister?.id ?? null }, [cashRegister?.id])
     useEffect(() => onSynced(({ folios }) => {
         void loadOpenOrders()
         refreshLimit()
+        // Foto del resumen de caja al día: sirve para estimar el corte si luego se va el internet
+        if (registerIdRef.current) void refreshSummarySnapshot(supabase, registerIdRef.current, true)
         // La venta completada muestra el folio real en cuanto se sube
         setCompletedOrder(c => (c && folios[c.orderId] ? { ...c, folio: folios[c.orderId] } : c))
-    }), [loadOpenOrders, refreshLimit])
+    }), [loadOpenOrders, refreshLimit, supabase])
+
+    // Al abrir el POS con internet y un turno abierto, se renueva esa foto.
+    useEffect(() => {
+        if (cashRegister?.id && online) void refreshSummarySnapshot(supabase, cashRegister.id)
+    }, [cashRegister?.id, online, supabase])
 
     useEffect(() => onSyncFailed(({ op, error }) => {
         toastApi.error(`No se pudo guardar «${describeOp(op)}»: ${error}`)

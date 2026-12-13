@@ -5,7 +5,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { outboxAdd, outboxAll, outboxDelete, outboxPut, type OutboxRecord } from './store'
-import { opOrderId, runOpRemote, OpError, type PosOp } from './pos-ops'
+import { isCashOp, opOrderId, runOpRemote, OpError, type PosOp } from './pos-ops'
+import { holdReadCache, releaseReadCache } from './read-cache'
 import { isOnline, markOffline, markOnline, onOnlineChange, startNetWatch } from './net'
 
 export type SyncState = {
@@ -26,6 +27,9 @@ let again = false
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 let retryDelay = 5000
 let started = false
+
+/** Un cambio hecho sin internet que tarda más de esto en subir NO avisa al cliente por WhatsApp. */
+export const LATE_NOTICE_MS = 5 * 60_000
 
 function emit(patch: Partial<SyncState>) {
     state = { ...state, ...patch }
@@ -93,6 +97,22 @@ export async function mustQueue(orderId: string): Promise<boolean> {
     return all.some((r) => r.status === 'pending' || opOrderId(r.op) === orderId)
 }
 
+/**
+ * Sube lo pendiente y espera a que termine (hasta `ms`). Para el corte: las ventas hechas sin internet
+ * tienen que estar en el servidor antes de calcular lo que debe haber en caja.
+ */
+export async function syncAll(businessId: string, ms: number): Promise<{ pending: number; failed: number }> {
+    const end = Date.now() + ms
+    for (;;) {
+        const all = (await outboxAll()).filter((r) => r.businessId === businessId)
+        const pending = all.filter((r) => r.status === 'pending').length
+        const failed = all.filter((r) => r.status === 'failed').length
+        if (pending === 0 || Date.now() >= end || !isOnline()) return { pending, failed }
+        void flush()
+        await new Promise((res) => setTimeout(res, 400))
+    }
+}
+
 export async function hasPending(): Promise<boolean> {
     const all = await outboxAll()
     return all.length > 0
@@ -120,6 +140,7 @@ export async function flush(): Promise<void> {
     if (!client) return
     if (running) { again = true; return }
     running = true
+    holdReadCache() // las lecturas de la subida (totales, folios) siempre deben ser reales, nunca una copia
     const folios: Record<string, string> = {}
     let uploaded = 0
     let stoppedByNetwork = false
@@ -136,7 +157,13 @@ export async function flush(): Promise<void> {
                 continue
             }
             try {
-                const r = await runOpRemote(client, rec.op, rec.attempts > 0)
+                // El corte (y su reporte) solo corren cuando TODAS las ventas anteriores ya subieron.
+                if ((rec.op.kind === 'close_register' || rec.op.kind === 'report') &&
+                    all.some((x) => x.status === 'failed' && x.businessId === rec.businessId && (x.seq || 0) < (rec.seq || 0) && !isCashOp(x.op))) {
+                    throw new OpError('Hay ventas que no se pudieron subir. Revísalas antes de cerrar el turno.', false)
+                }
+                const late = Date.now() - Date.parse(rec.createdAt) > LATE_NOTICE_MS ? rec.createdAt : null
+                const r = await runOpRemote(client, rec.op, rec.attempts > 0, late)
                 if (r.folio) folios[orderId] = r.folio
                 await outboxDelete(rec.seq)
                 uploaded += 1
@@ -157,6 +184,7 @@ export async function flush(): Promise<void> {
         }
         if (!stoppedByNetwork) { retryDelay = 5000; emit({ lastError: null }) }
     } finally {
+        releaseReadCache()
         running = false
         const all = await refreshSyncState()
         emit({ syncing: false })

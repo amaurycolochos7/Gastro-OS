@@ -47,7 +47,42 @@ export type OrderRow = {
     created_at: string
 }
 
+/** Turno de caja abierto sin internet (el id lo genera el dispositivo, así subirlo dos veces no duplica). */
+export type RegisterRow = {
+    id: string
+    business_id: string
+    opened_by: string
+    opened_at: string
+    opening_amount: number
+    status: 'open'
+}
+
+export type CashMoveRow = {
+    id: string
+    cash_register_id: string
+    business_id: string
+    type: 'in' | 'out'
+    amount: number
+    reason: string
+    created_by: string
+    created_at: string
+}
+
+export type CloseRegisterInput = {
+    registerId: string
+    countedCash: number
+    keepFloat: number
+    payroll: number
+    notes: string | null
+    /** Hora (del dispositivo) en que se hizo el corte. */
+    at: string
+}
+
 export type PosOp =
+    | { kind: 'open_register'; register: RegisterRow }
+    | { kind: 'cash_move'; move: CashMoveRow }
+    | { kind: 'report'; registerId: string; countedCash: number; payroll: number; keepFloat: number; notes: string }
+    | { kind: 'close_register'; close: CloseRegisterInput }
     | { kind: 'create'; order: OrderRow; localFolio: string; items: ItemRow[]; payment: PaymentRow | null }
     | { kind: 'add_items'; orderId: string; items: ItemRow[]; phone?: string | null; reopen: boolean }
     | { kind: 'pay'; orderId: string; payment: PaymentRow | null }
@@ -62,7 +97,21 @@ export type OrderDetailsPatch = Partial<Pick<OrderRow,
     'service_type' | 'table_number' | 'customer_name' | 'customer_phone' |
     'delivery_address' | 'delivery_reference' | 'pay_with'>>
 
-export const opOrderId = (op: PosOp): string => (op.kind === 'create' ? op.order.id : op.orderId)
+/** Clave de agrupación: la orden, o el turno de caja (`cash:<id>`) para las operaciones de caja. */
+export const opOrderId = (op: PosOp): string => {
+    switch (op.kind) {
+        case 'create': return op.order.id
+        case 'open_register': return `cash:${op.register.id}`
+        case 'cash_move': return `cash:${op.move.cash_register_id}`
+        case 'report': return `cash:${op.registerId}`
+        case 'close_register': return `cash:${op.close.registerId}`
+        default: return op.orderId
+    }
+}
+
+/** ¿Es una operación de caja (turno, movimiento, reporte o corte)? */
+export const isCashOp = (op: PosOp): boolean =>
+    op.kind === 'open_register' || op.kind === 'cash_move' || op.kind === 'report' || op.kind === 'close_register'
 
 /** Cuenta abierta tal como la muestra el POS. */
 export interface LocalOrderItem {
@@ -196,8 +245,51 @@ async function q<T = unknown>(p: PromiseLike<PgResult>): Promise<T> {
 }
 
 /** Sube una operación al servidor. Es idempotente: repetirla no duplica. Devuelve el folio real si creó la orden. */
-export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = false): Promise<{ folio?: string }> {
+export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = false, late: string | null = null): Promise<{ folio?: string }> {
+    // Un cambio hecho sin internet que llega con más de 5 min de retraso no debe avisar al cliente por WhatsApp:
+    // se marca la escritura (ver supabase/offline-late-notices.sql).
+    const L: { wa_late_at?: string } = late ? { wa_late_at: late } : {}
     switch (op.kind) {
+        case 'open_register': {
+            const r = op.register
+            try {
+                await q(supabase.from('cash_registers').insert({ ...r }))
+            } catch (e) {
+                if ((e as OpError).code !== '23505') throw e
+                // ¿Ya se había guardado (respuesta perdida)? Entonces está bien.
+                const mine = await q<{ id: string } | null>(supabase.from('cash_registers').select('id').eq('id', r.id).maybeSingle())
+                if (!mine) throw new OpError('Ya tenías un turno abierto en otro dispositivo. Ciérralo o usa ese.', false, '23505')
+            }
+            return {}
+        }
+        case 'cash_move':
+            await q(supabase.from('cash_movements').upsert(op.move, { onConflict: 'id', ignoreDuplicates: true }))
+            return {}
+        case 'report': {
+            // Mejor esfuerzo: el reporte al dueño no debe frenar el corte. Solo se reintenta si no hubo red.
+            try {
+                await withTimeout(fetch('/api/cash/report', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ registerId: op.registerId, countedCash: op.countedCash, payroll: op.payroll, keepFloat: op.keepFloat, notes: op.notes }),
+                }), 25_000)
+            } catch (e) {
+                throw new OpError(String((e as Error)?.message || e), true)
+            }
+            return {}
+        }
+        case 'close_register': {
+            const c = op.close
+            try {
+                await q(supabase.rpc('close_cash_register', {
+                    p_cash_register_id: c.registerId, p_counted_cash: c.countedCash, p_keep_float_amount: c.keepFloat,
+                    p_closing_notes: c.notes, p_payroll_amount: c.payroll,
+                }))
+            } catch (e) {
+                // Ya estaba cerrado (la respuesta anterior se perdió): bien.
+                if (!/already closed/i.test((e as Error).message || '')) throw e
+            }
+            return {}
+        }
         case 'create': {
             const o = op.order
             // Primer intento: directo (menos viajes). Solo si es un reintento se revisa si ya se había guardado.
@@ -208,7 +300,7 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = f
             if (!folio) {
                 folio = (await q<string | null>(supabase.rpc('get_next_folio', { p_business_id: o.business_id }))) || `GOS-${Date.now()}`
                 try {
-                    await q(supabase.from('orders').insert({ ...o, folio }))
+                    await q(supabase.from('orders').insert({ ...o, folio, ...L }))
                 } catch (e) {
                     // Ya se había guardado (la respuesta anterior se perdió): seguir.
                     if ((e as OpError).code !== '23505') throw e
@@ -228,31 +320,31 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = f
             const all = await q<{ price_snapshot: number; quantity: number }[]>(
                 supabase.from('order_items').select('price_snapshot, quantity').eq('order_id', op.orderId))
             const total = round2((all || []).reduce((s, i) => s + Number(i.price_snapshot) * i.quantity, 0))
-            const patch: Record<string, unknown> = { subtotal_snapshot: total, total_snapshot: total }
+            const patch: Record<string, unknown> = { subtotal_snapshot: total, total_snapshot: total, ...L }
             if (op.phone !== undefined) patch.customer_phone = op.phone
             await q(supabase.from('orders').update(patch).eq('id', op.orderId))
             // Si la cuenta ya estaba Pagada (se le agregan productos después), vuelve a Abierta.
-            if (op.reopen) await q(supabase.from('orders').update({ status: 'OPEN' }).eq('id', op.orderId).eq('status', 'PAID'))
+            if (op.reopen) await q(supabase.from('orders').update({ status: 'OPEN', ...L }).eq('id', op.orderId).eq('status', 'PAID'))
             return {}
         }
         case 'pay':
             if (op.payment) await q(supabase.from('payments').upsert(op.payment, { onConflict: 'id', ignoreDuplicates: true }))
-            await q(supabase.from('orders').update({ status: 'PAID' }).eq('id', op.orderId))
+            await q(supabase.from('orders').update({ status: 'PAID', ...L }).eq('id', op.orderId))
             return {}
         case 'cancel':
-            await q(supabase.from('orders').update({ status: 'CANCELLED', cancel_reason: op.reason }).eq('id', op.orderId))
+            await q(supabase.from('orders').update({ status: 'CANCELLED', cancel_reason: op.reason, ...L }).eq('id', op.orderId))
             return {}
         case 'close':
-            await q(supabase.from('orders').update({ status: 'CLOSED' }).eq('id', op.orderId))
+            await q(supabase.from('orders').update({ status: 'CLOSED', ...L }).eq('id', op.orderId))
             return {}
         case 'dispatch':
-            await q(supabase.from('orders').update({ dispatched_at: op.at }).eq('id', op.orderId).is('dispatched_at', null))
+            await q(supabase.from('orders').update({ dispatched_at: op.at, ...L }).eq('id', op.orderId).is('dispatched_at', null))
             return {}
         case 'phone':
-            await q(supabase.from('orders').update({ customer_phone: op.phone }).eq('id', op.orderId))
+            await q(supabase.from('orders').update({ customer_phone: op.phone, ...L }).eq('id', op.orderId))
             return {}
         case 'details':
-            if (Object.keys(op.patch).length) await q(supabase.from('orders').update(op.patch).eq('id', op.orderId))
+            if (Object.keys(op.patch).length) await q(supabase.from('orders').update({ ...op.patch, ...L }).eq('id', op.orderId))
             return {}
     }
     return {}
@@ -261,6 +353,10 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = f
 /** Texto corto para la lista de cambios que no se pudieron subir. */
 export function describeOp(op: PosOp): string {
     switch (op.kind) {
+        case 'open_register': return `Apertura de caja ($${Number(op.register.opening_amount).toFixed(2)})`
+        case 'cash_move': return `${op.move.type === 'in' ? 'Entrada' : 'Salida'} de efectivo ($${Number(op.move.amount).toFixed(2)}): ${op.move.reason}`
+        case 'report': return 'Reporte del corte por WhatsApp'
+        case 'close_register': return 'Corte de caja'
         case 'create': {
             const label = op.order.table_number || op.order.customer_name || op.localFolio
             return op.payment ? `Venta ${label} ($${op.payment.amount.toFixed(2)})` : `Orden ${label}`

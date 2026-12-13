@@ -8,7 +8,11 @@ var VERSION = 'v1'
 var STATIC = 'gos-static-' + VERSION
 var PAGES = 'gos-pages-' + VERSION
 var ASSETS = 'gos-assets-' + VERSION
-var KEEP = [STATIC, PAGES, ASSETS]
+var API = 'gos-api-' + VERSION
+var KEEP = [STATIC, PAGES, ASSETS, API]
+/* Lecturas de /api que se guardan para ver la última información sin internet (solo consulta). */
+var API_READS = ['/api/team/members', '/api/print/settings', '/api/print/jobs', '/api/whatsapp/status', '/api/whatsapp/bot']
+var API_TIMEOUT_MS = 8000
 var NAV_TIMEOUT_MS = 6000
 var STATIC_MAX = 600
 
@@ -108,11 +112,14 @@ self.addEventListener('message', function (event) {
     var assets = Array.isArray(d.assets) ? d.assets : []
     event.waitUntil(
       cacheStatic(assets.filter(function (u) { return u.indexOf('/_next/static/') === 0 }))
-        .then(function () { return Promise.all(pages.map(cachePage)) })
+        .then(function () {
+          // una por una: no saturar el servidor ni el teléfono
+          return pages.reduce(function (chain, p) { return chain.then(function () { return cachePage(p) }) }, Promise.resolve())
+        })
         .then(trimStatic)
     )
   } else if (d.type === 'clear-pages') {
-    event.waitUntil(caches.delete(PAGES))
+    event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(API)]))
   }
 })
 
@@ -125,6 +132,28 @@ function withTimeout(promise, ms) {
 
 function offlineResponse() {
   return new Response(OFFLINE_HTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+}
+
+/** Consulta de ajustes: primero la red; si no hay (o tarda), la última copia guardada. Sin copia, falla como siempre. */
+function handleApiRead(event) {
+  var req = event.request
+  var key = pageKey(req.url) + new URL(req.url).search
+  var network = fetch(req)
+  var saved = network.then(function (res) {
+    if (res && res.status === 200 && res.type === 'basic') {
+      var copy = res.clone()
+      caches.open(API).then(function (c) { return c.put(key, copy) }).catch(function () { return null })
+    }
+    return res
+  })
+  event.waitUntil(saved.catch(function () { return null }))
+  return withTimeout(saved, API_TIMEOUT_MS).catch(function (err) {
+    return caches.open(API).then(function (c) { return c.match(key) }).then(function (hit) {
+      if (hit) return hit
+      if (err && err.message === 'timeout') return saved
+      throw err
+    })
+  })
 }
 
 function handleNavigation(event) {
@@ -157,6 +186,10 @@ self.addEventListener('fetch', function (event) {
   if (req.method !== 'GET') return
   var url = new URL(req.url)
   if (url.origin !== self.location.origin) return
+  if (API_READS.indexOf(url.pathname) >= 0) {
+    event.respondWith(handleApiRead(event))
+    return
+  }
   if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/sw.js') return
 
   if (req.mode === 'navigate') {

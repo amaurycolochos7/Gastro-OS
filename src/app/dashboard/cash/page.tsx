@@ -14,7 +14,10 @@ import { Modal } from '@/components/ui/Overlay'
 import { Button } from '@/components/ui/Button'
 import { Card, KeyValue, ListGroup, ListRow, StatCard } from '@/components/ui/Data'
 import { CurrencyInput, FormField, Input } from '@/components/ui/Field'
-import { EmptyState, LoadingState } from '@/components/ui/Feedback'
+import { EmptyState, InlineAlert, LoadingState } from '@/components/ui/Feedback'
+import { isOnline, isTransientError } from '@/lib/offline/net'
+import { hasPending, onSynced, pendingOps, subscribeSync, type SyncState } from '@/lib/offline/outbox'
+import { buildLocalSummary, effectiveRegister, loadServerRegister, pendingMovements, pendingPayments, queueMovement, queueOpenRegister, saveServerRegister, saveSummarySnapshot } from '@/lib/offline/cash-local'
 import { Icon } from '@/components/ui/Icon'
 import { Page, PageHeader, Section } from '@/components/ui/Page'
 
@@ -29,6 +32,9 @@ const hm = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2
 
 export default function CashPage() {
     const { businessId, businessName, userId, role, loading: businessLoading } = useBusiness()
+    const [sync, setSync] = useState<SyncState | null>(null)
+    const [pendingSales, setPendingSales] = useState<CashMovement[]>([])
+    useEffect(() => subscribeSync(setSync), [])
     const supabase = useMemo(() => createClient(), [])
     const toast = useToast()
     const { confirm } = useDialog()
@@ -67,15 +73,29 @@ export default function CashPage() {
     }, [userId])
 
     // Resumen del turno (ventas, esperado en caja) y consumo del personal.
-    const loadLive = useCallback(async (registerId: string) => {
-        const [{ data: sum }, { data: meals }] = await Promise.all([
-            supabase.rpc('get_cash_register_summary', { p_cash_register_id: registerId }),
-            supabase.from('staff_meals').select('id, name_snapshot, quantity, for_name')
-                .eq('cash_register_id', registerId).is('deleted_at', null).order('created_at', { ascending: false }),
-        ])
-        setLiveSummary((sum as CashRegisterSummary) || null)
-        setStaffMeals((meals as StaffMealRow[]) || [])
-    }, [supabase])
+    // Con internet y todo subido: el resumen oficial del servidor. Sin internet, o con cosas por subir: el cálculo del
+    // dispositivo (servidor + lo pendiente), así lo que se ve ya incluye lo hecho sin conexión.
+    const loadLive = useCallback(async (reg: CashRegister) => {
+        const ops = businessId ? await pendingOps(businessId) : []
+        let summary: CashRegisterSummary | null = null
+        let meals: StaffMealRow[] = []
+        if (isOnline()) {
+            const [{ data: sum, error }, { data: ml }] = await Promise.all([
+                ops.length === 0 ? supabase.rpc('get_cash_register_summary', { p_cash_register_id: reg.id }) : Promise.resolve({ data: null, error: null }),
+                supabase.from('staff_meals').select('id, name_snapshot, quantity, for_name')
+                    .eq('cash_register_id', reg.id).is('deleted_at', null).order('created_at', { ascending: false }),
+            ])
+            if (!error && sum) { summary = sum as CashRegisterSummary; void saveSummarySnapshot(summary) }
+            meals = (ml as StaffMealRow[]) || []
+        }
+        if (!summary && businessId && userId) summary = (await buildLocalSummary(businessId, userId, reg, ops)).summary
+        setLiveSummary(summary)
+        setStaffMeals(meals)
+        setPendingSales(pendingPayments(ops, reg.id).map((p) => ({
+            id: `sale-${p.id}`, cash_register_id: reg.id, business_id: reg.business_id, type: 'in' as const, amount: p.amount,
+            reason: `Venta — Orden ${p.folio} (${METHOD_LABEL[p.method] || p.method})`, created_by: userId || '', created_at: p.paid_at, deleted_at: null,
+        })))
+    }, [supabase, businessId, userId])
 
     // Ventas cobradas en este turno, como "movimiento" de solo lectura junto a los manuales.
     const loadSales = useCallback(async (registerId: string) => {
@@ -102,24 +122,42 @@ export default function CashPage() {
     const loadMovements = useCallback(async (registerId: string) => {
         const { data } = await supabase.from('cash_movements').select('*')
             .eq('cash_register_id', registerId).is('deleted_at', null).order('created_at', { ascending: false })
-        setMovements((data as CashMovement[]) || [])
-    }, [supabase])
+        // + los movimientos hechos sin internet que aún no suben
+        const server = (data as CashMovement[]) || []
+        const have = new Set(server.map((m) => m.id))
+        const local = businessId ? pendingMovements(await pendingOps(businessId), registerId).filter((m) => !have.has(m.id)) : []
+        setMovements(local.concat(server))
+    }, [supabase, businessId])
 
-    const loadCashRegister = useCallback(async () => {
-        if (!userId) return
-        setLoading(true)
-        const { data: openRegister } = await supabase
-            .from('cash_registers').select('*')
-            .eq('opened_by', userId).eq('status', 'open').is('deleted_at', null)
-            .maybeSingle()
+    // silent: recarga en segundo plano (sin pantalla de "Cargando", para no cerrar el corte que se esté haciendo)
+    const loadCashRegister = useCallback(async (silent = false) => {
+        if (!userId || !businessId) return
+        if (!silent) setLoading(true)
+        // Turno del servidor (o el último conocido si no hay internet) + abrir/cerrar hechos aquí que aún no suben
+        let serverReg: CashRegister | null = null
+        try {
+            const { data, error } = await supabase
+                .from('cash_registers').select('*')
+                .eq('opened_by', userId).eq('status', 'open').is('deleted_at', null)
+                .maybeSingle()
+            if (error) throw error
+            serverReg = (data as CashRegister | null) ?? null
+            void saveServerRegister(businessId, userId, serverReg)
+        } catch {
+            serverReg = (await loadServerRegister(businessId, userId)).reg
+        }
+        const openRegister = effectiveRegister(await pendingOps(businessId), serverReg, userId)
         if (openRegister) {
-            setRegister(openRegister as CashRegister)
-            await Promise.all([loadMovements(openRegister.id), loadSales(openRegister.id), loadLive(openRegister.id)])
+            setRegister(openRegister)
+            await Promise.all([loadMovements(openRegister.id), loadSales(openRegister.id), loadLive(openRegister)])
         } else {
-            setRegister(null); setMovements([]); setSaleMovements([]); setLiveSummary(null); setStaffMeals([])
+            setRegister(null); setMovements([]); setSaleMovements([]); setPendingSales([]); setLiveSummary(null); setStaffMeals([])
         }
         setLoading(false)
-    }, [supabase, userId, loadMovements, loadSales, loadLive])
+    }, [supabase, userId, businessId, loadMovements, loadSales, loadLive])
+
+    // Al terminar de subirse lo hecho sin internet, se recarga con lo oficial del servidor.
+    useEffect(() => onSynced(() => { void loadCashRegister(true) }), [loadCashRegister])
 
     useEffect(() => {
         if (businessLoading || !userId || !businessId) return
@@ -136,35 +174,54 @@ export default function CashPage() {
             })
     }, [businessLoading, userId, businessId, loadCashRegister, supabase])
 
-    const allMovements = [...movements, ...saleMovements].sort(
+    const allMovements = [...movements, ...saleMovements, ...pendingSales].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     )
 
     const handleOpenCash = async () => {
         if (!userId || !businessId || opening) return
         setOpening(true)
-        const { error } = await supabase.from('cash_registers').insert({
-            business_id: businessId, status: 'open', opened_by: userId, opening_amount: parseFloat(openingAmount) || 0,
-        })
+        const amount = parseFloat(openingAmount) || 0
+        // Con internet y nada pendiente: directo, como siempre. Sin internet (o con cambios por subir): a la cola.
+        let queued = false
+        if (isOnline() && !(await hasPending())) {
+            const { error } = await supabase.from('cash_registers').insert({
+                business_id: businessId, status: 'open', opened_by: userId, opening_amount: amount,
+            })
+            if (error) {
+                if (!isTransientError(error)) { setOpening(false); toast.error('No se pudo abrir la caja. Intenta de nuevo.'); return }
+                queued = true
+            }
+        } else queued = true
+        if (queued) {
+            await queueOpenRegister(businessId, userId, amount)
+            toast.success('Caja abierta sin internet. Se subirá sola al volver la conexión.')
+        }
         setOpening(false)
-        if (error) { toast.error('No se pudo abrir la caja. Intenta de nuevo.'); return }
         setOpeningAmount('')
-        loadCashRegister()
+        loadCashRegister(true)
     }
 
     const handleAddMovement = async (type: 'in' | 'out') => {
         const amount = parseFloat(movementAmount)
         if (!register || !userId || !(amount > 0) || !movementReason.trim() || savingMovement) return
         setSavingMovement(true)
-        const { error } = await supabase.from('cash_movements').insert({
-            cash_register_id: register.id, business_id: register.business_id, type,
-            amount, reason: movementReason.trim(), created_by: userId,
-        })
+        let queued = false
+        if (isOnline() && !(await hasPending())) {
+            const { error } = await supabase.from('cash_movements').insert({
+                cash_register_id: register.id, business_id: register.business_id, type,
+                amount, reason: movementReason.trim(), created_by: userId,
+            })
+            if (error) {
+                if (!isTransientError(error)) { setSavingMovement(false); toast.error('No se pudo guardar el movimiento. Intenta de nuevo.'); return }
+                queued = true
+            }
+        } else queued = true
+        if (queued) await queueMovement(register.business_id, userId, register.id, type, amount, movementReason.trim())
         setSavingMovement(false)
-        if (error) { toast.error('No se pudo guardar el movimiento. Intenta de nuevo.'); return }
         setMovementAmount(''); setMovementReason('')
         toast.success(type === 'in' ? 'Entrada registrada' : 'Salida registrada')
-        await Promise.all([loadMovements(register.id), loadLive(register.id)])
+        await Promise.all([loadMovements(register.id), loadLive(register)])
     }
 
     const handleUndoMeal = async (m: StaffMealRow) => {
@@ -175,9 +232,10 @@ export default function CashPage() {
             variant: 'danger',
         })
         if (!ok || !register) return
+        if (!isOnline()) { toast.error('Sin internet no se puede quitar el consumo del personal.'); return }
         const { error } = await supabase.from('staff_meals').update({ deleted_at: new Date().toISOString() }).eq('id', m.id)
         if (error) { toast.error('No se pudo quitar. Intenta de nuevo.'); return }
-        loadLive(register.id)
+        loadLive(register)
     }
 
     const handleClosed = (r: ShiftClosed) => {
@@ -226,7 +284,8 @@ export default function CashPage() {
                                 { label: `Comisión Mercado Pago (${closedCardFee.label})`, value: `−${money(closedCardFee.total)}` },
                                 { label: 'Te quedan de tarjeta', value: money(closedCardFee.net) },
                             ] : []),
-                            { label: 'Reporte por WhatsApp', value: closed.reportSent ? `Enviado a ${closed.reportSent.filter(r => r.ok).length}` : 'No enviado' },
+                            { label: 'Reporte por WhatsApp', value: closed.queued ? 'Saldrá al volver el internet' : closed.reportSent ? `Enviado a ${closed.reportSent.filter(r => r.ok).length}` : 'No enviado' },
+                            ...(closed.queued ? [{ label: 'Corte oficial', value: 'Se confirma al subir' }] : []),
                         ]} />
                     </div>
                 )}
@@ -279,6 +338,14 @@ export default function CashPage() {
                 actions={<Button variant="danger" leadingIcon="lock" onClick={() => setShowClose(true)}>Cerrar turno</Button>}
             />
 
+            {sync && (sync.pending > 0 || sync.failed.length > 0) && (
+                <InlineAlert tone={sync.failed.length > 0 ? 'danger' : 'warning'} title={sync.failed.length > 0 ? 'Hay cambios que no se pudieron subir' : 'Cambios hechos sin internet por subir'}>
+                    {sync.failed.length > 0
+                        ? `${sync.failed.length} cambio(s) fueron rechazados por el servidor. Revísalos en el Punto de venta (botón rojo arriba).`
+                        : `${sync.pending} cambio(s) esperan conexión. Lo que ves es un cálculo de este dispositivo; el oficial se confirma al subirlos.`}
+                </InlineAlert>
+            )}
+
             <div className="ui-stat-grid">
                 <StatCard label="Vendido en el turno" value={money(sales)} hint={`${orders} ${orders === 1 ? 'venta' : 'ventas'}`} icon="receipt" />
                 <StatCard label="Debe haber en caja" value={money(expected)} hint={`Fondo inicial ${money(register.opening_amount)}`} icon="banknote" />
@@ -309,7 +376,7 @@ export default function CashPage() {
             <Section
                 title="Consumo del personal"
                 description="Lo que come el equipo. No cuenta como venta ni gasto; sí descuenta inventario y va en el reporte."
-                actions={<Button size="sm" variant="secondary" leadingIcon="plus" onClick={() => setMealOpen(true)}>Agregar</Button>}
+                actions={<Button size="sm" variant="secondary" leadingIcon="plus" onClick={() => { if (!isOnline()) { toast.error('Sin internet no se puede registrar consumo del personal.'); return } setMealOpen(true) }}>Agregar</Button>}
             >
                 {staffMeals.length === 0 ? (
                     <EmptyState compact icon="utensils" title="Sin consumo registrado" description="Si alguien del equipo comió algo, regístralo aquí." />
@@ -370,7 +437,7 @@ export default function CashPage() {
                 businessId={register.business_id}
                 registerId={register.id}
                 userId={userId!}
-                onSaved={() => loadLive(register.id)}
+                onSaved={() => loadLive(register)}
             />
 
             {closedModal}

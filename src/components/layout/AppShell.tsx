@@ -11,6 +11,7 @@ import { InstallAppButton } from '@/app/dashboard/components/InstallAppButton'
 import { clearOfflineCopies } from '@/app/dashboard/components/OfflineSupport'
 import { getSyncState } from '@/lib/offline/outbox'
 import { RequireAccess } from './RequireAccess'
+import { OfflineBanner } from './OfflineBanner'
 import { ROLE_LABEL, WORKSPACE_ROUTES, visibleGroups, type NavItem } from '@/lib/navigation'
 import type { Role } from '@/lib/types'
 
@@ -218,6 +219,7 @@ export function AppShell({
             </aside>
 
             <main id="contenido" className={['app-main', workspace && 'app-main--workspace'].filter(Boolean).join(' ')}>
+                <OfflineBanner floating={workspace} />
                 <RequireAccess>{children}</RequireAccess>
             </main>
         </div>
