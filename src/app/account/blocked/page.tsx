@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { signOutHere } from '@/lib/auth/session-backup'
 import { useRouter } from 'next/navigation'
 import { AccountStatus } from '@/components/layout/AccountStatus'
 import { Button, buttonClass } from '@/components/ui/Button'
@@ -15,7 +16,7 @@ export default function BlockedAccountPage() {
     const handleLogout = async () => {
         setLeaving(true)
         const supabase = createClient()
-        await supabase.auth.signOut()
+        await signOutHere(supabase)
         router.push('/login')
     }
 

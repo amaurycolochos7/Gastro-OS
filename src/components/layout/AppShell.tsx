@@ -4,10 +4,12 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { signOutHere } from '@/lib/auth/session-backup'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Icon } from '@/components/ui/Icon'
 import { FullscreenButton } from '@/app/dashboard/components/FullscreenButton'
 import { InstallAppButton } from '@/app/dashboard/components/InstallAppButton'
+import { OfflineReadyButton } from '@/app/dashboard/components/OfflineReadyButton'
 import { clearOfflineCopies } from '@/app/dashboard/components/OfflineSupport'
 import { getSyncState } from '@/lib/offline/outbox'
 import { RequireAccess } from './RequireAccess'
@@ -136,7 +138,7 @@ export function AppShell({
         })
         if (!ok) return
         await clearOfflineCopies()
-        await createClient().auth.signOut()
+        await signOutHere(createClient())
         router.push('/login')
     }
 
@@ -209,6 +211,7 @@ export function AppShell({
                 <div className="app-sidebar__footer">
                     <div className="app-sidebar__actions">
                         <InstallAppButton />
+                        <OfflineReadyButton />
                         <FullscreenButton />
                         <button type="button" className="app-nav__item app-sidebar__collapse" onClick={toggleRail} aria-pressed={rail} aria-label={rail ? 'Expandir barra lateral' : 'Contraer barra lateral'} title={rail ? 'Expandir barra lateral' : 'Contraer barra lateral'}>
                             <span className="app-nav__icon"><Icon name="sidebar" size={20} /></span>

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
+    "postbuild": "node scripts/offline-precache.cjs",
     "start": "next start",
     "lint": "eslint"
   },

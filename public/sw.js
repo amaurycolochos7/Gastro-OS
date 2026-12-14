@@ -14,7 +14,7 @@ var KEEP = [STATIC, PAGES, ASSETS, API]
 var API_READS = ['/api/team/members', '/api/print/settings', '/api/print/jobs', '/api/whatsapp/status', '/api/whatsapp/bot']
 var API_TIMEOUT_MS = 8000
 var NAV_TIMEOUT_MS = 6000
-var STATIC_MAX = 600
+var STATIC_MAX = 900
 
 var OFFLINE_HTML = '<!doctype html><html lang="es"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -105,8 +105,40 @@ function cachePage(url) {
   }).catch(function () { return null })
 }
 
+/** Guarda TODOS los archivos de la app (la lista la genera el build en /_next/static/precache.json). */
+function precacheAll() {
+  return fetch('/_next/static/precache.json', { cache: 'no-store', credentials: 'same-origin' }).then(function (res) {
+    if (!res || res.status !== 200) throw new Error('sin lista')
+    return res.json()
+  }).then(function (list) {
+    var files = (list && Array.isArray(list.files)) ? list.files : []
+    // En tandas: no saturar una tablet ni una conexión lenta.
+    var batches = []
+    for (var i = 0; i < files.length; i += 12) batches.push(files.slice(i, i + 12))
+    return batches.reduce(function (chain, b) { return chain.then(function () { return cacheStatic(b) }) }, Promise.resolve())
+      .then(function () { return caches.open(STATIC) })
+      .then(function (cache) {
+        return Promise.all(files.map(function (u) { return cache.match(u) })).then(function (hits) {
+          var have = 0
+          for (var k = 0; k < hits.length; k++) if (hits[k]) have++
+          return { total: files.length, have: have }
+        })
+      })
+  })
+}
+
 self.addEventListener('message', function (event) {
   var d = event.data || {}
+  if (d.type === 'precache-all') {
+    var reply = function (msg) {
+      try { if (event.source && event.source.postMessage) event.source.postMessage(msg) } catch (e) { /* ignorar */ }
+    }
+    event.waitUntil(
+      precacheAll().then(function (r) { return trimStatic().then(function () { reply({ type: 'precache-done', ok: r.have >= r.total, total: r.total, have: r.have }) }) })
+        .catch(function () { reply({ type: 'precache-done', ok: false, total: 0, have: 0 }) })
+    )
+    return
+  }
   if (d.type === 'cache-pages') {
     var pages = Array.isArray(d.pages) ? d.pages : []
     var assets = Array.isArray(d.assets) ? d.assets : []
@@ -117,6 +149,9 @@ self.addEventListener('message', function (event) {
           return pages.reduce(function (chain, p) { return chain.then(function () { return cachePage(p) }) }, Promise.resolve())
         })
         .then(trimStatic)
+        .then(function () {
+          try { if (event.source && event.source.postMessage) event.source.postMessage({ type: 'pages-done' }) } catch (e) { /* ignorar */ }
+        })
     )
   } else if (d.type === 'clear-pages') {
     event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(API)]))

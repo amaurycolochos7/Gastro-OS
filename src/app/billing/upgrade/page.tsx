@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { signOutHere } from '@/lib/auth/session-backup'
 import { AccountStatus } from '@/components/layout/AccountStatus'
 import { Button, buttonClass } from '@/components/ui/Button'
 import { Badge, LoadingState } from '@/components/ui/Feedback'
@@ -108,7 +109,7 @@ export default function BillingUpgradePage() {
     }
 
     const handleLogout = async () => {
-        await supabase.auth.signOut()
+        await signOutHere(supabase)
         window.location.href = '/login'
     }
 

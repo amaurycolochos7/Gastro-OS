@@ -15,7 +15,7 @@ import { LimitReachedModal } from '@/components/LimitReachedModal'
 import TicketPreview from './TicketPreview'
 import { VoiceOrderModal, type VoiceOrderResult } from './VoiceOrder'
 import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
-import { printOrderTicket, fetchAutoPrint, setPrintingEnabled } from '@/lib/print/client'
+import { printOrderTicket, setPrintingEnabled } from '@/lib/print/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
 import { applyOpLocal, describeOp, type LocalOrder, type LocalOrderItem, type PosOp, type ItemRow, type PaymentRow, type OrderDetailsPatch } from '@/lib/offline/pos-ops'
@@ -24,6 +24,7 @@ import { isOnline, isTransientError, markOffline, onOnlineChange, withTimeout } 
 import { newId } from '@/lib/offline/store'
 import { effectiveRegister, refreshSummarySnapshot } from '@/lib/offline/cash-local'
 import { baseKey, openKey, loadCached, saveCached, nextLocalFolio, syncCustomers, searchCustomersLocal, rememberCustomerLocal } from '@/lib/offline/pos-cache'
+import { fetchPosBase } from '@/lib/offline/pos-base'
 import { SyncStatus } from './SyncStatus'
 import { OpenOrderCard, type OrderCardActions } from './OpenOrderCard'
 import { WaOrderInbox, useWaUpdateChime } from './WaOrderInbox'
@@ -405,27 +406,10 @@ export default function POSPage() {
         }
         let fresh: BaseData | null = null
         if (isOnline()) {
-            try {
-                // Las consultas son independientes: en paralelo (1 viaje en vez de 4 seguidos).
-                const [biz, reg, cats, prods, print, ext] = await withTimeout(Promise.all([
-                    supabase.from('businesses').select('operation_mode, kitchen_enabled, name').eq('id', bizId).single(),
-                    supabase.from('cash_registers').select('*')
-                        .eq('business_id', bizId).eq('branch_id', branchId ?? '').eq('opened_by', uid).eq('status', 'open')
-                        .is('deleted_at', null).maybeSingle(),
-                    supabase.from('categories').select('*').eq('business_id', bizId).order('position'),
-                    supabase.from('products').select('*').eq('business_id', bizId).is('deleted_at', null).order('name'),
-                    fetchAutoPrint(),
-                    // Extras: si la tabla aún no existe (migración pendiente) la venta sigue sin extras
-                    supabase.from('product_extras').select('id, business_id, category_id, name, price, position, active')
-                        .eq('business_id', bizId).eq('active', true).is('deleted_at', null).order('position'),
-                ]), 12_000)
-                const failed = [biz, reg, cats, prods].find(r => r.error)
-                if (!failed) {
-                    fresh = { business: biz.data, register: reg.data, cats: cats.data || [], prods: prods.data || [], extras: (ext.error ? [] : (ext.data || [])).map(x => ({ ...x, price: Number(x.price) })) as ProductExtra[], agent: print.agentConfigured, printEnabled: print.enabled }
-                } else if (isTransientError(failed.error, failed.status)) markOffline()
-            } catch {
-                markOffline()
-            }
+            // Misma consulta que usa la preparación sin internet (lib/offline/pos-base.ts).
+            const r = await fetchPosBase(supabase, { bizId, branchId, uid })
+            if (r.data) fresh = r.data
+            else if (r.transient) markOffline()
         }
         // Turno abierto o cerrado en este dispositivo y aún sin subir (caja sin internet)
         const withRegister = async (d: BaseData): Promise<BaseData> => ({ ...d, register: effectiveRegister(await pendingOps(bizId), d.register, uid, branchId) })
@@ -1368,7 +1352,7 @@ export default function POSPage() {
             <div className="flex flex-col items-center justify-center" style={{ height: 'calc(100vh - 100px)', padding: 'var(--space-4)' }}>
                 <div className="card text-center" style={{ maxWidth: 420 }}>
                     <h2 className="text-xl font-bold mb-md">Sin conexión</h2>
-                    <p className="text-muted mb-md">Para usar el punto de venta sin internet, ábrelo una vez con conexión en este dispositivo. Después funciona aunque se vaya el internet.</p>
+                    <p className="text-muted mb-md">Este dispositivo todavía no guardó el menú. Conéctalo a internet una vez (se descarga solo en unos segundos) y después el punto de venta funciona aunque se vaya el internet.</p>
                     <button type="button" className="btn btn-primary btn-lg" onClick={() => loadData()}>Reintentar</button>
                 </div>
             </div>

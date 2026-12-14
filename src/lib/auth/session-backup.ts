@@ -37,14 +37,28 @@ export function clearSessionBackup() {
     try { localStorage.removeItem(KEY) } catch { /* ignorar */ }
 }
 
+/**
+ * Cierra la sesión SOLO en este dispositivo. El `signOut()` normal cierra la sesión del usuario en TODOS sus
+ * dispositivos (scope «global»): si el cajero salía en el teléfono, la tablet del mostrador se quedaba sin sesión
+ * en pleno turno.
+ */
+export async function signOutHere(supabase: SupabaseClient): Promise<void> {
+    clearSessionBackup()
+    try {
+        await supabase.auth.signOut({ scope: 'local' })
+    } catch { /* sin red: las cookies locales se borran igual */ }
+}
+
 export function hasSessionBackup(): boolean {
     return readBackup() !== null
 }
 
 /** Mantiene al día la copia mientras la app está abierta. Devuelve la función que lo detiene. */
 export function startSessionBackup(supabase: SupabaseClient): () => void {
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-        if (event === 'SIGNED_OUT') { clearSessionBackup(); return }
+    // SIGNED_OUT NO borra la copia: también se dispara cuando una renovación falla por una carrera pasajera, y
+    // justo entonces la copia es lo que permite volver a entrar sin contraseña. Solo «Cerrar sesión» la borra
+    // (signOutHere); si el servidor ya no la acepta, recoverSession la descarta sola.
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
         if (session?.refresh_token) writeBackup(session)
     })
 

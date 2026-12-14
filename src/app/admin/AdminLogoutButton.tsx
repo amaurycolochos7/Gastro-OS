@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { signOutHere } from '@/lib/auth/session-backup'
 import { useRouter } from 'next/navigation'
 import { AlertDialog } from '@/components/ui/Overlay'
 import { Icon } from '@/components/ui/Icon'
@@ -14,7 +15,7 @@ export function AdminLogoutButton() {
 
     const handleLogout = async () => {
         setLeaving(true)
-        await supabase.auth.signOut()
+        await signOutHere(supabase)
         router.push('/login')
     }
 
