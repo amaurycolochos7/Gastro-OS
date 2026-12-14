@@ -14,7 +14,7 @@ export async function syncBotFlags(): Promise<{ ok: boolean; sessions: number; e
     if (!botConfigured() || !adminConfigured()) return { ok: false, sessions: 0, error: 'sin configurar' }
     forgetBotCache()
     try {
-        const { data, error } = await createAdminClient().from('wa_settings').select('business_id').eq('bot_enabled', true)
+        const { data, error } = await createAdminClient().from('wa_settings').select('business_id').or('bot_enabled.eq.true,web_menu_enabled.eq.true')
         if (error) return { ok: false, sessions: 0, error: error.message }
         const keys = (data || []).map(r => sessionKeyFor(r.business_id as string))
         const res = await botSetChatbotFlags(keys, inboundUrl())

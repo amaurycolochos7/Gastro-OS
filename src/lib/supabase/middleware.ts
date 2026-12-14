@@ -37,6 +37,7 @@ export async function updateSession(request: NextRequest) {
     // /terms es pública por coincidencia EXACTA (se enlaza desde el registro);
     // /terms/accept sigue protegida porque guarda la aceptación del usuario.
     const isPublicPath = publicPaths.some(path => request.nextUrl.pathname.startsWith(path))
+        || request.nextUrl.pathname.startsWith('/m/') // menú en línea de cada negocio
         || request.nextUrl.pathname === '/terms'
 
     if (!user && !isPublicPath && request.nextUrl.pathname !== '/') {

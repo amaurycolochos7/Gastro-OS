@@ -19,6 +19,10 @@ type Req = {
     location_lat: number | null
     location_lng: number | null
     pay_with: number | null
+    source?: string
+    pickup_point?: string | null
+    pickup_info?: string | null
+    delivery_reference?: string | null
     items: WaItem[]
     total: number
     status: string
@@ -94,7 +98,7 @@ export async function POST(request: Request) {
             subtotal_snapshot: total,
             discount_amount: 0,
             total_snapshot: total,
-            notes: 'Pedido por WhatsApp',
+            notes: req.source === 'web' ? 'Pedido desde la página del menú (WhatsApp)' : 'Pedido por WhatsApp',
             created_by: member.userId,
             source: 'whatsapp',
             wa_order_id: req.id,
@@ -112,7 +116,11 @@ export async function POST(request: Request) {
 
         // Pedido para recoger: si el cajero eligió punto (o solo hay uno abierto), se avisa junto con la aceptación.
         let point: { name: string; description: string } | null = null
-        if (req.service_type === 'pickup') {
+        if (req.service_type === 'pickup' && req.pickup_point) {
+            // Pedido de la página: el cliente ya eligió dónde recoger.
+            point = { name: req.pickup_point, description: req.pickup_info || '' }
+            await db.from('orders').update({ pickup_point: point.name, pickup_notified_at: new Date().toISOString() }).eq('id', order.id)
+        } else if (req.service_type === 'pickup') {
             const { data: st } = await db.from('wa_settings').select('bot_pickup_points').eq('business_id', member.businessId).maybeSingle()
             const open = parsePickupPoints(st?.bot_pickup_points).filter(p => p.open)
             const wanted = typeof body?.pickupPoint === 'string' ? open.find(p => p.id === body.pickupPoint) : undefined

@@ -4,7 +4,7 @@ import { norm } from './guard'
 import type { BotSettings, ChatState, KnownCustomer, Menu, MenuProduct, OrderItem, PickupPoint } from './types'
 
 // Emojis por código (el proyecto no permite emojis escritos en el código de la interfaz).
-const E = {
+export const E = {
     wave: '\u{1F44B}',
     menu: '\u{1F4CB}',
     check: '\u{2705}',
@@ -18,7 +18,7 @@ const E = {
 }
 
 export const money = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2)}`
-const moneyFull = (n: number) => `$${n.toFixed(2)}`
+export const moneyFull = (n: number) => `$${n.toFixed(2)}`
 
 const MAX_CHUNK = 3000
 

@@ -67,6 +67,7 @@
     background: var(--surface-2);
 }
 .wa-req__head { display: flex; align-items: flex-start; justify-content: space-between; }
+.wa-req__badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); flex-shrink: 0; }
 .wa-req__who { display: flex; flex-direction: column; min-width: 0; margin-right: var(--space-3); }
 .wa-req__name { font-weight: var(--weight-semibold); color: var(--ink); font-size: var(--text-md); }
 .wa-req__phone { font-size: var(--text-xs); color: var(--ink-2); }

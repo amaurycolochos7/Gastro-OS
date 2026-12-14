@@ -41,10 +41,11 @@ export function mergeWaItems(a: WaItem[], b: WaItem[]): WaItem[] {
 export const waTotal = (items: WaItem[]) => round2(items.reduce((s, i) => s + i.price * i.quantity, 0))
 
 /** Dirección y referencia como van en la orden y en el ticket. */
-export function deliveryFields(req: { address: string | null; location_lat: number | null; location_lng: number | null }): { address: string | null; reference: string | null } {
+export function deliveryFields(req: { address: string | null; location_lat: number | null; location_lng: number | null; delivery_reference?: string | null }): { address: string | null; reference: string | null } {
     const hasLoc = req.location_lat != null && req.location_lng != null
     const link = hasLoc ? `Ubicación del cliente: ${mapsLink(Number(req.location_lat), Number(req.location_lng))}` : null
-    return { address: req.address || (hasLoc ? 'Ubicación enviada por el cliente' : null), reference: req.address && link ? link : (hasLoc ? link : null) }
+    const ref = (req.delivery_reference || '').trim()
+    return { address: req.address || (hasLoc ? 'Ubicación enviada por el cliente' : null), reference: [ref, link].filter(Boolean).join(' · ') || null }
 }
 
 export async function submitToPos(db: Db, args: {

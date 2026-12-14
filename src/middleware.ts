@@ -1,7 +1,18 @@
-import { type NextRequest } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import { updateSession } from '@/lib/supabase/middleware'
 
+// <negocio>.gastroos.cloud → menú en línea del negocio (la raíz se reescribe a /m/<negocio>).
+const MENU_HOST = /^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.gastroos\.cloud$/
+const RESERVED_SUBDOMAINS = new Set(['www', 'api', 'app', 'admin', 'mail', 'studio'])
+
 export async function middleware(request: NextRequest) {
+    const host = (request.headers.get('host') || '').split(':')[0].toLowerCase()
+    const sub = MENU_HOST.exec(host)?.[1]
+    if (sub && !RESERVED_SUBDOMAINS.has(sub) && request.nextUrl.pathname === '/') {
+        const url = request.nextUrl.clone()
+        url.pathname = `/m/${sub}`
+        return NextResponse.rewrite(url)
+    }
     return await updateSession(request)
 }
 

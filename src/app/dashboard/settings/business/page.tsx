@@ -22,6 +22,9 @@ export default function BusinessSettingsPage() {
     const [operationMode, setOperationMode] = useState<'counter' | 'restaurant'>('restaurant')
     const [kitchenEnabled, setKitchenEnabled] = useState(true)
     const [dineIn, setDineIn] = useState(true)
+    const [menuOn, setMenuOn] = useState(false)
+    const [menuSlug, setMenuSlug] = useState('')
+    const [savingMenu, setSavingMenu] = useState(false)
     const [permissionOverrides, setPermissionOverrides] = useState<Record<string, string[]>>({})
     const [cardPercent, setCardPercent] = useState('3.5')
     const [cardVat, setCardVat] = useState('16')
@@ -40,6 +43,12 @@ export default function BusinessSettingsPage() {
             .select('operation_mode, kitchen_enabled, dine_in_enabled, permission_overrides, card_fee_percent, card_fee_vat_percent')
             .eq('id', businessId)
             .single()
+        const [{ data: bz }, { data: wa }] = await Promise.all([
+            supabase.from('businesses').select('menu_slug').eq('id', businessId).maybeSingle(),
+            supabase.from('wa_settings').select('web_menu_enabled').eq('business_id', businessId).maybeSingle(),
+        ])
+        setMenuSlug((bz?.menu_slug as string | null) ?? '')
+        setMenuOn(wa?.web_menu_enabled === true)
         if (data) {
             setOperationMode((data.operation_mode as 'counter' | 'restaurant') || 'restaurant')
             setKitchenEnabled(data.kitchen_enabled ?? true)
@@ -91,6 +100,22 @@ export default function BusinessSettingsPage() {
         }
         toast.success(checked ? 'Servicio «Aquí» activado' : 'Servicio «Aquí» desactivado')
         router.refresh()
+    }
+
+    const slugOk = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(menuSlug)
+    const handleSaveMenu = async (enabled: boolean) => {
+        if (!businessId) return
+        const previous = menuOn
+        setMenuOn(enabled)
+        setSavingMenu(true)
+        const { data, error } = await supabase.rpc('set_web_menu', { p_business_id: businessId, p_enabled: enabled, p_slug: menuSlug })
+        setSavingMenu(false)
+        if (error || !data?.success) {
+            setMenuOn(previous)
+            await alert({ title: 'No se pudo guardar', message: error?.message || data?.message || 'Intenta de nuevo.', variant: 'warning' })
+            return
+        }
+        toast.success(enabled ? 'Menú en línea activado' : 'Menú en línea guardado')
     }
 
     const decimal = (v: string) => v.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 5)
@@ -181,6 +206,35 @@ export default function BusinessSettingsPage() {
                             </span>
                         </span>
                         <Switch id="dinein-switch" label="Servicio Aquí" checked={dineIn} disabled={saving} onChange={handleToggleDineIn} />
+                    </div>
+                </div>
+            </Section>
+
+            <Section
+                title="Menú en línea"
+                description="Una página con tu menú para que los clientes armen su pedido y lo manden a tu WhatsApp. El bot lo reconoce y le contesta con el resumen; tú lo aceptas desde el punto de venta."
+                id="menu-en-linea"
+            >
+                <div className="ui-form">
+                    <div className="ui-settings">
+                        <div className="ui-settings__row">
+                            <span className="ui-setting__text">
+                                <label className="ui-setting__title" htmlFor="webmenu-switch">Recibir pedidos desde la página</label>
+                                <span className="ui-setting__desc">Se ofrece lo mismo que al bot de WhatsApp (productos y categorías apagados, horario). Necesita el WhatsApp vinculado.</span>
+                            </span>
+                            <Switch id="webmenu-switch" label="Menú en línea" checked={menuOn} disabled={savingMenu || (!menuOn && !slugOk)} onChange={handleSaveMenu} />
+                        </div>
+                    </div>
+                    <FormField label="Dirección del menú" htmlFor="menu-slug" hint="Solo letras sin acento, números y guiones. Ejemplo: burgerclub">
+                        <Input id="menu-slug" autoComplete="off" autoCapitalize="none" maxLength={40} value={menuSlug} onChange={(e) => setMenuSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
+                    </FormField>
+                    {slugOk && (
+                        <p className="ui-field__hint">
+                            Enlace para tus clientes: <strong>{`https://${menuSlug}.gastroos.cloud`}</strong> (también funciona <strong>{`https://gastroos.cloud/m/${menuSlug}`}</strong>).
+                        </p>
+                    )}
+                    <div>
+                        <Button variant="primary" loading={savingMenu} disabled={!slugOk} onClick={() => handleSaveMenu(menuOn)}>Guardar dirección</Button>
                     </div>
                 </div>
             </Section>

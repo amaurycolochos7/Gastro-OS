@@ -24,12 +24,15 @@ type WaRequest = {
     location_lat: number | null
     location_lng: number | null
     pay_with: number | null
+    source: 'bot' | 'web' | null
+    pickup_point: string | null
+    delivery_reference: string | null
     items: WaItem[]
     total: number
     created_at: string
 }
 
-const COLUMNS = 'id, phone, customer_name, service_type, address, location_lat, location_lng, pay_with, items, total, created_at'
+const COLUMNS = 'id, phone, customer_name, service_type, address, location_lat, location_lng, pay_with, source, pickup_point, delivery_reference, items, total, created_at'
 const REPEAT_MS = 9_000
 const money = (n: number) => `$${Number(n).toFixed(2)}`
 
@@ -162,9 +165,12 @@ export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onA
                                         <span className="wa-req__name">{req.customer_name || 'Cliente'}</span>
                                         <span className="wa-req__phone">{formatPhone(req.phone)} · {minutesAgo(req.created_at)}</span>
                                     </span>
-                                    <Badge tone={req.service_type === 'delivery' ? 'info' : 'accent'}>
-                                        {req.service_type === 'delivery' ? 'A domicilio' : 'Para recoger'}
-                                    </Badge>
+                                    <span className="wa-req__badges">
+                                        {req.source === 'web' && <Badge tone="neutral">Desde la página</Badge>}
+                                        <Badge tone={req.service_type === 'delivery' ? 'info' : 'accent'}>
+                                            {req.service_type === 'delivery' ? 'A domicilio' : 'Para recoger'}
+                                        </Badge>
+                                    </span>
                                 </div>
 
                                 {req.service_type === 'delivery' && (req.address || req.location_lat != null) && (
@@ -177,6 +183,13 @@ export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onA
                                             )}
                                         </span>
                                     </p>
+                                )}
+
+                                {req.service_type === 'delivery' && req.delivery_reference && (
+                                    <p className="wa-req__line"><Icon name="message" size={16} /><span>Referencia: {req.delivery_reference}</span></p>
+                                )}
+                                {req.service_type === 'pickup' && req.pickup_point && (
+                                    <p className="wa-req__line"><Icon name="pin" size={16} /><span>Recoge en <strong>{req.pickup_point}</strong></span></p>
                                 )}
 
                                 <ul className="wa-req__items">
@@ -208,7 +221,7 @@ export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onA
                                 ) : (
                                     <div className="wa-req__actions">
                                         <Button variant="danger-tinted" onClick={() => setRejecting(req.id)} disabled={busyId !== null}>Rechazar</Button>
-                                        {req.service_type === 'pickup' && pickupPoints.length > 1 ? (
+                                        {req.service_type === 'pickup' && !req.pickup_point && pickupPoints.length > 1 ? (
                                             <>
                                                 <Button variant="secondary" loading={busyId === req.id} disabled={busyId !== null} onClick={() => decide(req, 'accept')}>Aceptar y avisar después</Button>
                                                 {pickupPoints.map(p => (

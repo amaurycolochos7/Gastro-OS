@@ -9,6 +9,7 @@ import { LIMITS, screenIncoming } from './guard'
 import { loadMenu } from './menu'
 import { openAiModel } from './openai'
 import { submitToPos } from './orders'
+import { handleWebOrder, parseWebCode } from './web-order'
 import { audioFailedMessage, cantChangeMessage, submitFailedMessage } from './render'
 import { transcribeAudio } from './transcribe'
 import { botSettingsFromRow, emptyState, type BotSettings, type ChatState, type HistoryMsg } from './types'
@@ -57,15 +58,16 @@ const log = (...a: unknown[]) => console.log('[wa-bot]', ...a)
 const mxDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(d)
 
 // ── Quién es quién: sessionKey → negocio con el bot activo (se refresca cada 20 s) ──
-type BizRow = { businessId: string; settings: BotSettings }
+/** botOn = bot conversacional activo; con solo el menú en línea (botOn false) únicamente se atienden los pedidos con código WEB-. */
+type BizRow = { businessId: string; settings: BotSettings; botOn: boolean }
 let bizCache: { at: number; byKey: Map<string, BizRow> } | null = null
 
 async function activeBusinesses(): Promise<Map<string, BizRow>> {
     if (bizCache && Date.now() - bizCache.at < 20_000) return bizCache.byKey
-    const { data } = await createAdminClient().from('wa_settings').select('*').eq('bot_enabled', true)
+    const { data } = await createAdminClient().from('wa_settings').select('*').or('bot_enabled.eq.true,web_menu_enabled.eq.true')
     const byKey = new Map<string, BizRow>()
     for (const row of data || []) {
-        byKey.set(sessionKeyFor(row.business_id as string), { businessId: row.business_id as string, settings: botSettingsFromRow(row) })
+        byKey.set(sessionKeyFor(row.business_id as string), { businessId: row.business_id as string, settings: botSettingsFromRow(row), botOn: row.bot_enabled === true })
     }
     bizCache = { at: Date.now(), byKey }
     return byKey
@@ -142,6 +144,14 @@ export async function acceptInbound(p: InboundPayload): Promise<string> {
         if (!screen.ok) return `ignorado:${screen.reason}`
         text = screen.text
     } else return 'ignorado:tipo'
+
+    // Pedido armado en la página del menú: trae su código y no pasa por la conversación.
+    const webCode = p.kind === 'text' ? parseWebCode(text) : null
+    if (!biz.botOn && !webCode) return 'ignorado:bot_apagado'
+    if (webCode) {
+        const { data: b } = await createAdminClient().from('businesses').select('name').eq('id', biz.businessId).maybeSingle()
+        return handleWebOrder(createAdminClient(), { businessId: biz.businessId, businessName: (b?.name as string) || 'nuestro negocio', sessionKey: p.sessionKey, phone, code: webCode })
+    }
 
     const key = `${biz.businessId}:${phone}`
     let q = queues.get(key)

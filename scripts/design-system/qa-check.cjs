@@ -34,6 +34,7 @@ const COLOR_EXCEPTIONS = [
     'src/app/layout.tsx',                 // themeColor del viewport y script de arranque
     'src/app/manifest.ts',                // colores del manifiesto PWA
     'src/lib/print/',                     // contrato de impresión
+    'src/app/m/',                         // menú público: superficie de marca del negocio (colores propios)
     'src/app/api/',                       // plantillas de servidor
     'src/app/(auth)/components/GoogleSignInButton.tsx', // colores oficiales del logotipo de Google
     'src/app/dashboard/settings/whatsapp/WaPair.tsx',   // simulación de la pantalla de WhatsApp
