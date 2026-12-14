@@ -3,6 +3,8 @@
 import { randomInt } from 'crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadPublicMenu } from './data'
+import { customerItemName } from '@/lib/print/item-label'
+import { mapsLink } from '@/lib/whatsapp/chatbot/render'
 import { WEB_CODE_ALPHABET, webCodeMessage, type WebOrderInput, type WebOrderResult } from './types'
 
 const MAX_LINES = 25
@@ -20,6 +22,22 @@ function allowed(ip: string): boolean {
     recent.push(now); hits.set(ip, recent)
     if (hits.size > 5_000) for (const [k, v] of hits) if (v.every(t => now - t > 3_600_000)) hits.delete(k)
     return true
+}
+
+/** Mensaje en primera persona con TODO el pedido, para cuando el bot está apagado y lo atiende una persona leyéndolo en WhatsApp. */
+export function humanMessage(a: {
+    businessName: string; name: string; service: 'pickup' | 'delivery'; total: number
+    lines: { name: string; category: string; price: number; quantity: number; notes: string }[]
+    pickupPoint: string | null; address: string | null; reference: string | null; lat: number | null; lng: number | null; payWith: number | null
+}): string {
+    const money = (n: number) => `$${round2(n).toFixed(Number.isInteger(round2(n)) ? 0 : 2)}`
+    const items = a.lines.map(l => `• ${l.quantity}× ${customerItemName(l.name, l.category)} — ${money(l.price * l.quantity)}${l.notes ? `\n   _${l.notes}_` : ''}`)
+    const where = a.service === 'pickup'
+        ? `Paso a recogerlo${a.pickupPoint ? ` en *${a.pickupPoint}*` : ''}.`
+        : [`Lo quiero *a domicilio*:`, a.address || 'Ubicación marcada en el mapa', a.reference ? `Referencia: ${a.reference}` : '',
+            a.lat != null && a.lng != null ? `Ubicación: ${mapsLink(a.lat, a.lng)}` : '',
+            a.payWith ? `Pago con ${money(a.payWith)}` : ''].filter(Boolean).join('\n')
+    return [`Hola, quiero hacer un pedido de *${a.businessName}*.`, `A nombre de: *${a.name}*`, '', ...items, '', `*Total: ${money(a.total)}*`, '', where].join('\n')
 }
 
 const newCode = () => Array.from({ length: 6 }, () => WEB_CODE_ALPHABET[randomInt(WEB_CODE_ALPHABET.length)]).join('')
@@ -107,7 +125,10 @@ export async function createWebOrder(input: WebOrderInput, ip: string): Promise<
             items: lines, total,
         })
         if (!error) {
-            const text = encodeURIComponent(webCodeMessage(code, menu.businessName))
+            // Con el bot activo basta el código (el bot arma todo). Sin bot, el mensaje lleva el pedido completo para leerlo en WhatsApp.
+            const text = encodeURIComponent(ctx.settings.enabled
+                ? webCodeMessage(code, menu.businessName)
+                : humanMessage({ businessName: menu.businessName, name, service, total, lines, pickupPoint, address, reference, lat, lng, payWith }))
             return { ok: true, code, total, whatsappUrl: `https://wa.me/${menu.whatsapp}?text=${text}` }
         }
         if (error.code !== '23505') { console.error('[web-menu] no pude guardar el pedido:', error.message); return fail('No se pudo guardar tu pedido. Intenta de nuevo.', 500) }
