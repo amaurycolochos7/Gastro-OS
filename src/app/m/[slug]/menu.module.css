@@ -53,6 +53,10 @@
 .foot p { margin: 0 0 10px; }
 .footNote { color: var(--wm-muted); }
 
+.powered { margin: 18px 0 0; padding: 16px 0 4px; border-top: 1px solid var(--wm-line); text-align: center; font-size: 13px; line-height: 1.6; color: var(--wm-muted); }
+.powered strong { color: var(--wm-ink); }
+.poweredLink { color: var(--wm-orange-deep); font-weight: 700; text-decoration: underline; }
+
 /* ── Barra del pedido ── */
 .cartBar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to top, #fff 70%, rgba(255, 255, 255, 0)); z-index: 20; }
 .cartBtn {

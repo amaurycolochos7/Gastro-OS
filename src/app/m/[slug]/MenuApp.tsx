@@ -87,6 +87,13 @@ export function MenuApp({ menu }: { menu: PublicMenu }) {
                     {menu.delivery && <p><strong>Servicio a domicilio</strong><br />Sin costo</p>}
                     <p className={s.footNote}>Pedidos únicamente por WhatsApp</p>
                 </footer>
+
+                <p className={s.powered}>
+                    Este menú es gestionado por <strong>GastroOS</strong>.
+                    <br />
+                    ¿Quieres tu propio menú o gestionar tu restaurante?{' '}
+                    <a className={s.poweredLink} href="https://gastroos.cloud/register" target="_blank" rel="noopener noreferrer">Haz clic aquí</a>
+                </p>
             </main>
 
             {count > 0 && !checkout && (
