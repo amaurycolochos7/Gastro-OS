@@ -116,9 +116,9 @@ export async function botHealth(): Promise<boolean> {
     }
 }
 
-export const botSendMessage = (sessionKey: string, phone: string, message: string) =>
+export const botSendMessage = (sessionKey: string, phone: string, message: string, timeoutMs = 60_000) =>
     botFetch<{ success: boolean; messageId?: string | null }>(
-        '/messages/send', { method: 'POST', body: JSON.stringify({ sessionKey, phone, message }) }, 60_000)
+        '/messages/send', { method: 'POST', body: JSON.stringify({ sessionKey, phone, message }) }, timeoutMs)
 
 /** Manda una imagen (PNG en base64) con un texto debajo. Misma sesión y mismas reglas que el texto. */
 export const botSendImage = (sessionKey: string, phone: string, caption: string, base64: string, filename = 'ticket.png') =>

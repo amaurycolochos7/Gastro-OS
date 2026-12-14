@@ -142,11 +142,20 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
         if (sending || !summary) return
         setSending(true)
         try {
-            const res = await fetch('/api/cash/report', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ registerId: register.id, countedCash: input.countedCash, payroll: input.payroll, keepFloat: input.keepFloat, notes }),
-            })
+            // Tope de espera: sin él, un WhatsApp que no responde dejaba el botón girando para siempre.
+            const ctrl = new AbortController()
+            const timer = setTimeout(() => ctrl.abort(), 58_000)
+            let res: Response
+            try {
+                res = await fetch('/api/cash/report', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ registerId: register.id, countedCash: input.countedCash, payroll: input.payroll, keepFloat: input.keepFloat, notes }),
+                    signal: ctrl.signal,
+                })
+            } finally {
+                clearTimeout(timer)
+            }
             const data = await res.json().catch(() => ({}))
             const results: SendResult[] = data.results || []
             setSent({ sig, results })
@@ -154,7 +163,9 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
             else toast.error(data.error || 'No se pudo enviar el reporte.')
             if (data.code === 'no_recipients') loadInfo()
         } catch {
-            toast.error('No se pudo enviar el reporte. Revisa tu conexión.')
+            // Sin respuesta o sin conexión: se ofrece el envío manual (copiar / abrir WhatsApp).
+            setSent({ sig, results: [{ to: '', ok: false, error: 'Sin respuesta de WhatsApp.' }] })
+            toast.error('WhatsApp no respondió. Envía el reporte con los botones de abajo; puede que el automático llegue después.')
         }
         setSending(false)
     }
@@ -460,7 +471,7 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
                                                     {sent.results.map((r, i) => (
                                                         <li key={i} className={r.ok ? 'is-ok' : 'is-bad'}>
                                                             <Icon name={r.ok ? 'checkCircle' : 'alertCircle'} size={18} />
-                                                            <span>{r.to} · {r.ok ? (sent.sig === sig ? 'enviado' : 'enviado (antes de tus últimos cambios)') : r.error}</span>
+                                                            <span>{r.to ? `${r.to} · ` : ''}{r.ok ? (sent.sig === sig ? 'enviado' : 'enviado (antes de tus últimos cambios)') : r.error}</span>
                                                         </li>
                                                     ))}
                                                 </ul>

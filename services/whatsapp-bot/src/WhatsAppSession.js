@@ -488,21 +488,29 @@ class WhatsAppSession extends EventEmitter {
         const formatted = this._formatPhone(phone);
         console.log(`Sending message to ${formatted}...`);
 
+        // Con topes de tiempo: si WhatsApp Web se está reconectando, la página no responde y la librería esperaría 180 s
+        // (el panel ya habría abandonado la petición). Mejor fallar pronto con un error claro que dejar el envío colgado.
+        const BUSY = 'WhatsApp se está reconectando. Intenta de nuevo en un minuto.';
         try {
-            const numberId = await this.client.getNumberId(formatted.replace('@c.us', ''));
+            const numberId = await withTimeout(this.client.getNumberId(formatted.replace('@c.us', '')), 20000, 'getNumberId');
             if (!numberId) {
                 console.warn(`Number ${formatted} is not registered on WhatsApp`);
                 throw new Error(`Number ${phone} is not registered on WhatsApp`);
             }
-            const result = await this.client.sendMessage(numberId._serialized, message, { sendSeen: false });
+            const result = await withTimeout(this.client.sendMessage(numberId._serialized, message, { sendSeen: false }), 40000, 'sendMessage');
             if (result === null) throw new Error(`No se pudo abrir el chat de ${phone}`);
             return { success: true, messageId: result?.id?._serialized ?? null };
         } catch (err) {
-            if (err.message && (err.message.includes('not registered') || err.message.includes('No se pudo abrir el chat'))) {
-                throw err;
+            const msg = String(err?.message || '');
+            if (msg.includes('not registered') || msg.includes('No se pudo abrir el chat')) throw err;
+            // Tiempo agotado: la página está ocupada. No se reintenta (el mensaje podría salir dos veces).
+            if (/timed out|timeout/i.test(msg)) {
+                console.warn(`Envío sin respuesta a ${formatted}: ${msg}`);
+                throw new Error(BUSY);
             }
-            console.warn(`getNumberId failed, trying direct send: ${err.message}`);
-            const result = await this.client.sendMessage(formatted, message, { sendSeen: false });
+            console.warn(`getNumberId failed, trying direct send: ${msg}`);
+            const result = await withTimeout(this.client.sendMessage(formatted, message, { sendSeen: false }), 40000, 'sendMessage directo')
+                .catch((e) => { throw new Error(/timed out|timeout/i.test(String(e?.message)) ? BUSY : e.message); });
             if (result === null) throw new Error(`No se pudo abrir el chat de ${phone}`);
             return { success: true, messageId: result?.id?._serialized ?? null };
         }

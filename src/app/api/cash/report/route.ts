@@ -7,6 +7,7 @@ import { buildShiftReport, DEFAULT_CARD_FEE, mergeShiftExtras, type ShiftExtras 
 import type { CashRegisterSummary } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 const REPORT_ROLES = ['OWNER', 'ADMIN', 'CASHIER']
 const mask = (phone: string) => `•••• ${phone.slice(-4)}`
@@ -98,17 +99,27 @@ export async function POST(request: Request) {
 
     const sessionKey = sessionKeyFor(me.businessId)
     const results: { to: string; ok: boolean; error?: string }[] = []
+    // Tope total: el cajero no se queda esperando. Cada envío tiene su propio tope y, si se agota el tiempo, los
+    // números que faltan se marcan como no enviados (el cajero los manda a mano desde su WhatsApp).
+    const deadline = Date.now() + 50_000
     for (let i = 0; i < phones.length; i++) {
         if (i > 0) await sleep(1500)
+        const left = deadline - Date.now()
+        if (left < 8_000) {
+            results.push({ to: mask(phones[i]), ok: false, error: 'WhatsApp tardó demasiado. Envíalo desde tu WhatsApp.' })
+            continue
+        }
         try {
-            await botSendMessage(sessionKey, toWhatsApp(phones[i]), text)
+            await botSendMessage(sessionKey, toWhatsApp(phones[i]), text, Math.min(left, 45_000))
             results.push({ to: mask(phones[i]), ok: true })
         } catch (e) {
             const raw = (e as Error).message || ''
-            const error = e instanceof BotUnreachableError
-                ? 'WhatsApp está desconectado. El dueño lo reconecta en el menú WhatsApp.'
-                : /not registered/i.test(raw) ? 'Ese número no tiene WhatsApp.'
-                    : 'No se pudo enviar. Intenta de nuevo.'
+            const error = /reconectando/i.test(raw) || /aborted|timeout|timed out/i.test(raw)
+                ? 'WhatsApp se está reconectando o tardó demasiado. Intenta de nuevo o envíalo desde tu WhatsApp.'
+                : e instanceof BotUnreachableError
+                    ? 'WhatsApp está desconectado. El dueño lo reconecta en el menú WhatsApp.'
+                    : /not registered/i.test(raw) ? 'Ese número no tiene WhatsApp.'
+                        : 'No se pudo enviar. Intenta de nuevo.'
             results.push({ to: mask(phones[i]), ok: false, error })
         }
     }
