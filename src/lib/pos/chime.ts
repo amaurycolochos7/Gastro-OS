@@ -44,32 +44,38 @@ export function chimeReady(): boolean {
     return !!ctx && ctx.state === 'running'
 }
 
-function tone(c: Ctx, freq: number, start: number, dur: number, volume: number) {
+function tone(c: Ctx, dest: AudioNode, freq: number, start: number, dur: number, volume: number) {
     const osc = c.createOscillator()
     const gain = c.createGain()
-    osc.type = 'sine'
+    // Triángulo: más armónicos que el seno, se oye mucho más fuerte en las bocinas chicas de tablets y celulares.
+    osc.type = 'triangle'
     osc.frequency.setValueAtTime(freq, start)
     gain.gain.setValueAtTime(0.0001, start)
     gain.gain.exponentialRampToValueAtTime(volume, start + 0.02)
     gain.gain.exponentialRampToValueAtTime(0.0001, start + dur)
     osc.connect(gain)
-    gain.connect(c.destination)
+    gain.connect(dest)
     osc.start(start)
     osc.stop(start + dur + 0.05)
 }
 
-/** 'order' = pedido nuevo (ding-dong doble, se nota) · 'update' = pedido actualizado (un toque suave). */
+/** 'order' = pedido nuevo (ding-dong triple, fuerte) · 'update' = pedido actualizado (un toque suave). */
 export function playChime(kind: 'order' | 'update') {
     if (typeof window === 'undefined') return
     resume()
     if (!ctx || ctx.state !== 'running') return
     const t = ctx.currentTime + 0.02
+    // Volumen al máximo de la ganancia (1.0) y un limitador para que no distorsione.
+    const out = ctx.createDynamicsCompressor()
+    out.connect(ctx.destination)
     if (kind === 'order') {
-        tone(ctx, 880, t, 0.28, 0.35)
-        tone(ctx, 1175, t + 0.22, 0.4, 0.35)
-        tone(ctx, 880, t + 0.8, 0.28, 0.35)
-        tone(ctx, 1175, t + 1.02, 0.4, 0.35)
+        // Ding-dong triple (≈2.5 s): imposible no oírlo en el mostrador.
+        for (let i = 0; i < 3; i++) {
+            tone(ctx, out, 880, t + i * 0.85, 0.3, 1)
+            tone(ctx, out, 1175, t + i * 0.85 + 0.22, 0.45, 1)
+        }
     } else {
-        tone(ctx, 660, t, 0.35, 0.25)
+        tone(ctx, out, 660, t, 0.4, 0.8)
+        tone(ctx, out, 880, t + 0.25, 0.4, 0.8)
     }
 }
