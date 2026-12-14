@@ -180,11 +180,13 @@ function quickCashAmounts(total: number): number[] {
 export default function POSPage() {
     const supabase = createClient()
     // Negocio y usuario ya vienen del layout (servidor): sin getUser + membresía desde el navegador.
-    const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole, branchId, branches } = useBusiness()
+    const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole, branchId, branches, branchCount, dineInEnabled } = useBusiness()
+    // Servicio con el que arranca cada venta: sin «Aquí» (p. ej. Burger Club) es Para llevar.
+    const defaultServiceType: ServiceType = dineInEnabled ? 'dine_in' : 'takeaway'
     // Las ventas, la caja y las cuentas abiertas son de la sucursal activa; la carta y los clientes, del negocio.
     const branch = branches.find((b) => b.id === branchId)
     const branchPrints = branch ? branch.print_enabled : true
-    const branchTakesWa = branch ? branch.whatsapp_orders : true
+    // El WhatsApp es UNO por negocio: todas las sucursales reciben y mandan por el mismo número.
     const branchKey = branchId ?? 'sin-sucursal'
 
     // Core data
@@ -240,7 +242,7 @@ export default function POSPage() {
     const [showPaymentModal, setShowPaymentModal] = useState(false)
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
     const [processing, setProcessing] = useState(false)
-    const [serviceType, setServiceType] = useState<ServiceType>('dine_in')
+    const [serviceType, setServiceType] = useState<ServiceType>(defaultServiceType)
     const [discountType, setDiscountType] = useState<'percent' | 'fixed'>('percent')
     const [discountValue, setDiscountValue] = useState('')
     const [discountReason, setDiscountReason] = useState('')
@@ -979,7 +981,7 @@ export default function POSPage() {
     // ── Pedido dictado: llena la orden nueva (se revisa y se envía con el flujo normal) ──
     const applyVoiceOrder = (r: VoiceOrderResult) => {
         setOrderItems(prev => [...prev, ...r.items.map(i => ({ lineId: newId(), product: i.product, quantity: i.quantity, notes: i.notes }))])
-        setServiceType(r.serviceType)
+        setServiceType(r.serviceType === 'dine_in' && !dineInEnabled ? 'takeaway' : r.serviceType)
         if (r.label) setTableNumber(r.label)
         if (r.phone) setCustomerPhone(r.phone)
         setSelectedCustomer(null); setCustHits([]); setCustSearchFor(null); setAddrChoice('new')
@@ -1015,7 +1017,7 @@ export default function POSPage() {
         setOrderItems([])
         setTableNumber('')
         setCustomerPhone('')
-        setServiceType('dine_in')
+        setServiceType(defaultServiceType)
         resetDeliveryFields()
         setPayingOpenOrderId(null)
     }
@@ -1102,7 +1104,7 @@ export default function POSPage() {
             void rememberCustomerLocal(businessId, { name: customer.customer_name, phone: customer.customer_phone, address: customer.delivery_address, reference: customer.delivery_reference })
             // No se imprime solo: el ticket (NO PAGADO, con dirección y cambio) sale cuando se toca
             // el botón de imprimir de la tarjeta.
-            setOrderItems([]); setTableNumber(''); setCustomerPhone(''); resetDeliveryFields(); setServiceType('dine_in')
+            setOrderItems([]); setTableNumber(''); setCustomerPhone(''); resetDeliveryFields(); setServiceType(defaultServiceType)
         }
         setProcessing(false)
         loadOpenOrders()
@@ -1377,7 +1379,7 @@ export default function POSPage() {
         return (
             <>
                 {/* Aunque no haya turno, los pedidos de WhatsApp avisan (se pueden aceptar y cobrar al abrir turno) */}
-                {businessId && branchTakesWa && <WaOrderInbox supabase={supabase} businessId={businessId} branchId={branchId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
+                {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} branchId={branchId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
                 <div className="flex flex-col items-center justify-center" style={{ height: 'calc(100vh - 100px)' }}>
                     <div className="card text-center" style={{ maxWidth: 400 }}>
                         <h2 className="text-xl font-bold mb-md">Sin turno abierto</h2>
@@ -1403,7 +1405,7 @@ export default function POSPage() {
     return (
         <div className="pos-layout-v2">
             <SyncStatus online={online} variant="float" />
-            {businessId && branchTakesWa && <WaOrderInbox supabase={supabase} businessId={businessId} branchId={branchId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
+            {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} branchId={branchId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
             <Modal open={!!pickupOrder} onClose={() => setPickupOrder(null)} title="¿Dónde va a recoger?"
                 description={pickupOrder ? `Le llega por WhatsApp a ${pickupOrder.customer_name || formatPhone(pickupOrder.customer_phone)}.` : undefined} size="sm">
                 <div className="wa-pick-list">
@@ -1623,12 +1625,14 @@ export default function POSPage() {
                     {/* Fila 3: tipo de servicio (también al retomar una orden: se puede corregir) */}
                     {!payingOpenOrderId && (
                             <div className="pos-service-toggle">
+                                {dineInEnabled && (
                                 <button
                                     className={`pos-service-btn ${serviceType === 'dine_in' ? 'active' : ''}`}
                                     onClick={() => setServiceType('dine_in')}>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11l19-9-9 19-2-8-8-2z" /></svg>
                                     <span>Aquí</span>
                                 </button>
+                                )}
                                 <button
                                     className={`pos-service-btn ${serviceType === 'takeaway' ? 'active' : ''}`}
                                     onClick={() => setServiceType('takeaway')}>
@@ -1818,7 +1822,7 @@ export default function POSPage() {
                             backgroundColor: realtimeStatus === 'live' ? 'var(--success)' : realtimeStatus === 'connecting' ? 'var(--warning)' : 'var(--danger)',
                             boxShadow: `0 0 4px ${realtimeStatus === 'live' ? 'var(--success)' : realtimeStatus === 'connecting' ? 'var(--warning)' : 'var(--danger)'}`
                         }} title={realtimeStatus === 'live' ? 'En vivo' : realtimeStatus === 'connecting' ? 'Conectando...' : 'Polling'} />
-                        {branches.length > 1 && branch && <Badge tone="neutral">{branch.name}</Badge>}
+                        {branchCount > 1 && branch && <Badge tone="neutral">{branch.name}</Badge>}
                         {canTogglePrint && (
                             <button type="button"
                                 className={`pos-print-toggle ${canPrint ? 'is-on' : 'is-off'}`}
@@ -2026,7 +2030,7 @@ export default function POSPage() {
                                         <div className="pay-section">
                                             <div className="pay-section-title">Tipo de servicio</div>
                                             <div className="pay-segment">
-                                                <button className={`pay-segment-btn ${serviceType === 'dine_in' ? 'active' : ''}`} onClick={() => setServiceType('dine_in')}>En local</button>
+                                                {dineInEnabled && <button className={`pay-segment-btn ${serviceType === 'dine_in' ? 'active' : ''}`} onClick={() => setServiceType('dine_in')}>En local</button>}
                                                 <button className={`pay-segment-btn ${serviceType === 'takeaway' ? 'active' : ''}`} onClick={() => setServiceType('takeaway')}>Para llevar</button>
                                                 <button className={`pay-segment-btn ${serviceType === 'delivery' ? 'active' : ''}`} onClick={() => setServiceType('delivery')}>Domicilio</button>
                                             </div>
@@ -2289,6 +2293,7 @@ export default function POSPage() {
                 products={products}
                 categories={categories}
                 defaultService={serviceType}
+                dineInEnabled={dineInEnabled}
                 onApply={applyVoiceOrder}
             />
 

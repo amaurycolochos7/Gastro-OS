@@ -50,7 +50,7 @@ export function AppShell({
     const pathname = usePathname() || ''
     const router = useRouter()
     const { confirm } = useDialog()
-    const { branchName, branches } = useBusiness()
+    const { branchName, branchCount } = useBusiness()
     const [drawerOpen, setDrawerOpen] = useState(false)
     const [rail, setRail] = useState(false)
     const navRef = useRef<HTMLElement>(null)
@@ -168,7 +168,7 @@ export function AppShell({
                 <button type="button" className="ui-btn ui-btn--plain ui-btn--icon" onClick={() => setDrawerOpen(true)} aria-label="Abrir menú" aria-expanded={drawerOpen}>
                     <Icon name="menu" size={24} />
                 </button>
-                <span className="app-topbar__title">{businessName}{branches.length > 1 && branchName ? <span className="app-topbar__branch"> · {branchName}</span> : null}</span>
+                <span className="app-topbar__title">{businessName}{branchCount > 1 && branchName ? <span className="app-topbar__branch"> · {branchName}</span> : null}</span>
             </header>
 
             {/* iPad horizontal: lo único visible del menú; al tocarlo se despliega */}

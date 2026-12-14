@@ -23,7 +23,7 @@ function friendly(message: string | undefined): string {
     return 'No se pudo guardar. Intenta de nuevo.'
 }
 
-type Draft = { name: string; active: boolean; print: boolean; wa: boolean }
+type Draft = { name: string; active: boolean; print: boolean }
 
 export default function BranchesPage() {
     const { businessId, businessName, role } = useBusiness()
@@ -33,7 +33,7 @@ export default function BranchesPage() {
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState(false)
     const [editing, setEditing] = useState<Branch | 'new' | null>(null)
-    const [draft, setDraft] = useState<Draft>({ name: '', active: true, print: false, wa: false })
+    const [draft, setDraft] = useState<Draft>({ name: '', active: true, print: false })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -49,8 +49,8 @@ export default function BranchesPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (patrón original)
     useEffect(() => { load() }, [load])
 
-    const openNew = () => { setDraft({ name: '', active: true, print: false, wa: false }); setError(null); setEditing('new') }
-    const openEdit = (b: Branch) => { setDraft({ name: b.name, active: b.active, print: b.print_enabled, wa: b.whatsapp_orders }); setError(null); setEditing(b) }
+    const openNew = () => { setDraft({ name: '', active: true, print: false }); setError(null); setEditing('new') }
+    const openEdit = (b: Branch) => { setDraft({ name: b.name, active: b.active, print: b.print_enabled }); setError(null); setEditing(b) }
 
     const save = async () => {
         if (!businessId || !editing) return
@@ -58,8 +58,8 @@ export default function BranchesPage() {
         if (!name) { setError('Escribe el nombre de la sucursal.'); return }
         setSaving(true); setError(null)
         const { error: e } = editing === 'new'
-            ? await supabase.rpc('create_branch', { p_business_id: businessId, p_name: name, p_print_enabled: draft.print, p_whatsapp_orders: draft.wa })
-            : await supabase.rpc('update_branch', { p_branch_id: editing.id, p_name: name, p_active: draft.active, p_print_enabled: draft.print, p_whatsapp_orders: draft.wa })
+            ? await supabase.rpc('create_branch', { p_business_id: businessId, p_name: name, p_print_enabled: draft.print, p_whatsapp_orders: true })
+            : await supabase.rpc('update_branch', { p_branch_id: editing.id, p_name: name, p_active: draft.active, p_print_enabled: draft.print, p_whatsapp_orders: true })
         setSaving(false)
         if (e) { setError(friendly(e.message)); return }
         toast.success(editing === 'new' ? `${name} ya es una sucursal de tu negocio` : 'Cambios guardados')
@@ -94,7 +94,7 @@ export default function BranchesPage() {
                             key={b.id}
                             icon="store"
                             title={b.name}
-                            subtitle={[b.is_default ? 'Principal' : null, b.print_enabled ? 'Imprime tickets' : 'Sin impresión', b.whatsapp_orders ? 'Recibe pedidos de WhatsApp' : null].filter(Boolean).join(' · ')}
+                            subtitle={[b.is_default ? 'Principal' : null, b.print_enabled ? 'Imprime tickets' : 'Sin impresión'].filter(Boolean).join(' · ')}
                             trailing={<>{!b.active && <Badge tone="neutral">Archivada</Badge>}<Button size="sm" variant="secondary" onClick={() => openEdit(b)}>Editar</Button></>}
                         />
                     ))}
@@ -125,13 +125,6 @@ export default function BranchesPage() {
                                 <span className="ui-setting__desc">Apágalo si esta sucursal no usa impresora: el POS no ofrecerá imprimir.</span>
                             </span>
                             <Switch id="br-print" label="Imprime tickets" checked={draft.print} onChange={(v) => setDraft({ ...draft, print: v })} />
-                        </div>
-                        <div className="ui-settings__row">
-                            <span className="ui-setting__text">
-                                <label className="ui-setting__title" htmlFor="br-wa">Recibe pedidos de WhatsApp</label>
-                                <span className="ui-setting__desc">Los pedidos del bot llegan al punto de venta de esta sucursal.</span>
-                            </span>
-                            <Switch id="br-wa" label="Recibe pedidos de WhatsApp" checked={draft.wa} onChange={(v) => setDraft({ ...draft, wa: v })} />
                         </div>
                         {editing !== 'new' && editing && !editing.is_default && (
                             <div className="ui-settings__row">

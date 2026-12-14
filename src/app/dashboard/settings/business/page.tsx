@@ -21,6 +21,7 @@ export default function BusinessSettingsPage() {
 
     const [operationMode, setOperationMode] = useState<'counter' | 'restaurant'>('restaurant')
     const [kitchenEnabled, setKitchenEnabled] = useState(true)
+    const [dineIn, setDineIn] = useState(true)
     const [permissionOverrides, setPermissionOverrides] = useState<Record<string, string[]>>({})
     const [cardPercent, setCardPercent] = useState('3.5')
     const [cardVat, setCardVat] = useState('16')
@@ -36,12 +37,13 @@ export default function BusinessSettingsPage() {
         setLoading(true)
         const { data } = await supabase
             .from('businesses')
-            .select('operation_mode, kitchen_enabled, permission_overrides, card_fee_percent, card_fee_vat_percent')
+            .select('operation_mode, kitchen_enabled, dine_in_enabled, permission_overrides, card_fee_percent, card_fee_vat_percent')
             .eq('id', businessId)
             .single()
         if (data) {
             setOperationMode((data.operation_mode as 'counter' | 'restaurant') || 'restaurant')
             setKitchenEnabled(data.kitchen_enabled ?? true)
+            setDineIn(data.dine_in_enabled ?? true)
             setPermissionOverrides(data.permission_overrides || {})
             setCardPercent(String(Number(data.card_fee_percent ?? 3.5)))
             setCardVat(String(Number(data.card_fee_vat_percent ?? 16)))
@@ -72,6 +74,22 @@ export default function BusinessSettingsPage() {
             return
         }
         toast.success(checked ? 'Cocina activada' : 'Cocina desactivada')
+        router.refresh()
+    }
+
+    const handleToggleDineIn = async (checked: boolean) => {
+        if (!businessId) return
+        const previous = dineIn
+        setDineIn(checked)
+        setSaving(true)
+        const { data, error } = await supabase.rpc('set_dine_in_enabled', { p_business_id: businessId, p_enabled: checked })
+        setSaving(false)
+        if (error || !data?.success) {
+            setDineIn(previous)
+            await alert({ title: 'No se pudo actualizar', message: error?.message || data?.message || 'Intenta de nuevo.', variant: 'warning' })
+            return
+        }
+        toast.success(checked ? 'Servicio «Aquí» activado' : 'Servicio «Aquí» desactivado')
         router.refresh()
     }
 
@@ -154,6 +172,15 @@ export default function BusinessSettingsPage() {
                             </span>
                         </span>
                         <Switch id="kitchen-switch" label="Módulo de cocina" checked={kitchenEnabled} disabled={saving} onChange={handleToggleKitchen} />
+                    </div>
+                    <div className="ui-settings__row">
+                        <span className="ui-setting__text">
+                            <label className="ui-setting__title" htmlFor="dinein-switch">Servicio «Aquí» (en local)</label>
+                            <span className="ui-setting__desc">
+                                Apágalo si el negocio solo vende para llevar y a domicilio: el punto de venta ya no ofrece «Aquí». Aplica a todas las sucursales.
+                            </span>
+                        </span>
+                        <Switch id="dinein-switch" label="Servicio Aquí" checked={dineIn} disabled={saving} onChange={handleToggleDineIn} />
                     </div>
                 </div>
             </Section>

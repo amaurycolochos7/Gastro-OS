@@ -62,6 +62,7 @@ export function VoiceOrderModal({
     products,
     categories,
     defaultService,
+    dineInEnabled = true,
     onApply,
 }: {
     open: boolean
@@ -69,6 +70,8 @@ export function VoiceOrderModal({
     products: Product[]
     categories: Category[]
     defaultService: VoiceServiceType
+    /** Negocios sin servicio «Aquí»: solo Llevar y Domicilio. */
+    dineInEnabled?: boolean
     onApply: (r: VoiceOrderResult) => void
 }) {
     const [step, setStep] = useState<'dictate' | 'review'>('dictate')
@@ -301,7 +304,7 @@ export function VoiceOrderModal({
 
     function showDraft(d: VoiceDraft) {
         setDraft(d)
-        setService(d.serviceType || (d.address ? 'delivery' : defaultService))
+        setService(d.serviceType === 'dine_in' && !dineInEnabled ? 'takeaway' : (d.serviceType || (d.address ? 'delivery' : defaultService)))
         setStep('review')
     }
 
@@ -473,7 +476,7 @@ export function VoiceOrderModal({
                         <Button variant="tinted" leadingIcon="plus" onClick={addItem}>Agregar producto</Button>
                     </div>
 
-                    <SegmentedControl value={service} onChange={setService} options={SERVICE_OPTIONS} label="Tipo de servicio" />
+                    <SegmentedControl value={service} onChange={setService} options={dineInEnabled ? SERVICE_OPTIONS : SERVICE_OPTIONS.filter((o) => o.value !== 'dine_in')} label="Tipo de servicio" />
 
                     <div className="voice-fields">
                         <FormField label={service === 'dine_in' ? 'Mesa o nombre' : 'Nombre'} htmlFor="voice-name" optional>

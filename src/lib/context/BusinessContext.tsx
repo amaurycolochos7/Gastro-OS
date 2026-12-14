@@ -12,6 +12,10 @@ interface BusinessContextType {
     userId: string | null
     permissionOverrides: Record<string, string[]> | null
     kitchenEnabled: boolean
+    /** El negocio vende «Aquí» (en local). Apagado: solo Llevar y Domicilio. */
+    dineInEnabled: boolean
+    /** Cuántas sucursales activas tiene el negocio (aunque el usuario solo vea una). */
+    branchCount: number
     /** Sucursales a las que tiene acceso el usuario (una sola si está limitado a una). */
     branches: Branch[]
     /** Sucursal en la que trabaja ahora: las ventas, la caja y la cocina son de esta sucursal. */
@@ -30,6 +34,8 @@ const BusinessContext = createContext<BusinessContextType>({
     userId: null,
     permissionOverrides: null,
     kitchenEnabled: true,
+    dineInEnabled: true,
+    branchCount: 0,
     branches: [],
     branchId: null,
     branchName: null,
@@ -49,6 +55,8 @@ export interface BusinessInitial {
     userId: string
     permissionOverrides?: Record<string, string[]> | null
     kitchenEnabled?: boolean
+    dineInEnabled?: boolean
+    branchCount?: number
     branches?: Branch[]
     branchId?: string | null
     /** El usuario puede cambiar de sucursal (no está limitado a una). */
@@ -64,13 +72,14 @@ export interface BusinessInitial {
 export function BusinessProvider({ children, initial }: { children: ReactNode; initial?: BusinessInitial }) {
     const [state, setState] = useState<BusinessContextType>(() => {
         if (!initial) {
-            return { businessId: null, businessName: null, role: null, userId: null, permissionOverrides: null, kitchenEnabled: true, branches: [], branchId: null, branchName: null, canSwitchBranch: false, switchBranch: switchBranchAndReload, loading: true }
+            return { businessId: null, businessName: null, role: null, userId: null, permissionOverrides: null, kitchenEnabled: true, dineInEnabled: true, branchCount: 0, branches: [], branchId: null, branchName: null, canSwitchBranch: false, switchBranch: switchBranchAndReload, loading: true }
         }
         const branches = initial.branches ?? []
         const branchId = initial.branchId ?? null
         return {
             businessId: initial.businessId, businessName: initial.businessName, role: initial.role, userId: initial.userId,
             permissionOverrides: initial.permissionOverrides ?? null, kitchenEnabled: initial.kitchenEnabled ?? true,
+            dineInEnabled: initial.dineInEnabled ?? true, branchCount: initial.branchCount ?? branches.length,
             branches, branchId, branchName: branches.find((b) => b.id === branchId)?.name ?? null,
             canSwitchBranch: !!initial.canSwitchBranch && branches.filter((b) => b.active).length > 1,
             switchBranch: switchBranchAndReload, loading: false,
@@ -103,6 +112,8 @@ export function BusinessProvider({ children, initial }: { children: ReactNode; i
                     userId: user.id,
                     permissionOverrides: null,
                     kitchenEnabled: true,
+                    dineInEnabled: true,
+                    branchCount: 0,
                     branches: [],
                     branchId: null,
                     branchName: null,

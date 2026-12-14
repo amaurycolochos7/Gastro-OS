@@ -9,8 +9,8 @@ import { useBusiness } from '@/lib/context/BusinessContext'
  * Limitado a una: solo muestra cuál es. Negocios de una sola sucursal: no muestra nada.
  */
 export function BranchSwitcher() {
-    const { branches, branchId, branchName, canSwitchBranch, switchBranch } = useBusiness()
-    if (!branchId || branches.length < 2 && !canSwitchBranch) return null
+    const { branches, branchCount, branchId, branchName, canSwitchBranch, switchBranch } = useBusiness()
+    if (!branchId || branchCount < 2) return null
     if (!canSwitchBranch) {
         return (
             <div className="app-branch app-branch--fixed" title="Tu sucursal">

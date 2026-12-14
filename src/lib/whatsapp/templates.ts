@@ -23,7 +23,7 @@ export const DEFAULT_TEMPLATES: Record<WaKind, string> = {
     ].join('\n'),
     ready: [
         '¡{cliente}, tu pedido *{folio}* está listo! 🎉',
-        'Ya puedes pasar por él a *{negocio}*.',
+        'Ya puedes pasar por él a *{sucursal}*.',
     ].join('\n'),
     dispatched: [
         '¡{cliente}, tu pedido *{folio}* ya va en camino! 🛵',
@@ -40,6 +40,7 @@ export const DEFAULT_TEMPLATES: Record<WaKind, string> = {
 export const TEMPLATE_VARS: { key: string; label: string }[] = [
     { key: '{cliente}', label: 'Nombre del cliente' },
     { key: '{negocio}', label: 'Nombre del negocio' },
+    { key: '{sucursal}', label: 'Sucursal donde se recoge (o el negocio si solo hay una)' },
     { key: '{folio}', label: 'Folio del pedido' },
     { key: '{productos}', label: 'Lista de productos (solo resumen)' },
     { key: '{total}', label: 'Total' },
@@ -51,6 +52,8 @@ export type ServiceType = 'dine_in' | 'takeaway' | 'delivery'
 export interface RenderData {
     customerName: string | null
     businessName: string
+    /** Sucursal del pedido; solo si el negocio tiene varias (null con una sola). */
+    branchName?: string | null
     folio: string
     serviceType: ServiceType
     total: number
@@ -81,13 +84,18 @@ export function renderTemplate(template: string, d: RenderData): string {
     const productos = d.items
         .map(i => `• ${i.quantity}× ${i.name} — ${money(i.price * i.quantity)}${i.notes ? `\n   _${i.notes}_` : ''}`)
         .join('\n')
+    const branch = (d.branchName ?? '').trim()
+    const next = d.serviceType === 'takeaway' && branch
+        ? `Pasa a recogerlo en *${branch}*. Te avisamos por aquí cuando esté listo.`
+        : NEXT_STEP[d.serviceType] ?? ''
     const vars: Record<string, string> = {
         '{cliente}': name,
         '{negocio}': d.businessName,
+        '{sucursal}': branch || d.businessName,
         '{folio}': d.folio,
         '{productos}': productos,
         '{total}': money(d.total),
-        '{siguiente}': NEXT_STEP[d.serviceType] ?? '',
+        '{siguiente}': next,
     }
     let out = name ? template : withoutName(template)
     for (const [k, v] of Object.entries(vars)) out = out.split(k).join(v)
@@ -118,6 +126,7 @@ export function renderReadyDelivery(d: { customerName: string | null; businessNa
 export const SAMPLE_DATA: RenderData = {
     customerName: 'Juan',
     businessName: 'Mi negocio',
+    branchName: 'Sucursal Centro',
     folio: 'GOS-0042',
     serviceType: 'delivery',
     total: 285,

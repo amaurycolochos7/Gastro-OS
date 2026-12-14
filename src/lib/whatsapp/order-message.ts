@@ -17,7 +17,7 @@ export async function buildOrderMessage(
 ): Promise<OrderMessage> {
     const [{ data: order }, { data: settings }, { data: items }] = await Promise.all([
         db.from('orders')
-            .select('id, folio, status, service_type, customer_name, customer_phone, total_snapshot, created_at, businesses(name)')
+            .select('id, folio, status, service_type, customer_name, customer_phone, total_snapshot, created_at, branch_id, businesses(name), branches(name)')
             .eq('id', orderId)
             .eq('business_id', businessId)
             .maybeSingle(),
@@ -49,10 +49,18 @@ export async function buildOrderMessage(
         ? Number(order.total_snapshot)
         : list.reduce((s, i) => s + i.price * i.quantity, 0)
     const business = order.businesses as unknown as { name: string } | null
+    // El nombre de la sucursal solo cuenta si el negocio tiene varias: con una sola basta el del negocio.
+    let branchName: string | null = null
+    const ownBranch = (order.branches as unknown as { name: string } | null)?.name ?? null
+    if (ownBranch) {
+        const { count } = await db.from('branches').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('active', true)
+        if ((count ?? 0) > 1) branchName = ownBranch
+    }
     const template = (settings[`${kind}_template`] as string | null)?.trim() || DEFAULT_TEMPLATES[kind]
     const body = renderTemplate(template, {
         customerName: order.customer_name,
         businessName: business?.name || '',
+        branchName,
         folio: order.folio,
         serviceType: (order.service_type as ServiceType) || 'dine_in',
         total,
