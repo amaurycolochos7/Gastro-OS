@@ -3,7 +3,7 @@ import { getSessionMember } from '@/lib/auth/member'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BotUnreachableError, botConfigured, botSendMessage, botStatus, sessionKeyFor } from '@/lib/whatsapp/bot'
 import { toWhatsApp } from '@/lib/whatsapp/phone'
-import { buildShiftReport, DEFAULT_CARD_FEE } from '@/lib/cash/report'
+import { buildShiftReport, DEFAULT_CARD_FEE, mergeShiftExtras, type ShiftExtras } from '@/lib/cash/report'
 import type { CashRegisterSummary } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
@@ -66,11 +66,13 @@ export async function POST(request: Request) {
     }
     if (register.status !== 'open') return NextResponse.json({ ok: false, error: 'Ese turno ya está cerrado.' }, { status: 409 })
 
-    const [{ data: settings }, { data: business }, { data: summary, error: sumErr }, { data: cashier }] = await Promise.all([
+    const [{ data: settings }, { data: business }, { data: summary, error: sumErr }, { data: cashier }, { data: shiftExtras }] = await Promise.all([
         db.from('wa_settings').select('report_phones').eq('business_id', me.businessId).maybeSingle(),
         db.from('businesses').select('name, card_fee_percent, card_fee_vat_percent').eq('id', me.businessId).maybeSingle(),
         db.rpc('get_cash_register_summary', { p_cash_register_id: registerId }),
         db.auth.admin.getUserById(register.opened_by),
+        // Extras vendidos con su importe (opcional: sin la función el reporte sale igual, solo sin ese desglose).
+        db.rpc('get_shift_extras', { p_cash_register_id: registerId }),
     ])
     if (sumErr || !summary) return NextResponse.json({ ok: false, error: 'No pude armar el resumen del turno.' }, { status: 500 })
 
@@ -85,7 +87,7 @@ export async function POST(request: Request) {
         cashierName: meta.full_name || cashier?.user?.email || 'Cajero',
         openedAt: register.opened_at,
         closedAt: new Date().toISOString(),
-        summary: summary as CashRegisterSummary,
+        summary: mergeShiftExtras(summary as CashRegisterSummary, shiftExtras as ShiftExtras | null),
         close: { countedCash, payroll, keepFloat },
         notes,
         cardFee: {

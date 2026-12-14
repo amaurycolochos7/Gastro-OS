@@ -72,7 +72,12 @@
 .shift-group__head strong { font-variant-numeric: tabular-nums; }
 .shift-line { color: var(--ink); font-size: var(--text-base); }
 .shift-line + .shift-line { border-top: 1px solid var(--line); }
-.shift-line span:last-child { color: var(--ink-2); }
+/* Producto: nombre · cantidad · importe (sin extras). Los extras van debajo, más tenues. */
+.shift-line__name { flex: 1; min-width: 0; }
+.shift-line__qty { margin: 0 var(--space-4); color: var(--ink-2); }
+.shift-line__amount { min-width: 72px; text-align: right; color: var(--ink); font-weight: var(--weight-semibold); }
+.shift-line--extra { color: var(--ink-2); font-size: var(--text-sm); padding-left: var(--space-6); background: var(--surface-2); }
+.shift-line--extra .shift-line__amount { color: var(--ink-2); font-weight: var(--weight-regular); }
 
 /* Cuadre */
 .shift-ledger {

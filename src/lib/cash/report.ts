@@ -109,6 +109,27 @@ export type ShiftReportInput = {
     cardFee?: CardFeeConfig
 }
 
+/** Respuesta de get_shift_extras(): extras vendidos por categoría. */
+export type ShiftExtras = { category: string; extras: { name: string; qty: number; amount: number }[]; items: { name: string; extras_amount: number }[] }[]
+
+/** Suma al resumen los extras vendidos (si no hay, el resumen queda igual). No toca ningún total. */
+export function mergeShiftExtras(summary: CashRegisterSummary, extras: ShiftExtras | null | undefined): CashRegisterSummary {
+    if (!extras || extras.length === 0 || !summary.products) return summary
+    const byCat = new Map(extras.map((e) => [e.category, e] as const))
+    return {
+        ...summary,
+        products: summary.products.map((g) => {
+            const e = byCat.get(g.category)
+            if (!e) return g
+            const perItem = new Map(e.items.map((i) => [i.name, i.extras_amount] as const))
+            return { ...g, extras: e.extras, items: g.items.map((it) => ({ ...it, extras_amount: perItem.get(it.name) ?? 0 })) }
+        }),
+    }
+}
+
+/** Importe de un producto SIN sus extras (los extras se muestran aparte). */
+export const itemNet = (it: { amount: number; extras_amount?: number }) => Math.round((it.amount - (it.extras_amount || 0)) * 100) / 100
+
 const pieces = (n: number) => `${n} ${n === 1 ? 'pieza' : 'piezas'}`
 
 function dateLine(openedAt: string, closedAt: string) {
@@ -154,8 +175,9 @@ export function buildShiftReport(i: ShiftReportInput): string {
         const total = groups.reduce((a, g) => a + g.qty, 0)
         L.push(`*LO QUE SE VENDIÓ* (${pieces(total)})`)
         for (const g of groups) {
-            L.push(`*${g.category}: ${g.qty}*`)
-            for (const it of g.items) L.push(`   ${it.name} × ${it.qty}`)
+            L.push(`*${g.category}: ${g.qty} · ${money(g.amount)}*`)
+            for (const it of g.items) L.push(`   ${it.name} × ${it.qty} — ${money(itemNet(it))}`)
+            for (const ex of g.extras || []) L.push(`   + ${ex.name} × ${ex.qty} — ${money(ex.amount)}`)
         }
         L.push('')
     }

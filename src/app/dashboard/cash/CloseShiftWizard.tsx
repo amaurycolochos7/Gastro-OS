@@ -12,7 +12,7 @@ import { KeyValue } from '@/components/ui/Data'
 import { useToast } from '@/components/ui/Toast'
 import { useDialog } from '@/lib/context/DialogContext'
 import { copyText } from '@/lib/clipboard'
-import { buildShiftReport, computeBalance, computeCardFee, money } from '@/lib/cash/report'
+import { buildShiftReport, computeBalance, computeCardFee, itemNet, mergeShiftExtras, money, type ShiftExtras } from '@/lib/cash/report'
 import { StaffMealModal } from './StaffMealModal'
 import { isOnline } from '@/lib/offline/net'
 import { pendingOps, syncAll } from '@/lib/offline/outbox'
@@ -89,7 +89,12 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
         setFailedSales(r.failed)
         if (isOnline() && r.pending === 0 && r.failed === 0) {
             const { data, error } = await supabase.rpc('get_cash_register_summary', { p_cash_register_id: register.id })
-            if (!error && data) { setSummary(data as CashRegisterSummary); setQueueMode(false); void saveSummarySnapshot(data as CashRegisterSummary); return false }
+            if (!error && data) {
+                // Extras vendidos con su importe (opcional: si falla, el resumen se muestra igual).
+                const { data: ex } = await supabase.rpc('get_shift_extras', { p_cash_register_id: register.id })
+                const full = mergeShiftExtras(data as CashRegisterSummary, ex as ShiftExtras | null)
+                setSummary(full); setQueueMode(false); void saveSummarySnapshot(data as CashRegisterSummary); return false
+            }
         }
         const local = await buildLocalSummary(businessId, userId, registerRef.current, await pendingOps(businessId))
         setSummary(local.summary); setLocalInfo({ estimated: local.estimated, snapshotAt: local.snapshotAt }); setQueueMode(true)
@@ -322,9 +327,12 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
                                         <div className="shift-groups">
                                             {groups.map(g => (
                                                 <div key={g.category} className="shift-group">
-                                                    <div className="shift-group__head"><span>{g.category}</span><strong>{g.qty}</strong></div>
+                                                    <div className="shift-group__head"><span>{g.category} · {g.qty}</span><strong>{money(g.amount)}</strong></div>
                                                     {g.items.map(it => (
-                                                        <div key={it.name} className="shift-line"><span>{it.name}</span><span className="tabular">× {it.qty}</span></div>
+                                                        <div key={it.name} className="shift-line"><span className="shift-line__name">{it.name}</span><span className="shift-line__qty tabular">× {it.qty}</span><span className="shift-line__amount tabular">{money(itemNet(it))}</span></div>
+                                                    ))}
+                                                    {(g.extras || []).map(ex => (
+                                                        <div key={`x-${ex.name}`} className="shift-line shift-line--extra"><span className="shift-line__name">+ {ex.name}</span><span className="shift-line__qty tabular">× {ex.qty}</span><span className="shift-line__amount tabular">{money(ex.amount)}</span></div>
                                                     ))}
                                                 </div>
                                             ))}

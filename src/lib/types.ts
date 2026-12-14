@@ -150,7 +150,10 @@ export interface CashProductGroup {
     category: string
     qty: number
     amount: number
-    items: { name: string; qty: number; amount: number }[]
+    /** `extras_amount`: parte del importe del producto que son extras (para mostrarlo sin ellos). */
+    items: { name: string; qty: number; amount: number; extras_amount?: number }[]
+    /** Extras vendidos en esta categoría (tocino, piña…), con su importe. Solo con internet. */
+    extras?: { name: string; qty: number; amount: number }[]
 }
 
 /** Consumo del personal del turno: no es venta ni gasto de caja, pero sí producto usado. */
