@@ -30,7 +30,10 @@ export async function checkLimit(
         .eq('id', businessId)
         .single()
 
-    if (!business) return { allowed: false, current: 0, limit: 0 }
+    // Si no se pudo leer el negocio (sesión por renovarse, red lenta, error pasajero) NO se bloquea: antes salía
+    // «límite 0» y el POS decía que no había plan ni dejaba crear órdenes. El tope real lo aplica la base de datos
+    // al guardar (enforce_*_limit), así que dejar pasar aquí no permite excederlo.
+    if (!business) return { allowed: true, current: 0, limit: 0 }
 
     const limitMap: Record<LimitType, number> = {
         products: business.limits_products ?? 100,
