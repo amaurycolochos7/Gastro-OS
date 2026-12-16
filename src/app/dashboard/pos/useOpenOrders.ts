@@ -13,7 +13,7 @@ import { createBatcher, diffStamps, mergeById } from '@/lib/live-orders'
 import { openOrdersFilter, toLocalOrder, type OpenOrder, type RealtimeStatus, type ServerOrder } from './model'
 
 // Órdenes + productos + pagos en UNA consulta (embebidos por la FK order_id).
-const COLUMNS = 'id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, updated_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, source, wa_changed, wa_changed_at, pickup_point, pickup_notified_at, call_number, tracks_prep, queue_at, prep_started_at, ready_at, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id, created_at), payments(id, amount, status, deleted_at, method, paid_at, cash_received, reference)'
+export const ORDER_COLUMNS = 'id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, updated_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, source, wa_changed, wa_changed_at, pickup_point, pickup_notified_at, call_number, tracks_prep, queue_at, prep_started_at, ready_at, discount_percent, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id, created_at), payments(id, amount, status, deleted_at, method, paid_at, cash_received, reference), order_edits(id, added, removed, created_at)'
 
 export function useOpenOrders({ supabase, businessId, branchId, branchKey, busy }: {
     supabase: SupabaseClient
@@ -33,7 +33,7 @@ export function useOpenOrders({ supabase, businessId, branchId, branchKey, busy 
     const busyRef = useRef(busy)
     useEffect(() => { busyRef.current = busy }, [busy])
 
-    const query = useCallback(() => supabase.from('orders').select(COLUMNS)
+    const query = useCallback(() => supabase.from('orders').select(ORDER_COLUMNS)
         .eq('business_id', businessId).eq('branch_id', branchId ?? '')
         .or(openOrdersFilter()).is('deleted_at', null)
         .order('created_at', { ascending: false }), [supabase, businessId, branchId])

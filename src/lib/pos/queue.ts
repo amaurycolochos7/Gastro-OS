@@ -1,4 +1,4 @@
-// Reglas de «Mi fila» (modo Food truck), sin React ni red: se prueban solas.
+// Reglas de la lista de pedidos, sin React ni red: se prueban solas.
 // La preparación (estado) y el saldo son cosas independientes.
 import type { LocalOrder, LocalOrderItem } from '@/lib/offline/pos-ops'
 import { orderTotalOf } from '@/lib/offline/pos-ops'
@@ -53,7 +53,7 @@ export function buildQueue(orders: LocalOrder[]): Queue {
     for (const o of orders) {
         if (o.status === 'READY') q.ready.push(o)
         else if (o.status === 'IN_PREP') q.preparing.push(o)
-        else if (o.status === 'OPEN') q.waiting.push(o)
+        else if (o.status === 'OPEN' || o.status === 'PAID') q.waiting.push(o)
         else if (o.status === 'DELIVERED') {
             if (balanceOf(o) > 0) q.owed.push(o)
             else if (o.service_type === 'delivery' && !o.dispatched_at) q.ready.push(o)

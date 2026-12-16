@@ -13,7 +13,8 @@ import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
 import { printOrderTicket, setPrintingEnabled } from '@/lib/print/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
-import { applyOpLocal, describeOp, type PosOp, type ItemRow, type PaymentRow, isPaidOrder, orderTotalOf } from '@/lib/offline/pos-ops'
+import { applyOpLocal, describeOp, type PosOp, type ItemRow, type PaymentRow, retotal } from '@/lib/offline/pos-ops'
+import { arrivedAt, balanceOf, cents, money, nextCallNumber, whoOf } from '@/lib/pos/queue'
 import { hasPermission } from '@/lib/permissions'
 import { enqueue, onSynced, onSyncFailed, pendingOps, waitOrderSynced } from '@/lib/offline/outbox'
 import { isOnline, markOffline, onOnlineChange, withTimeout } from '@/lib/offline/net'
@@ -21,14 +22,20 @@ import { newId } from '@/lib/offline/store'
 import { effectiveRegister, refreshSummarySnapshot } from '@/lib/offline/cash-local'
 import { baseKey, loadCached, saveCached, nextLocalFolio, syncCustomers, rememberCustomerLocal } from '@/lib/offline/pos-cache'
 import { fetchPosBase } from '@/lib/offline/pos-base'
-import type { OrderCardActions } from './OpenOrderCard'
 import { useWaUpdateChime } from './WaOrderInbox'
-import { useOpenOrders } from './useOpenOrders'
+import { useOpenOrders, ORDER_COLUMNS } from './useOpenOrders'
 import { useCustomer } from './useCustomer'
 import {
-    unitPrice, composeNotes, sameExtras, round2, orderEditPatch, baseOf,
-    type BaseData, type CompletedOrder, type ItemExtra, type MobileTab, type OpenOrder, type OpenOrderItem, type OrderItem, type ServiceType,
+    unitPrice, composeNotes, sameExtras, round2, orderEditPatch, baseOf, linesFromOrder, diffLines, hasChanges, toLocalOrder,
+    type BaseData, type CompletedOrder, type ItemExtra, type OpenOrder, type OrderItem, type ServiceType, type ServerOrder,
 } from './model'
+
+/** La orden que se está armando, tal como se guarda en el equipo. */
+type Draft = {
+    items: OrderItem[]; name: string; phone: string; service: ServiceType; address: string; reference: string; payWith: string
+    discountType: 'percent' | 'fixed'; discountValue: string; discountReason: string
+}
+type Editing = { id: string; label: string; original: OrderItem[]; external: OpenOrder | null }
 
 export function usePosController() {
     const supabase = createClient()
@@ -36,6 +43,8 @@ export function usePosController() {
     const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole, branchId, branches, branchCount, dineInEnabled, permissionOverrides } = useBusiness()
     const canCancel = !!ctxRole && hasPermission(ctxRole, 'order:cancel', permissionOverrides)
     const canDiscount = !!ctxRole && hasPermission(ctxRole, 'order:discount', permissionOverrides)
+    const canRefund = !!ctxRole && hasPermission(ctxRole, 'payment:refund', permissionOverrides)
+    const canChangeStatus = !!ctxRole && hasPermission(ctxRole, 'order:change_status', permissionOverrides)
     // Servicio con el que arranca cada venta: sin «Aquí» (p. ej. Burger Club) es Para llevar.
     const defaultServiceType: ServiceType = dineInEnabled ? 'dine_in' : 'takeaway'
     // Las ventas, la caja y las cuentas abiertas son de la sucursal activa; la carta y los clientes, del negocio.
@@ -54,6 +63,8 @@ export function usePosController() {
     const [businessId, setBusinessId] = useState<string>(ctxBusinessId ?? '')
     const [operationMode, setOperationMode] = useState<'restaurant' | 'counter'>('restaurant')
     const [kitchenEnabled, setKitchenEnabled] = useState(true)
+    // Sin monitor de cocina quien vende también prepara y entrega.
+    const canPrepare = !kitchenEnabled || canChangeStatus
     const [businessName, setBusinessName] = useState('')
     // Impresión por el agente (pantalla Impresión). Sin agente: window.print() como antes.
     const [printAgentConfigured, setPrintAgentConfigured] = useState(false)
@@ -65,12 +76,16 @@ export function usePosController() {
     /** false durante los primeros 0.9 s de "¿Imprimir ticket?": el toque que cobró no puede imprimir. */
     const [printArmed, setPrintArmed] = useState(true)
 
-    // Orden que se está armando
+    // Orden que se está armando (al modificar un pedido: todos sus renglones)
     const [orderItems, setOrderItems] = useState<OrderItem[]>([])
-    const [editingOrderId, setEditingOrderId] = useState<string | null>(null)
-    const [editingOrderLabel, setEditingOrderLabel] = useState('')
-    const [editingOrderItems, setEditingOrderItems] = useState<OpenOrderItem[]>([])
-    const customer = useCustomer({ supabase, businessId, editing: !!editingOrderId })
+    const [editing, setEditing] = useState<Editing | null>(null)
+    const stashRef = useRef<Draft | null>(null)
+    const editIdRef = useRef('')
+    const busyRef = useRef(false)
+    const [confirmEdit, setConfirmEdit] = useState<'pay' | 'done' | null>(null)
+    const [returned, setReturned] = useState<{ amount: number; method: PaymentMethod } | null>(null)
+    const [payTarget, setPayTarget] = useState<{ type: 'draft' } | { type: 'order'; id: string } | null>(null)
+    const customer = useCustomer({ supabase, businessId, editing: false })
     const {
         tableNumber, setTableNumber, customerPhone, setCustomerPhone, deliveryAddress, setDeliveryAddress,
         deliveryReference, setDeliveryReference, payWith, setPayWith, clearSuggestions, resetDeliveryFields,
@@ -78,22 +93,16 @@ export function usePosController() {
     const [showVoice, setShowVoice] = useState(false)
     const [waMenuOrder, setWaMenuOrder] = useState<OpenOrder | null>(null)
 
-    // Payment
-    const [showPaymentModal, setShowPaymentModal] = useState(false)
+    // Cobro
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
     const [processing, setProcessing] = useState(false)
     const [serviceType, setServiceType] = useState<ServiceType>(defaultServiceType)
     const [discountType, setDiscountType] = useState<'percent' | 'fixed'>('percent')
     const [discountValue, setDiscountValue] = useState('')
     const [discountReason, setDiscountReason] = useState('')
-    const [cashReceived, setCashReceived] = useState('')
     const [showDiscountSection, setShowDiscountSection] = useState(false)
     const [showConfirmation, setShowConfirmation] = useState(false)
     const [completedOrder, setCompletedOrder] = useState<CompletedOrder | null>(null)
-    // Paying an open order directly
-    const [payingOpenOrderId, setPayingOpenOrderId] = useState<string | null>(null)
-    const [alreadyPaidAmount, setAlreadyPaidAmount] = useState(0)
-
     // Customize product modal
     const [showCustomizeModal, setShowCustomizeModal] = useState(false)
     const [customizingProduct, setCustomizingProduct] = useState<Product | null>(null)
@@ -117,7 +126,7 @@ export function usePosController() {
 
     // Vista del área de trabajo (tablet y escritorio): vender o revisar cuentas
     const [view, setView] = useState<'sell' | 'accounts'>('sell')
-    const [mobileTab, setMobileTab] = useState<MobileTab>('catalog')
+    const [mobileTab, setMobileTab] = useState<'catalog' | 'builder'>('catalog')
 
     // Sin internet: el POS trabaja con lo guardado en el dispositivo y sube los cambios al volver.
     const [online, setOnline] = useState(true)
@@ -136,7 +145,7 @@ export function usePosController() {
     }
 
     // Mientras se cobra o se decide si imprimir, la lista de cuentas NO se mueve.
-    const busyDialog = showPaymentModal || !!printPrompt || showConfirmation
+    const busyDialog = !!payTarget || !!printPrompt || showConfirmation
     const { openOrders, setOpenOrders, loadingOpenOrders, loadOpenOrders, realtimeStatus, markWaSeen } = useOpenOrders({
         supabase, businessId, branchId, branchKey, busy: busyDialog,
     })
@@ -153,18 +162,14 @@ export function usePosController() {
         (sum, item) => sum + unitPrice(item) * item.quantity, 0
     )
 
-    const discountAmount = useMemo(() => {
-        const value = parseFloat(discountValue) || 0
-        if (value <= 0) return 0
-        return discountType === 'percent'
-            ? Math.min(subtotal, subtotal * (value / 100))
-            : Math.min(subtotal, value)
-    }, [discountType, discountValue, subtotal])
+    // Al modificar un pedido manda su propio descuento (el porcentaje se recalcula).
+    const edited = editing ? openOrders.find((o) => o.id === editing.id) ?? editing.external : null
+    const typed = parseFloat(discountValue) || 0
+    const discountAmount = edited
+        ? retotal(edited, [{ name_snapshot: '', quantity: 1, price_snapshot: subtotal }]).discount
+        : typed <= 0 ? 0 : discountType === 'percent' ? Math.min(subtotal, round2(subtotal * (typed / 100))) : Math.min(subtotal, typed)
 
-    const total = subtotal - discountAmount
-    // Sin escribir nada se entiende «pagó exacto» (un toque menos).
-    const changeAmount = paymentMethod === 'cash' && cashReceived
-        ? Math.max(0, (parseFloat(cashReceived) || 0) - total) : 0
+    const total = round2(subtotal - discountAmount)
     const itemCount = orderItems.reduce((sum, item) => sum + item.quantity, 0)
     const extrasByCategory = useMemo(() => {
         const m = new Map<string, ProductExtra[]>()
@@ -400,14 +405,14 @@ export function usePosController() {
                 searchRef.current?.focus()
                 return
             }
-            if (e.key === 'F2' && !typing && !editingOrderId && orderItems.length > 0 && !showPaymentModal) {
+            if (e.key === 'F2' && !typing && !editing && orderItems.length > 0 && !payTarget) {
                 e.preventDefault()
-                setShowPaymentModal(true)
+                setPayTarget({ type: 'draft' })
             }
         }
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
-    }, [editingOrderId, orderItems.length, showPaymentModal])
+    }, [editing, orderItems.length, payTarget])
 
     const updateQuantity = (lineId: string, delta: number) => {
         setOrderItems(prev => prev
@@ -509,12 +514,6 @@ export function usePosController() {
         return { ok: true, queued: true, folio: queued.kind === 'create' ? queued.localFolio : undefined }
     }
 
-    const itemRows = (orderId: string): ItemRow[] => orderItems.map(item => ({
-        id: newId(), order_id: orderId, business_id: businessId,
-        product_id: item.product.id, name_snapshot: item.product.name,
-        price_snapshot: unitPrice(item), quantity: item.quantity,
-        notes: formatNotesForDB(item) || null,
-    }))
 
     // ── Impresión por el agente ──
     // Con agente: el ticket sale en la impresora del negocio aunque se cobre desde el celular.
@@ -590,141 +589,398 @@ export function usePosController() {
         setMobileTab('builder')
     }
 
-    // ── Retomar (select open order) ──
+    // ── Número para llamar (el asignado por este equipo; la base respeta el que llega) ──
+    const numberKey = `gos.call:${businessId}:${branchId}`
+    const lastIssued = useCallback((): number => {
+        try {
+            const v = JSON.parse(localStorage.getItem(numberKey) || 'null') as { day: string; n: number } | null
+            return v && v.day === new Date().toDateString() ? v.n : 0
+        } catch { return 0 }
+    }, [numberKey])
+    const rememberNumber = useCallback((n: number) => {
+        try { localStorage.setItem(numberKey, JSON.stringify({ day: new Date().toDateString(), n })) } catch { /* ignorar */ }
+    }, [numberKey])
+    useEffect(() => {
+        if (!businessId || !branchId || !isOnline()) return
+        const since = new Date(); since.setHours(0, 0, 0, 0)
+        void supabase.from('orders').select('call_number').eq('business_id', businessId).eq('branch_id', branchId)
+            .gte('created_at', since.toISOString()).not('call_number', 'is', null).order('call_number', { ascending: false }).limit(1)
+            .then(({ data }) => { const n = data?.[0]?.call_number; if (n && n > lastIssued()) rememberNumber(n) })
+        // Una vez por sucursal.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [businessId, branchId])
 
-    const handleRetomar = async (order: OpenOrder) => {
-        // Una orden nueva a medio capturar no se descarta sin preguntar.
-        if (!editingOrderId && orderItems.length > 0) {
-            const discard = await confirm({
-                title: 'Hay una orden sin guardar',
-                message: 'Si abres esta cuenta se quitan los productos que acabas de capturar.',
-                confirmText: 'Quitar y abrir', variant: 'danger',
-            })
-            if (!discard) return
+    // ── Borrador: la orden a medio capturar sobrevive a ir a Caja, abrir otro pedido, recargar o perder la red ──
+    const snapshot = (): Draft => ({
+        items: orderItems, name: tableNumber, phone: customerPhone, service: serviceType,
+        address: deliveryAddress, reference: deliveryReference, payWith,
+        discountType, discountValue, discountReason,
+    })
+    const restore = useCallback((d: Draft | null) => {
+        setOrderItems(d?.items || [])
+        setTableNumber(d?.name || '')
+        setCustomerPhone(d?.phone || '')
+        resetDeliveryFields()
+        setDeliveryAddress(d?.address || '')
+        setDeliveryReference(d?.reference || '')
+        setPayWith(d?.payWith || '')
+        setServiceType(d?.service || defaultServiceType)
+        setDiscountType(d?.discountType || 'percent')
+        setDiscountValue(d?.discountValue || '')
+        setDiscountReason(d?.discountReason || '')
+        setShowDiscountSection(false)
+        // Los «set» no cambian de identidad.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [defaultServiceType])
+
+    const draftKey = ctxUserId && businessId ? `gos.draft:${ctxUserId}:${businessId}:${branchKey}` : null
+    const [restored, setRestored] = useState(false)
+    useEffect(() => {
+        if (restored || loading || !draftKey) return
+        let saved: { draft: Draft; editing: Editing | null; stash: Draft | null } | null = null
+        try { saved = JSON.parse(localStorage.getItem(draftKey) || 'null') } catch { /* sin borrador */ }
+        if (saved) {
+            const byId = new Map(products.map((p) => [p.id, p] as const))
+            const isEdit = !!saved.editing
+            // Lo nuevo se cobra al precio vigente; lo ya guardado en un pedido conserva el suyo.
+            const gone = isEdit ? [] : saved.draft.items.filter((i) => !byId.has(i.product.id))
+            const items = saved.draft.items.filter((i) => gone.indexOf(i) < 0)
+                .map((i) => (i.sent || isEdit ? i : { ...i, product: byId.get(i.product.id) || i.product }))
+            restore({ ...saved.draft, items })
+            if (gone.length) toastApi.warning(`Ya no está disponible: ${gone.map((i) => i.product.name).join(', ')}. Se quitó de la orden.`)
+            setEditing(saved.editing)
+            editIdRef.current = newId()
+            stashRef.current = saved.stash
+            if (items.length) setMobileTab('builder')
         }
+        setRestored(true)
+    }, [restored, loading, draftKey, products, restore, toastApi])
+    useEffect(() => {
+        if (!restored || !draftKey) return
+        try {
+            if (orderItems.length || tableNumber.trim() || customerPhone.trim() || editing) {
+                localStorage.setItem(draftKey, JSON.stringify({ draft: snapshot(), editing, stash: stashRef.current }))
+            } else localStorage.removeItem(draftKey)
+        } catch { /* sin almacenamiento */ }
+    })
+
+    // ── Modificar un pedido guardado ──
+
+    /** Abre un pedido con todos sus renglones editables. La orden nueva a medio capturar se aparta, no se pierde. */
+    const startEdit = (order: OpenOrder, external = false) => {
+        if (!editing) stashRef.current = orderItems.length || tableNumber.trim() || customerPhone.trim() ? snapshot() : null
         markWaSeen(order)
-        setEditingOrderId(order.id)
-        setEditingOrderLabel(order.table_number || order.folio)
-        setEditingOrderItems(order.items)
-        setTableNumber(order.table_number || '')
+        const lines = linesFromOrder(order, products, extrasFor)
+        setEditing({ id: order.id, label: whoOf(order), original: lines, external: external ? order : null })
+        editIdRef.current = newId()
+        setOrderItems(lines)
+        setTableNumber(order.table_number || order.customer_name || '')
         setCustomerPhone(order.customer_phone ? formatPhone(order.customer_phone) : '')
-        // Datos del envío de la orden: se pueden corregir desde aquí.
+        clearSuggestions()
         setServiceType((order.service_type as ServiceType) || 'dine_in')
         setDeliveryAddress(order.delivery_address || '')
         setDeliveryReference(order.delivery_reference || '')
         setPayWith(order.pay_with != null && Number(order.pay_with) > 0 ? String(Number(order.pay_with)) : '')
-        clearSuggestions()
-        setOrderItems([]) // New items to add start empty
-        setPayingOpenOrderId(null)
+        setDiscountValue(''); setDiscountReason('')
+        setConfirmEdit(null)
         setMobileTab('builder')
         setView('sell')
     }
-
     const cancelEditingOrder = () => {
-        setEditingOrderId(null)
-        setEditingOrderLabel('')
-        setEditingOrderItems([])
-        setOrderItems([])
-        setTableNumber('')
-        setCustomerPhone('')
-        setServiceType(defaultServiceType)
-        resetDeliveryFields()
-        setPayingOpenOrderId(null)
+        const back = stashRef.current
+        stashRef.current = null
+        setEditing(null)
+        setConfirmEdit(null)
+        restore(back)
+        setMobileTab('catalog')
     }
 
-    // ── Datos de una orden ya creada (Retomar): nombre, teléfono, tipo de servicio y datos del envío ──
-    // Si antes no tenía teléfono, al guardarlo el servidor le manda el resumen por WhatsApp.
-    const editingOrder = editingOrderId ? openOrders.find(o => o.id === editingOrderId) : null
+    /** Modificar desde el historial (entregados del turno): la orden puede no estar en las abiertas. */
+    const editById = async (id: string) => {
+        const open = openOrders.find((o) => o.id === id)
+        if (open) { startEdit(open); return }
+        if (!isOnline()) { showToast('Sin internet solo se modifican los pedidos abiertos', 'error'); return }
+        const { data, error } = await supabase.from('orders').select(ORDER_COLUMNS).eq('id', id).maybeSingle()
+        if (error || !data) { showToast('No se pudo abrir ese pedido', 'error'); return }
+        const order = toLocalOrder(data as unknown as ServerOrder)
+        if (order.status === 'CANCELLED') { showToast('El pedido está cancelado', 'error'); return }
+        startEdit(order, true)
+    }
+
+    const editingOrder = editing ? openOrders.find((o) => o.id === editing.id) ?? editing.external : null
+    /** Otro equipo cambió los renglones mientras se editaba aquí. */
+    const editStale = !!editing && !!editingOrder
+        && editing.original.map((l) => `${l.sent!.id}:${l.sent!.quantity}`).sort().join() !== editingOrder.items.map((i) => `${i.id}:${i.quantity}`).sort().join()
+    const diff = editing ? diffLines(editing.original, orderItems) : null
+    const itemsChanged = !!diff && hasChanges(diff)
     const editDraft = editingOrder
         ? orderEditPatch(editingOrder, { label: tableNumber, phone: customerPhone, serviceType, address: deliveryAddress, reference: deliveryReference, payWith })
         : null
     const editingDetailsChanged = !!editDraft && Object.keys(editDraft.patch).length > 0
+    const paidSoFar = editingOrder ? editingOrder.paid : 0
+    /** Dinero que hay que regresar si se guarda así. */
+    const toReturn = editing && itemsChanged ? Math.max(0, round2(paidSoFar - total)) : 0
+    const toCharge = editing ? Math.max(0, round2(total - paidSoFar)) : total
+    const prepared = !!editingOrder && ['READY', 'DELIVERED', 'CLOSED'].indexOf(editingOrder.status) >= 0
+    /** Por qué no se puede guardar (en palabras del cajero), o null. */
+    const editBlocked = !editing || !itemsChanged ? null
+        : !orderItems.length ? 'El pedido quedaría vacío: usa «Cancelar pedido».'
+            : prepared && diff!.remove.length > 0 && !canCancel ? 'Ya está preparado: para quitar algo pide a un administrador (o el permiso de cancelar en Ajustes).'
+                : toReturn > 0 && !canRefund ? `Hay que devolver ${money(toReturn)} y no tienes permiso. Pide a un administrador (o el dueño puede permitírtelo en Ajustes).`
+                    : toReturn > 0 && !cashRegister ? 'Abre tu turno de caja para devolver dinero.'
+                        : null
 
-    const handleSaveOrderDetails = async () => {
-        if (!editingOrder || !editDraft) return
-        if (editDraft.error) { showToast(editDraft.error, 'error'); return }
-        if (!editingDetailsChanged) return
+    const rows = (lines: OrderItem[], orderId: string): ItemRow[] => lines.map((item) => ({
+        id: newId(), order_id: orderId, business_id: businessId,
+        product_id: item.product.id.indexOf('gone-') === 0 ? null : item.product.id, name_snapshot: item.product.name,
+        price_snapshot: unitPrice(item), quantity: item.quantity,
+        notes: formatNotesForDB(item) || null,
+    }))
+
+    /** Guarda el cambio. Devuelve true si quedó guardado. */
+    const saveEdit = async (reason: string | null, refundMethod: PaymentMethod | null): Promise<boolean> => {
+        if (!editing || !editingOrder || busyRef.current) return false
+        if (editDraft?.error) { showToast(editDraft.error, 'error'); return false }
+        if (editBlocked) { showToast(editBlocked, 'error'); return false }
+        if (editStale) { showToast('Otro equipo cambió este pedido. Vuelve a cargarlo.', 'error'); return false }
+        busyRef.current = true
         setProcessing(true)
-        const r = await commit({ kind: 'details', orderId: editingOrder.id, patch: editDraft.patch, base: baseOf(editingOrder, editDraft.patch) })
-        setProcessing(false)
-        if (r.ok) {
-            showToast('Datos del pedido guardados')
-            if (editDraft.patch.table_number !== undefined) setEditingOrderLabel(editDraft.patch.table_number || editingOrder.folio)
-            if (!r.queued) loadOpenOrders()
-        }
-    }
-
-    // ── Cancel order ──
-
-    const handleCancelOrder = async () => {
-        if (!cancellingOrder || !cancelReason.trim()) return
-        setProcessing(true)
-        const r = await commit({ kind: 'cancel', orderId: cancellingOrder.id, reason: cancelReason.trim() })
-        // Si se estaba editando esa orden, se sale del editor
-        if (r.ok && editingOrderId === cancellingOrder.id) cancelEditingOrder()
-        setCancellingOrder(null)
-        setCancelReason('')
-        setProcessing(false)
-        if (r.ok && !r.queued) loadOpenOrders()
-    }
-
-    // ── Send to Kitchen (new or add to existing) ──
-
-    const handleSendToKitchen = async () => {
-        if (orderItems.length === 0) return
-        setProcessing(true)
-        const userId = await getUserId()
-        if (!userId) { setProcessing(false); return }
-
-        if (editingOrderId) {
-            // Agregar productos a una orden existente. Si ya estaba Pagada, vuelve a Abierta.
-            const currentOrder = openOrders.find(o => o.id === editingOrderId)
-            // Si cambiaron datos del pedido al retomar y no tocaron "Guardar cambios", se guardan aquí.
-            if (editDraft?.error) { showToast(editDraft.error, 'error'); setProcessing(false); return }
+        try {
+            const order = editingOrder
             if (editingDetailsChanged && editDraft) {
-                const d = await commit({ kind: 'details', orderId: editingOrderId, patch: editDraft.patch, base: currentOrder ? baseOf(currentOrder, editDraft.patch) : undefined })
-                if (!d.ok) { setProcessing(false); return }
+                await commit({ kind: 'details', orderId: order.id, patch: editDraft.patch, base: baseOf(order, editDraft.patch) })
             }
-            const r = await commit({
-                kind: 'add_items', orderId: editingOrderId, items: itemRows(editingOrderId),
-                reopen: currentOrder?.status === 'PAID',
-            })
-            if (!r.ok) { setProcessing(false); return }
-            cancelEditingOrder()
-        } else {
-            // Orden nueva abierta
-            const customer = customerFields()
-            if (!customer) { setProcessing(false); return }
-            if (!(await limitAllows())) { setProcessing(false); return }
-            const orderId = newId()
-            const r = await commit({
-                kind: 'create', localFolio: '',
-                order: {
-                    id: orderId, business_id: businessId, branch_id: branchId, status: 'OPEN',
-                    service_type: serviceType,
-                    table_number: tableNumber.trim() || null,
-                    ...customer,
-                    subtotal_snapshot: subtotal, discount_amount: 0, discount_reason: null, total_snapshot: total,
-                    created_by: userId, created_at: new Date().toISOString(),
-                },
-                items: itemRows(orderId),
-                payment: null,
-            })
-            if (!r.ok) { setProcessing(false); return }
-            void rememberCustomerLocal(businessId, { name: customer.customer_name, phone: customer.customer_phone, address: customer.delivery_address, reference: customer.delivery_reference })
-            // No se imprime solo: el ticket (NO PAGADO, con dirección y cambio) sale cuando se toca
-            // el botón de imprimir de la tarjeta.
-            setOrderItems([]); setTableNumber(''); setCustomerPhone(''); resetDeliveryFields(); setServiceType(defaultServiceType)
+            if (itemsChanged && diff) {
+                const base: Record<string, number> = {}
+                for (const l of editing.original) base[l.sent!.id] = l.sent!.quantity
+                await commit({
+                    kind: 'edit', orderId: order.id, at: new Date().toISOString(),
+                    edit: {
+                        // El mismo id mientras sea el mismo intento: repetir no duplica.
+                        id: editIdRef.current, order_id: order.id, base,
+                        add: rows(diff.add, order.id),
+                        remove: diff.remove.map(({ item_id, quantity }) => ({ item_id, quantity })),
+                        notes: diff.notes.map(({ item_id, notes }) => ({ item_id, notes })),
+                        refunds: toReturn > 0 && refundMethod && cashRegister
+                            ? [{ id: newId(), method: refundMethod, amount: toReturn, cash_register_id: cashRegister.id }] : [],
+                        reason,
+                    },
+                })
+            }
+            return true
+        } catch {
+            showToast('No se pudo guardar en este equipo. Intenta de nuevo.', 'error')
+            return false
+        } finally {
+            busyRef.current = false
+            setProcessing(false)
         }
-        setProcessing(false)
-        loadOpenOrders()
-        // Queda lista para la siguiente venta; la cuenta está en «Cuentas».
-        showToast(kitchenEnabled ? 'Enviado a cocina' : 'Cuenta guardada')
-        setMobileTab('catalog')
-        setView('sell')
     }
 
-    // ── Payment (direct or for open order) ──
+    /** «Guardar cambios». Si se quita algo o hay que devolver dinero, primero se confirma. */
+    const submitEdit = async (then: 'pay' | 'done', reason: string | null = null, refundMethod: PaymentMethod | null = null, confirmed = false) => {
+        if (!editing || !editingOrder) return
+        if (editBlocked) { showToast(editBlocked, 'error'); return }
+        if (!confirmed && diff && (diff.remove.length > 0 || toReturn > 0)) { setConfirmEdit(then); return }
+        const orderId = editing.id
+        const due = toCharge
+        const giveBack = toReturn
+        if (!(await saveEdit(reason, refundMethod))) return
+        cancelEditingOrder()
+        setView('accounts')
+        if (then === 'pay' && due > 0) openPaymentFor(orderId, 'cash')
+        if (giveBack > 0) setReturned({ amount: giveBack, method: refundMethod || 'cash' })
+        void loadOpenOrders()
+    }
+
+    // ── Abrir turno sin salir del cobro ──
+    const openShift = async (amount: number): Promise<void> => {
+        const uid = await getUserId()
+        if (!uid || !businessId) return
+        const register = { id: newId(), business_id: businessId, branch_id: branchId, opened_by: uid, opened_at: new Date().toISOString(), opening_amount: amount, status: 'open' as const }
+        await commit({ kind: 'open_register', register })
+        setCashRegister(register as unknown as CashRegister)
+    }
+
+    // ── Crear la orden (cobrada o no) ──
+
+    const createOrder = async (tender: { method: PaymentMethod; amount: number; received: number | null; reference: string } | null) => {
+        if (!orderItems.length) return null
+        if (discountAmount > 0 && !discountReason.trim()) { showToast('Ingresa el motivo del descuento', 'error'); return null }
+        const customerData = customerFields()
+        if (!customerData) return null
+        if (!(await limitAllows())) return null
+        const userId = await getUserId()
+        if (!userId) return null
+        const at = new Date().toISOString()
+        const orderId = newId()
+        const number = nextCallNumber(openOrders, lastIssued())
+        const payment: PaymentRow | null = tender && cashRegister && tender.amount > 0 ? {
+            id: newId(), order_id: orderId, business_id: businessId, cash_register_id: cashRegister.id, amount: tender.amount,
+            method: tender.method, status: 'paid', paid_at: at, created_by: userId,
+            cash_received: tender.received, reference: tender.reference.trim() || null,
+        } : null
+        // Con monitor de cocina lo pagado entra preparándose; en mostrador sin cocina ya está listo.
+        const status = !payment ? 'OPEN'
+            : operationMode === 'counter' ? 'READY' : kitchenEnabled ? 'IN_PREP' : 'OPEN'
+        const label = tableNumber.trim()
+        const r = await commit({
+            kind: 'create', localFolio: '',
+            order: {
+                id: orderId, business_id: businessId, branch_id: branchId, status, service_type: serviceType,
+                table_number: label || null, ...customerData,
+                subtotal_snapshot: subtotal, discount_amount: round2(discountAmount), discount_reason: discountReason.trim() || null,
+                discount_percent: discountType === 'percent' && discountAmount > 0 ? Math.min(100, parseFloat(discountValue) || 0) : null,
+                total_snapshot: total, created_by: userId, created_at: at,
+                call_number: number, tracks_prep: true, queue_at: at,
+            },
+            items: rows(orderItems, orderId),
+            payment,
+        })
+        rememberNumber(number)
+        void rememberCustomerLocal(businessId, { name: customerData.customer_name, phone: customerData.customer_phone, address: customerData.delivery_address, reference: customerData.delivery_reference })
+        return { orderId, folio: r.folio || '', number, label, at }
+    }
+
+    /** Guardar sin cobrar (a cocina / paga al recoger). */
+    const handleSendToKitchen = async () => {
+        if (busyRef.current || !orderItems.length || editing) return
+        busyRef.current = true
+        setProcessing(true)
+        try {
+            const r = await createOrder(null)
+            if (r) {
+                restore(null)
+                setMobileTab('catalog')
+                setView('accounts')
+                void loadOpenOrders()
+            }
+        } finally {
+            busyRef.current = false
+            setProcessing(false)
+        }
+    }
+
+    // ── Cobrar ──
+
+    const openPayment = (method: PaymentMethod = 'cash') => {
+        if (editing || !orderItems.length) return
+        setPaymentMethod(method)
+        setPayTarget({ type: 'draft' })
+    }
+    const openPaymentFor = (orderId: string, method: PaymentMethod = 'cash') => {
+        setPaymentMethod(method)
+        setPayTarget({ type: 'order', id: orderId })
+    }
+    const closePayment = () => setPayTarget(null)
+
+    const payingOrder = payTarget?.type === 'order' ? openOrders.find((o) => o.id === payTarget.id) ?? null : null
+    const payingTotal = payTarget?.type === 'order' ? (payingOrder ? balanceOf(payingOrder) : 0) : total
+
+    /** `amount`: lo que se cobra ahora (puede ser una parte). `expected`: el saldo que estaba en pantalla. */
+    const handlePayment = async (method: PaymentMethod, amount: number, received: number | null, reference: string, expected: number) => {
+        if (busyRef.current || !payTarget) return
+        if (!cashRegister) { showToast('Abre tu turno antes de cobrar', 'error'); return }
+        if (cents(expected) !== cents(payingTotal)) { showToast('El total cambió. Revisa el importe.', 'error'); return }
+        if (!(amount > 0) || cents(amount) > cents(payingTotal)) { showToast('Revisa el importe a cobrar', 'error'); return }
+        if (method === 'cash' && received !== null && cents(received) < cents(amount)) { showToast('El monto recibido debe ser igual o mayor', 'error'); return }
+        busyRef.current = true
+        setProcessing(true)
+        try {
+            const change = received !== null ? (cents(received) - cents(amount)) / 100 : 0
+            if (payTarget.type === 'order') {
+                const order = payingOrder
+                const userId = await getUserId()
+                if (!order || !userId) return
+                await commit({
+                    kind: 'pay', orderId: order.id, tracks: !!order.tracks_prep,
+                    payment: {
+                        id: newId(), order_id: order.id, business_id: businessId, cash_register_id: cashRegister.id, amount,
+                        method, status: 'paid', paid_at: new Date().toISOString(), created_by: userId,
+                        cash_received: received, reference: reference.trim() || null,
+                    },
+                })
+                setPrintArmed(false)
+                // No se imprime solo: se muestra el cambio y se pregunta.
+                if (change > 0 || (isOnline() && printEnabled)) {
+                    setPrintPrompt({ order, cash: received !== null ? { received, change } : undefined })
+                }
+                setPayTarget(null)
+            } else {
+                const items = [...orderItems]
+                const sale = { subtotal, discountAmount, discountReason: discountReason.trim(), total, serviceType }
+                const r = await createOrder({ method, amount, received, reference })
+                if (!r) return
+                setCompletedOrder({
+                    folio: r.folio, orderId: r.orderId, items, ...sale, paymentMethod: method, date: r.at,
+                    cashReceived: method === 'cash' && received !== null && change > 0 ? received : undefined,
+                    changeAmount: method === 'cash' ? change : undefined,
+                    charged: amount, number: r.number, who: r.label,
+                })
+                setPrintArmed(false)
+                setShowConfirmation(true)
+                setPayTarget(null)
+                restore(null)
+                setMobileTab('catalog')
+            }
+            void loadOpenOrders()
+        } finally {
+            busyRef.current = false
+            setProcessing(false)
+        }
+    }
+
+    // ── Preparar, entregar y adelantar ──
+
+    const once = async (fn: () => Promise<void>) => {
+        if (busyRef.current) return
+        busyRef.current = true
+        try { await fn(); void loadOpenOrders() } finally { busyRef.current = false }
+    }
+    const setStatus = (o: OpenOrder, from: string[], to: 'OPEN' | 'READY' | 'DELIVERED') =>
+        commit({ kind: 'status', orderId: o.id, from, to, at: new Date().toISOString(), dispatch: to === 'DELIVERED' && o.service_type === 'delivery' })
+    const markReady = (o: OpenOrder) => once(async () => {
+        await setStatus(o, ['OPEN', 'IN_PREP', 'PAID'], 'READY')
+        toastApi.show(`${whoOf(o)} listo`, { tone: 'info', duration: 5000, action: { label: 'Deshacer', onClick: () => void once(async () => { await setStatus(o, ['READY'], 'OPEN') }) } })
+    })
+    const deliver = (o: OpenOrder) => once(async () => { await setStatus(o, ['READY', 'DELIVERED'], 'DELIVERED') })
+    const moveFirst = (o: OpenOrder, first: OpenOrder) => once(async () => {
+        await commit({ kind: 'queue_swap', orderId: o.id, at: arrivedAt(o), otherId: first.id, otherAt: arrivedAt(first) })
+    })
+
+    // ── Cancelar un pedido (pagado o no) ──
+    const openCancel = (o: OpenOrder) => { setCancellingOrder(o); setCancelReason('') }
+    /** `give`: qué hacer con lo pagado: devolverlo por un medio, o conservarlo. */
+    const handleCancelOrder = async (give: PaymentMethod | 'keep' | null) => {
+        const o = cancellingOrder
+        const reason = cancelReason.trim()
+        if (!o || !reason || busyRef.current) return
+        const paid = o.paid
+        if (paid > 0 && !give) return
+        if (paid > 0 && give !== 'keep' && !cashRegister) { showToast('Abre tu turno para devolver dinero', 'error'); return }
+        busyRef.current = true
+        setProcessing(true)
+        try {
+            const base: Record<string, number> = {}
+            for (const i of o.items) if (i.id) base[i.id] = i.quantity
+            await commit({
+                kind: 'edit', orderId: o.id, at: new Date().toISOString(),
+                edit: {
+                    id: newId(), order_id: o.id, base, add: [], remove: [], notes: [], reason, cancel: true,
+                    keep_money: give === 'keep',
+                    refunds: paid > 0 && give && give !== 'keep' ? [{ id: newId(), method: give, amount: paid, cash_register_id: cashRegister!.id }] : [],
+                },
+            })
+            if (editing?.id === o.id) cancelEditingOrder()
+            setCancellingOrder(null)
+            setCancelReason('')
+            if (paid > 0 && give && give !== 'keep') setReturned({ amount: paid, method: give })
+            void loadOpenOrders()
+        } finally {
+            busyRef.current = false
+            setProcessing(false)
+        }
+    }
 
     const handleFinalizeOrder = async (order: OpenOrder) => {
         setProcessing(true)
@@ -792,145 +1048,6 @@ export function usePosController() {
         setTimeout(() => { window.print() }, 150)
     }
 
-    const handleOpenPaymentForOrder = async (order: OpenOrder) => {
-        // Lo ya pagado viene con la cuenta (se mantiene al día en vivo): el cobro abre al instante.
-        const paidSoFar = order.paid
-
-        // Cobrar no debe tirar lo capturado y aún no enviado.
-        if (orderItems.length > 0) {
-            showToast('Hay productos sin enviar: envíalos o quítalos antes de cobrar', 'error')
-            return
-        }
-
-        // Check if already fully paid
-        if (isPaidOrder(order)) {
-            // Already fully paid — just mark as PAID if not already
-            if (order.status !== 'PAID') {
-                const r = await commit({ kind: 'pay', orderId: order.id, payment: null })
-                if (!r.ok) return
-                if (!r.queued) loadOpenOrders()
-            }
-            showToast(`${order.table_number || order.folio} ya está pagada`, 'error')
-            return
-        }
-
-        setAlreadyPaidAmount(paidSoFar)
-        setPayingOpenOrderId(order.id)
-        setEditingOrderId(order.id)
-        setEditingOrderLabel(order.table_number || order.folio)
-        setEditingOrderItems(order.items)
-        setOrderItems([])
-        // Pedido por teléfono con "paga con": el repartidor trae ese billete → se precarga.
-        setCashReceived(order.pay_with ? String(Number(order.pay_with)) : '')
-        setPaymentMethod('cash')
-        setShowPaymentModal(true)
-    }
-
-    const payingRef = useRef(false)
-    const handlePayment = async () => {
-        if (payingRef.current) return
-        payingRef.current = true
-        try { await handlePaymentNow() } finally { payingRef.current = false }
-    }
-    const handlePaymentNow = async () => {
-        if (!cashRegister) { showToast('Debes abrir caja antes de cobrar', 'error'); return }
-
-        // Validate cash amount when paying with cash
-        if (paymentMethod === 'cash') {
-            const received = cashReceived ? parseFloat(cashReceived) || 0 : payingTotal
-            if (received < payingTotal) {
-                showToast('El monto recibido debe ser igual o mayor al total', 'error')
-                return
-            }
-        }
-
-        // If paying an open order
-        if (payingOpenOrderId) {
-            setProcessing(true)
-            const userId = await getUserId()
-            if (!userId) { setProcessing(false); return }
-            const order = openOrders.find(o => o.id === payingOpenOrderId)
-            if (!order) { setProcessing(false); return }
-            // Solo se cobra lo que falta
-            const remaining = round2(orderTotalOf(order) - alreadyPaidAmount)
-            const payment: PaymentRow | null = remaining > 0 ? {
-                id: newId(), order_id: payingOpenOrderId, business_id: businessId,
-                cash_register_id: cashRegister.id, amount: remaining,
-                method: paymentMethod, status: 'paid',
-                paid_at: new Date().toISOString(), created_by: userId,
-            } : null
-            const r = await commit({ kind: 'pay', orderId: payingOpenOrderId, payment })
-            if (!r.ok) { setProcessing(false); return }
-            // No se imprime solo: se pregunta (Imprimir / No) para decidir rápido.
-            // Sin internet o con la impresión apagada no hay impresión: no se pregunta.
-            if (isOnline() && printEnabled) {
-                const received = paymentMethod === 'cash' ? parseFloat(cashReceived) || undefined : undefined
-                setPrintArmed(false)
-                setPrintPrompt({
-                    order,
-                    cash: received ? { received, change: Math.max(0, received - payingTotal) } : undefined,
-                })
-            }
-            setShowPaymentModal(false)
-            cancelEditingOrder()
-            setProcessing(false)
-            if (!r.queued) loadOpenOrders()
-            return
-        }
-
-        // Venta directa (orden nueva cobrada al momento)
-        if (orderItems.length === 0) return
-        if (discountAmount > 0 && !discountReason.trim()) {
-            showToast('Ingresa el motivo del descuento', 'error'); return
-        }
-        const customer = customerFields()
-        if (!customer) return
-        setProcessing(true)
-        if (!(await limitAllows())) { setProcessing(false); return }
-        const userId = await getUserId()
-        if (!userId) { setProcessing(false); return }
-        const initialStatus = operationMode === 'restaurant' ? 'IN_PREP' : 'READY'
-        const orderId = newId()
-        const now = new Date().toISOString()
-        const r = await commit({
-            kind: 'create', localFolio: '',
-            order: {
-                id: orderId, business_id: businessId, branch_id: branchId, status: initialStatus,
-                service_type: serviceType, table_number: null,
-                ...customer,
-                subtotal_snapshot: subtotal,
-                discount_amount: discountAmount,
-                discount_reason: discountReason.trim() || null,
-                total_snapshot: total, created_by: userId, created_at: now,
-            },
-            items: itemRows(orderId),
-            payment: {
-                id: newId(), order_id: orderId, business_id: businessId,
-                cash_register_id: cashRegister.id, amount: round2(total),
-                method: paymentMethod, status: 'paid', paid_at: now, created_by: userId,
-            },
-        })
-        if (!r.ok) { setProcessing(false); loadOpenOrders(); return }
-        void rememberCustomerLocal(businessId, { name: customer.customer_name, phone: customer.customer_phone, address: customer.delivery_address, reference: customer.delivery_reference })
-        const folio = r.folio || ''
-        const order = { id: orderId }
-        setCompletedOrder({
-            folio, orderId: order.id, items: [...orderItems], subtotal,
-            discountAmount, discountReason: discountReason.trim(), total,
-            paymentMethod, serviceType, date: new Date().toISOString(),
-            cashReceived: paymentMethod === 'cash' ? parseFloat(cashReceived) || undefined : undefined,
-            changeAmount: paymentMethod === 'cash' ? changeAmount : undefined,
-        })
-        // No se imprime solo: "Venta completada" pregunta (Imprimir ticket / No, nueva venta).
-        setPrintArmed(false)
-        setShowConfirmation(true)
-        setOrderItems([]); setShowPaymentModal(false); setProcessing(false)
-        setTableNumber(''); setCustomerPhone(''); resetDeliveryFields()
-        setDiscountValue(''); setDiscountReason(''); setDiscountType('percent')
-        setCashReceived(''); setShowDiscountSection(false)
-        if (!r.queued) loadOpenOrders()
-    }
-
     /** "Imprimir: Sí/No". Al apagar se avisa que se cancelan los tickets en espera. */
     const canTogglePrint = branchPrints && (ctxRole === 'OWNER' || ctxRole === 'ADMIN' || ctxRole === 'CASHIER')
     const togglePrinting = async () => {
@@ -952,64 +1069,28 @@ export function usePosController() {
         setPrintEnabled(r.enabled)
     }
 
-    const actionsRef = useRef<OrderCardActions | null>(null)
-    useEffect(() => {
-        actionsRef.current = {
-            retomar: handleRetomar, dispatch: handleDispatch, finalize: handleFinalizeOrder, pay: handleOpenPaymentForOrder,
-            whatsapp: (o) => setWaMenuOrder(o), print: handleReprintFromSidebar,
-            cancel: (o) => { setCancellingOrder(o); setCancelReason('') },
-            pickup: (o) => { markWaSeen(o); setPickupOrder(o) },
-        }
-    })
-    const cardActions = useMemo<OrderCardActions>(() => ({
-        retomar: (o) => actionsRef.current?.retomar(o),
-        dispatch: (o) => actionsRef.current?.dispatch(o),
-        finalize: (o) => actionsRef.current?.finalize(o),
-        pay: (o) => actionsRef.current?.pay(o),
-        whatsapp: (o) => actionsRef.current?.whatsapp(o),
-        print: (o) => actionsRef.current?.print(o),
-        cancel: (o) => actionsRef.current?.cancel(o),
-        pickup: (o) => actionsRef.current?.pickup(o),
-    }), [])
-
-
-    // Totales de la cuenta que se está cobrando o editando
-    const payingOrder = payingOpenOrderId ? openOrders.find(o => o.id === payingOpenOrderId) : null
-    const payingTotal = payingOrder ? round2(orderTotalOf(payingOrder) - alreadyPaidAmount) : total
-    const editingBase = editingOrderId ? orderTotalOf({ items: editingOrderItems, discount_amount: editingOrder?.discount_amount }) : 0
-
-    const openPayment = () => {
-        if (editingOrderId) { const o = openOrders.find(x => x.id === editingOrderId); if (o) void handleOpenPaymentForOrder(o); return }
-        if (!orderItems.length) return
-        setCashReceived('')
-        setShowPaymentModal(true)
-    }
-    const closePayment = () => {
-        setShowPaymentModal(false)
-        // Si se abrió desde una tarjeta, se suelta la cuenta sin cambiarla.
-        if (payingOpenOrderId) cancelEditingOrder()
-    }
-
     return {
-        supabase, businessId, branchId, branch, branchCount, dineInEnabled, ctxRole, canCancel, canDiscount,
-        commit, itemRows, customerFields, limitAllows, getUserId, permissionOverrides,
+        supabase, businessId, branchId, branch, branchCount, dineInEnabled, ctxRole, canCancel, canDiscount, canRefund, canPrepare,
         loading, noOfflineData, loadData, cashRegister, categories, products, filteredProducts, selectedCategory, setSelectedCategory,
         productSearch, setProductSearch, searchRef, searchTerm, qtyInOrder, extrasFor, ticketCategory,
-        kitchenEnabled, businessName, printAgentConfigured, printEnabled, togglingPrint, canPrint, canTogglePrint, togglePrinting,
+        kitchenEnabled, operationMode, businessName, printAgentConfigured, printEnabled, togglingPrint, canPrint, canTogglePrint, togglePrinting,
         printPrompt, setPrintPrompt, printArmed, online,
-        customer, orderItems, setOrderItems, itemCount, subtotal, total, discountAmount, changeAmount,
-        editingOrderId, editingOrderLabel, editingOrderItems, editingOrder, editDraft, editingDetailsChanged, editingBase,
+        customer, orderItems, setOrderItems, itemCount, subtotal, total, discountAmount,
+        editing, editingOrderId: editing?.id ?? null, editingOrderLabel: editing?.label ?? '', editingOrder, editStale, diff, itemsChanged,
+        editingDetailsChanged, paidSoFar, toReturn, toCharge, prepared, editBlocked, startEdit, editById, cancelEditingOrder, submitEdit,
+        confirmEdit, setConfirmEdit, returned, setReturned,
         quickAddProduct, openCustomizeModal, confirmAddProduct, showCustomizeModal, setShowCustomizeModal, customizingProduct,
         customQuantity, setCustomQuantity, customNotes, setCustomNotes, customExtraIds, setCustomExtraIds,
         updateQuantity, lineEdit, setLineEdit, lineBeingEdited, openLineEditor, saveLineEdit, splitLineEdit, removeLineEdit,
         showVoice, setShowVoice, applyVoiceOrder, waMenuOrder, setWaMenuOrder, handleResendSummary,
-        handleSaveOrderDetails, cancelEditingOrder, handleSendToKitchen, openPayment, closePayment,
-        showPaymentModal, paymentMethod, setPaymentMethod, processing, serviceType, setServiceType,
+        handleSendToKitchen, openPayment, openPaymentFor, closePayment, payTarget, openShift,
+        paymentMethod, setPaymentMethod, processing, serviceType, setServiceType,
         discountType, setDiscountType, discountValue, setDiscountValue, discountReason, setDiscountReason,
-        showDiscountSection, setShowDiscountSection, cashReceived, setCashReceived, payingOpenOrderId, payingOrder, payingTotal, alreadyPaidAmount,
+        showDiscountSection, setShowDiscountSection, payingOrder, payingTotal,
         handlePayment, showConfirmation, setShowConfirmation, completedOrder, setCompletedOrder, reprintOrder, reprintInBrowser, sendTicketToPrinter,
-        openOrders, loadingOpenOrders, loadOpenOrders, realtimeStatus, slaTick, resendingId, sentId, cardActions,
-        cancellingOrder, setCancellingOrder, cancelReason, setCancelReason, handleCancelOrder,
+        handleDispatch, handleFinalizeOrder, handleReprintFromSidebar, markReady, deliver, moveFirst, markWaSeen,
+        openOrders, loadingOpenOrders, loadOpenOrders, realtimeStatus, slaTick, resendingId, sentId,
+        cancellingOrder, setCancellingOrder, cancelReason, setCancelReason, openCancel, handleCancelOrder,
         pickupPoints, pickupOrder, setPickupOrder, pickupSending, sendPickup,
         limitInfo, showLimitModal, setShowLimitModal, view, setView, mobileTab, setMobileTab,
     }

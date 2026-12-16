@@ -1,6 +1,6 @@
 // Tipos y funciones puras del punto de venta (sin React).
 import type { Product, Category, CashRegister, PaymentMethod, ProductExtra } from '@/lib/types'
-import type { LocalOrder, LocalOrderItem, LocalPayment, OrderDetailsPatch } from '@/lib/offline/pos-ops'
+import type { LocalEdit, LocalOrder, LocalOrderItem, LocalPayment, OrderDetailsPatch } from '@/lib/offline/pos-ops'
 import { normalizePhone } from '@/lib/whatsapp/phone'
 
 // ── Types ──
@@ -15,6 +15,8 @@ export interface OrderItem {
     quantity: number
     notes?: string
     extras?: ItemExtra[]
+    /** Renglón que ya está guardado en el pedido que se modifica, tal como estaba. */
+    sent?: { id: string; quantity: number; price: number; notes: string }
 }
 
 /** Precio de UNA unidad: producto + extras. */
@@ -22,6 +24,59 @@ export const unitPrice = (i: OrderItem) => i.product.price + (i.extras || []).re
 /** Notas que viajan a cocina, ticket y reportes: extras primero ("+ Extra queso") y luego las notas escritas. */
 export const composeNotes = (i: OrderItem): string | undefined =>
     [(i.extras || []).map(e => `+ ${e.name}`).join(', '), i.notes].filter(Boolean).join(' · ') || undefined
+/** Lo ya guardado, como líneas editables. Conserva el precio que tenía aunque la carta haya cambiado. */
+export function linesFromOrder(o: OpenOrder, products: Product[], extrasFor: (p: Product) => ProductExtra[]): OrderItem[] {
+    return o.items.map((i, k) => {
+        const found = products.find((p) => p.id === i.product_id)
+        const catalog = found ? extrasFor(found) : []
+        const parts = (i.notes || '').split(' · ').filter(Boolean)
+        let extras: ItemExtra[] = []
+        if (parts.length && parts[0].indexOf('+ ') === 0) {
+            const names = parts[0].split(', ').map((n) => n.replace(/^\+ /, ''))
+            const hit = names.map((n) => catalog.find((e) => e.name === n))
+            if (hit.every(Boolean)) {
+                extras = (hit as ProductExtra[]).map((e) => ({ id: e.id, name: e.name, price: e.price }))
+                parts.shift()
+            }
+        }
+        const price = Number(i.price_snapshot)
+        const base = round2(price - extras.reduce((s, e) => s + e.price, 0))
+        const product = { ...(found || { id: i.product_id || `gone-${k}`, category_id: null }), name: i.name_snapshot, price: base } as Product
+        const line: OrderItem = { lineId: i.id || `line-${k}`, product, quantity: i.quantity, notes: parts.join(' · ') || undefined, extras: extras.length ? extras : undefined }
+        line.sent = { id: i.id || '', quantity: i.quantity, price, notes: composeNotes(line) || '' }
+        return line
+    })
+}
+
+export type LineDiff = {
+    /** Líneas nuevas (o renglones que cambiaron de precio): se agregan completas. */
+    add: OrderItem[]
+    remove: { item_id: string; quantity: number; name: string }[]
+    notes: { item_id: string; notes: string; name: string }[]
+}
+
+/** Qué hay que quitar, agregar y anotar para que el pedido quede como está en pantalla. */
+export function diffLines(original: OrderItem[], lines: OrderItem[]): LineDiff {
+    const d: LineDiff = { add: [], remove: [], notes: [] }
+    const now = new Map(lines.filter((l) => l.sent).map((l) => [l.sent!.id, l] as const))
+    for (const o of original) {
+        const sent = o.sent!
+        const l = now.get(sent.id)
+        if (!l) { d.remove.push({ item_id: sent.id, quantity: sent.quantity, name: o.product.name }); continue }
+        if (Math.abs(unitPrice(l) - sent.price) > 0.004) {
+            d.remove.push({ item_id: sent.id, quantity: sent.quantity, name: o.product.name })
+            d.add.push(l)
+            continue
+        }
+        const notes = composeNotes(l) || ''
+        if (l.quantity < sent.quantity) d.remove.push({ item_id: sent.id, quantity: sent.quantity - l.quantity, name: o.product.name })
+        else if (l.quantity > sent.quantity) d.add.push({ ...l, quantity: l.quantity - sent.quantity, sent: undefined })
+        if (notes !== sent.notes) d.notes.push({ item_id: sent.id, notes, name: o.product.name })
+    }
+    return { ...d, add: d.add.concat(lines.filter((l) => !l.sent)) }
+}
+export const hasChanges = (d: LineDiff) => d.add.length + d.remove.length + d.notes.length > 0
+
 export const sameExtras = (a?: ItemExtra[], b?: ItemExtra[]) => (a?.length || 0) === 0 && (b?.length || 0) === 0
 
 export type OpenOrderItem = LocalOrderItem
@@ -59,10 +114,13 @@ export interface CompletedOrder {
     date: string
     cashReceived?: number
     changeAmount?: number
+    /** Lo cobrado ahora (menos que el total si fue solo una parte). */
+    charged: number
+    number: number
+    who: string
 }
 
 export type ServiceType = 'dine_in' | 'takeaway' | 'delivery'
-export type MobileTab = 'catalog' | 'builder' | 'open-orders'
 export type RealtimeStatus = 'live' | 'connecting' | 'error'
 
 export const OPEN_STATUSES = ['OPEN', 'IN_PREP', 'READY', 'PAID']
@@ -133,12 +191,14 @@ export type BaseData = {
 export type ServerOrder = Omit<OpenOrder, 'items' | 'paid' | 'paymentIds' | 'payments'> & {
     order_items: OpenOrderItem[] | null
     payments: (LocalPayment & { status: string; deleted_at: string | null })[] | null
+    order_edits?: LocalEdit[] | null
 }
 
-export const toLocalOrder = ({ order_items, payments, ...o }: ServerOrder): OpenOrder => {
+export const toLocalOrder = ({ order_items, payments, order_edits, ...o }: ServerOrder): OpenOrder => {
     const paid = (payments || []).filter(p => p.status === 'paid' && !p.deleted_at)
     return {
-        ...o, items: order_items || [], paid: round2(paid.reduce((t, p) => t + Number(p.amount), 0)), paymentIds: paid.map(p => p.id),
+        ...o, items: order_items || [],
+        edits: (order_edits || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)), paid: round2(paid.reduce((t, p) => t + Number(p.amount), 0)), paymentIds: paid.map(p => p.id),
         payments: paid.map(({ id, amount, method, paid_at, cash_received, reference }) => ({ id, amount: Number(amount), method, paid_at, cash_received, reference })),
     }
 }

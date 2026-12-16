@@ -7,7 +7,6 @@ import { Icon } from '@/components/ui/Icon'
 import { FormField, Input, QuantityControl, Checkbox } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { Button } from '@/components/ui/Button'
-import { InlineAlert } from '@/components/ui/Feedback'
 import { LimitReachedModal } from '@/components/LimitReachedModal'
 import { formatPhone } from '@/lib/whatsapp/phone'
 import { recentAddresses } from './model'
@@ -18,7 +17,7 @@ const VoiceOrderModal = dynamic(() => import('./VoiceOrder').then((m) => m.Voice
 
 export function PosDialogs({ pos }: { pos: PosController }) {
     const {
-        pickupOrder, setPickupOrder, pickupPoints, pickupSending, sendPickup, showCustomizeModal, customizingProduct, setShowCustomizeModal, confirmAddProduct, extrasFor, customExtraIds, customQuantity, setCustomQuantity, setCustomExtraIds, customNotes, setCustomNotes, lineEdit, lineBeingEdited, setLineEdit, saveLineEdit, splitLineEdit, removeLineEdit, showLimitModal, setShowLimitModal, limitInfo, ctxRole, showVoice, setShowVoice, products, categories, serviceType, dineInEnabled, applyVoiceOrder, customer, waMenuOrder, setWaMenuOrder, handleResendSummary, cancellingOrder, setCancellingOrder, cancelReason, setCancelReason, handleCancelOrder, processing,
+        pickupOrder, setPickupOrder, pickupPoints, pickupSending, sendPickup, showCustomizeModal, customizingProduct, setShowCustomizeModal, confirmAddProduct, extrasFor, customExtraIds, customQuantity, setCustomQuantity, setCustomExtraIds, customNotes, setCustomNotes, lineEdit, lineBeingEdited, setLineEdit, saveLineEdit, splitLineEdit, removeLineEdit, showLimitModal, setShowLimitModal, limitInfo, ctxRole, showVoice, setShowVoice, products, categories, serviceType, dineInEnabled, applyVoiceOrder, customer, waMenuOrder, setWaMenuOrder, handleResendSummary,
     } = pos
     return (
         <>
@@ -124,7 +123,7 @@ export function PosDialogs({ pos }: { pos: PosController }) {
                             </Button>
                         )}
                         <Button type="button" variant="danger-tinted" block onClick={removeLineEdit}>
-                            Quitar de la orden
+                            Quitar del pedido
                         </Button>
                         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
                     </form>
@@ -224,29 +223,6 @@ export function PosDialogs({ pos }: { pos: PosController }) {
                 )}
             </Modal>
 
-            {/* Cancel order confirmation */}
-            <Modal
-                open={!!cancellingOrder}
-                onClose={() => setCancellingOrder(null)}
-                title="Cancelar orden"
-                description={cancellingOrder ? `${cancellingOrder.table_number || `#${cancellingOrder.folio}`} · ${cancellingOrder.items.length} ${cancellingOrder.items.length === 1 ? 'producto' : 'productos'} · $${cancellingOrder.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0).toFixed(2)}` : undefined}
-                size="sm"
-                critical
-                footer={
-                    <>
-                        <Button variant="secondary" onClick={() => setCancellingOrder(null)}>No, volver</Button>
-                        <Button variant="danger" onClick={handleCancelOrder} loading={processing} disabled={!cancelReason.trim()}>Sí, cancelar orden</Button>
-                    </>
-                }
-            >
-                <form className="ui-form" onSubmit={(e) => { e.preventDefault(); if (cancelReason.trim() && !processing) handleCancelOrder() }}>
-                    <InlineAlert tone="warning">La orden se cancela y queda registrada en auditoría. No se puede deshacer.</InlineAlert>
-                    <FormField label="Motivo de la cancelación" htmlFor="pos-cancel-reason">
-                        <Input id="pos-cancel-reason" placeholder="Ej. el cliente canceló, error de captura" value={cancelReason} onChange={e => setCancelReason(e.target.value)} autoComplete="off" data-autofocus />
-                    </FormField>
-                    <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
-                </form>
-            </Modal>
         </>
     )
 }

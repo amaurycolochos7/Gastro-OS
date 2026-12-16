@@ -6,7 +6,7 @@ import { Page, PageHeader } from '@/components/ui/Page'
 import { Toolbar, Chips, DataTable, ListRow, ListGroup, KeyValue, SectionHeader } from '@/components/ui/Data'
 import { SearchInput, FormField, Textarea, normalizeSearch } from '@/components/ui/Field'
 import { Badge, EmptyState, LoadingState, InlineAlert, type BadgeTone } from '@/components/ui/Feedback'
-import { Button } from '@/components/ui/Button'
+import { Button, ButtonLink } from '@/components/ui/Button'
 import { Modal, Drawer } from '@/components/ui/Overlay'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
@@ -191,7 +191,7 @@ export default function OrdersPage() {
         setPayments(paymentList || [])
 
         // Derivar paidPayment
-        const paid = paymentList?.find(p => p.status === 'paid') || null
+        const paid = paymentList?.find(p => p.status === 'paid' && Number(p.amount) > 0) || null
         setPaidPayment(paid)
 
         setLoadingItems(false)
@@ -222,6 +222,8 @@ export default function OrdersPage() {
     const canRefund = !!paidPayment && (!currentCashRegister || paidPayment.cash_register_id !== currentCashRegister.id)
         && !!role && hasPermission(role, 'payment:refund', permissionOverrides)
     const canReprint = branchPrints && selectedOrder?.status !== 'CANCELLED' && paidPayment
+    // Modificar (también entregados del turno): se hace en Ventas, con devolución o cobro de la diferencia.
+    const canModify = !!selectedOrder && selectedOrder.status !== 'CANCELLED' && !!role && hasPermission(role, 'order:create', permissionOverrides)
 
     // Acción: Cancelar orden (RPC)
     const handleCancelOrder = async () => {
@@ -473,13 +475,14 @@ export default function OrdersPage() {
                 onClose={closeOrderDetail}
                 title={selectedOrder ? `Orden #${selectedOrder.folio}` : ''}
                 description={selectedOrder ? `${SERVICE_LABEL[selectedOrder.service_type] || ''} · ${formatDate(selectedOrder.created_at)}` : undefined}
-                footer={selectedOrder && (canCancel || canVoid || canRefund || canReprint) ? (
+                footer={selectedOrder && (canCancel || canVoid || canRefund || canReprint || canModify) ? (
                     <div className="order-detail__actions">
                         <div className="order-detail__danger">
                             {canCancel && <Button variant="danger-tinted" onClick={() => setShowCancelModal(true)} disabled={actionProcessing}>Cancelar orden</Button>}
                             {canVoid && <Button variant="danger-tinted" onClick={() => setShowVoidModal(true)} disabled={actionProcessing}>Anular pago</Button>}
                             {canRefund && <Button variant="danger-tinted" onClick={() => setShowRefundModal(true)} disabled={actionProcessing}>Reembolsar</Button>}
                         </div>
+                        {canModify && <ButtonLink href={`/dashboard/pos?edit=${selectedOrder.id}`} variant="secondary" leadingIcon="edit">Modificar pedido</ButtonLink>}
                         {canReprint && <Button variant="primary" leadingIcon="printer" onClick={handleReprintTicket} disabled={actionProcessing}>Reimprimir ticket</Button>}
                     </div>
                 ) : undefined}
@@ -530,7 +533,7 @@ export default function OrdersPage() {
                                             title={METHOD_LABEL[p.method] || p.method}
                                             subtitle={formatDate(p.created_at)}
                                             trailing={<Badge tone={PAYMENT_STATUS[p.status]?.tone || 'neutral'}>{PAYMENT_STATUS[p.status]?.label || p.status}</Badge>}
-                                            value={money(p.amount)}
+                                            value={Number(p.amount) < 0 ? `Devolución ${money(-Number(p.amount))}` : money(p.amount)}
                                         />
                                     ))}
                                 </ListGroup>

@@ -53,10 +53,11 @@ export type OrderRow = {
     created_at: string
     /** Número corto para llamar al cliente (lo pone el dispositivo; si falta, la base). */
     call_number?: number | null
-    /** La preparación se sigue aparte del cobro (modo Food truck). */
+    /** La preparación se sigue aparte del cobro. */
     tracks_prep?: boolean
     /** Lugar en la fila de pendientes. */
     queue_at?: string | null
+    discount_percent?: number | null
 }
 
 /** Turno de caja abierto sin internet (el id lo genera el dispositivo, así subirlo dos veces no duplica). */
@@ -104,8 +105,34 @@ export type PosOp =
     | { kind: 'dispatch'; orderId: string; at: string }
     | { kind: 'phone'; orderId: string; phone: string | null }
     | { kind: 'details'; orderId: string; patch: OrderDetailsPatch; base?: OrderDetailsPatch }
-    | { kind: 'status'; orderId: string; from: string[]; to: 'IN_PREP' | 'READY' | 'DELIVERED'; at: string; dispatch?: boolean }
+    | { kind: 'status'; orderId: string; from: string[]; to: 'OPEN' | 'IN_PREP' | 'READY' | 'DELIVERED'; at: string; dispatch?: boolean }
+    | { kind: 'edit'; orderId: string; edit: OrderEdit; at: string }
     | { kind: 'queue_swap'; orderId: string; at: string; otherId: string; otherAt: string }
+
+export type RefundRow = { id: string; method: 'cash' | 'card' | 'transfer'; amount: number; cash_register_id: string }
+
+/** Cambio a un pedido ya guardado: lo aplica `pos_edit_order` en una sola transacción (repetirlo no duplica). */
+export type OrderEdit = {
+    id: string
+    order_id: string
+    /** Renglones y cantidades que veía quien hizo el cambio: si ya son otros, no se pisa. */
+    base: Record<string, number>
+    add: ItemRow[]
+    remove: { item_id: string; quantity: number }[]
+    notes: { item_id: string; notes: string }[]
+    refunds: RefundRow[]
+    reason: string | null
+    cancel?: boolean
+    keep_money?: boolean
+}
+
+/** Lo que cambió en un pedido (lo muestra la comanda). */
+export interface LocalEdit {
+    id: string
+    added: { name: string; quantity: number; notes?: string | null; id?: string }[]
+    removed: { name: string; quantity: number; notes?: string | null; id?: string }[]
+    created_at: string
+}
 
 /** Datos de una cuenta abierta que se pueden corregir después de crearla (solo los que cambiaron). */
 export type OrderDetailsPatch = Partial<Pick<OrderRow,
@@ -185,6 +212,10 @@ export interface LocalOrder {
     queue_at?: string | null
     prep_started_at?: string | null
     ready_at?: string | null
+    /** Descuento en porcentaje (se recalcula al cambiar el pedido). */
+    discount_percent?: number | null
+    /** Cambios hechos al pedido (para la comanda). */
+    edits?: LocalEdit[]
     /** Tiene cambios hechos sin internet que aún no se suben. */
     pending?: boolean
 }
@@ -197,6 +228,13 @@ type Totals = Pick<LocalOrder, 'items' | 'discount_amount'>
 export const orderTotalOf = (o: Totals) => round2(Math.max(0, sumItems(o.items) - Number(o.discount_amount || 0)))
 /** Pago y preparación son cosas distintas: esto solo dice si ya no debe nada. */
 export const isPaidOrder = (o: Totals & Pick<LocalOrder, 'paid'>) => o.paid > 0 && o.paid >= orderTotalOf(o) - 0.005
+
+/** Total y descuento después de cambiar renglones (la misma regla que la base). */
+export function retotal(o: Pick<LocalOrder, 'discount_amount' | 'discount_percent'>, items: LocalOrderItem[]) {
+    const subtotal = round2(sumItems(items))
+    const discount = o.discount_percent ? round2(subtotal * Number(o.discount_percent) / 100) : Math.min(Number(o.discount_amount || 0), subtotal)
+    return { subtotal, discount, total: round2(Math.max(0, subtotal - discount)) }
+}
 
 const toLocalItem = (i: ItemRow): LocalOrderItem => ({
     id: i.id, name_snapshot: i.name_snapshot, quantity: i.quantity, price_snapshot: i.price_snapshot,
@@ -224,6 +262,7 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
                 paid: op.payment ? op.payment.amount : 0,
                 paymentIds: op.payment ? [op.payment.id] : [],
                 payments: op.payment ? [toLocalPayment(op.payment)] : [],
+                discount_percent: o.discount_percent,
                 call_number: o.call_number, tracks_prep: o.tracks_prep, queue_at: o.queue_at ?? o.created_at,
                 pending: true,
             }
@@ -241,6 +280,36 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
                     pending: true,
                 }
             })
+        case 'edit': {
+            const e = op.edit
+            if (e.cancel) return orders.filter((o) => o.id !== op.orderId)
+            return orders.map((o) => {
+                if (o.id !== op.orderId || (o.edits || []).some((x) => x.id === e.id)) return o
+                const taken: Record<string, number> = {}
+                for (const r of e.remove) taken[r.item_id] = (taken[r.item_id] || 0) + r.quantity
+                const removed = o.items.filter((i) => i.id && taken[i.id]).map((i) => ({ id: i.id, name: i.name_snapshot, quantity: taken[i.id!], notes: i.notes }))
+                const notes: Record<string, string> = {}
+                for (const n of e.notes) notes[n.item_id] = n.notes
+                const have = new Set(o.items.map((i) => i.id).filter(Boolean))
+                const items = o.items
+                    .map((i) => (i.id ? { ...i, quantity: i.quantity - (taken[i.id] || 0), notes: i.id in notes ? notes[i.id] || null : i.notes } : i))
+                    .filter((i) => i.quantity > 0)
+                    .concat(e.add.filter((i) => !have.has(i.id)).map(toLocalItem))
+                const t = retotal(o, items)
+                const refunds = e.refunds.filter((r) => o.paymentIds.indexOf(r.id) < 0)
+                const paid = round2(o.paid - refunds.reduce((s, r) => s + r.amount, 0))
+                const reopen = e.add.length > 0 && !!o.tracks_prep && (o.status === 'READY' || o.status === 'DELIVERED' || o.status === 'PAID' || o.status === 'CLOSED')
+                return {
+                    ...o, items, pending: true,
+                    subtotal_snapshot: t.subtotal, discount_amount: t.discount, total_snapshot: t.total,
+                    paid,
+                    paymentIds: o.paymentIds.concat(refunds.map((r) => r.id)),
+                    payments: (o.payments || []).concat(refunds.map((r) => ({ id: r.id, amount: -r.amount, method: r.method, paid_at: op.at }))),
+                    status: reopen ? 'OPEN' : o.status === 'CLOSED' && paid < t.total - 0.005 ? 'DELIVERED' : o.status === 'PAID' && paid < t.total - 0.005 ? 'OPEN' : o.status,
+                    edits: (o.edits || []).concat({ id: e.id, added: e.add.map((i) => ({ id: i.id, name: i.name_snapshot, quantity: i.quantity, notes: i.notes })), removed, created_at: op.at }),
+                }
+            })
+        }
         case 'pay':
             return orders.map((o) => {
                 if (o.id !== op.orderId) return o
@@ -407,6 +476,9 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp, late: str
             await q(supabase.from('orders').update(patch).eq('id', op.orderId).in('status', op.from))
             return {}
         }
+        case 'edit':
+            await q(supabase.rpc('pos_edit_order', { p_edit: op.edit }))
+            return {}
         case 'queue_swap': {
             const ok = await q<boolean>(supabase.rpc('pos_queue_swap', { p_a: op.orderId, p_a_at: op.at, p_b: op.otherId, p_b_at: op.otherAt }))
             return ok ? {} : { conflict: 'La fila cambió en otro equipo. Ya está actualizada; las ventas no se tocaron.' }
@@ -433,7 +505,8 @@ export function describeOp(op: PosOp): string {
         case 'dispatch': return 'Pedido en camino'
         case 'phone': return 'Teléfono de la orden'
         case 'details': return 'Datos del pedido'
-        case 'status': return op.to === 'IN_PREP' ? 'Empezar pedido' : op.to === 'READY' ? 'Pedido listo' : 'Entrega'
+        case 'edit': return op.edit.cancel ? 'Cancelación de pedido' : 'Cambio en un pedido'
+        case 'status': return op.to === 'OPEN' ? 'Deshacer «listo»' : op.to === 'IN_PREP' ? 'Empezar pedido' : op.to === 'READY' ? 'Pedido listo' : 'Entrega'
         case 'queue_swap': return 'Orden de la fila'
     }
     return 'Cambio'

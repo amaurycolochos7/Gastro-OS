@@ -33,7 +33,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         const tone = opts.tone || 'info'
         // Solo se avisa lo que requiere atención (errores y advertencias). Las confirmaciones
         // ("Cuenta abierta", "Orden cancelada"…) ya se ven en la pantalla y estorbaban abajo.
-        if (tone === 'success' || tone === 'info') return
+        if ((tone === 'success' || tone === 'info') && !opts.action) return
         const id = ++seq.current
         setItems((l) => [...l.slice(-2), { id, message, tone, action: opts.action }])
         const ms = opts.duration ?? (tone === 'error' ? 6000 : tone === 'warning' ? 5000 : 3200)

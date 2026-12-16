@@ -7,7 +7,7 @@ import { isOnline } from './net'
 import { hasPosBase, warmPosData } from './pos-base'
 
 export const MODULE_PAGES = [
-    '/dashboard/pos', '/dashboard/truck', '/dashboard', '/dashboard/orders', '/dashboard/kitchen', '/dashboard/cash',
+    '/dashboard/pos', '/dashboard', '/dashboard/orders', '/dashboard/kitchen', '/dashboard/cash',
     '/dashboard/menu', '/dashboard/menu/recipes', '/dashboard/inventory', '/dashboard/reports', '/dashboard/audit',
     '/dashboard/settings/business', '/dashboard/settings/team', '/dashboard/settings/printing',
     '/dashboard/settings/whatsapp', '/dashboard/settings/plan',

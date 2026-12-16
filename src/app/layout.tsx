@@ -16,7 +16,7 @@ import "../styles/modules/pages.css";
 import "../styles/modules/cash-close.css";
 import "../styles/modules/wa-bot.css";
 import "../styles/modules/wa-inbox.css";
-import "../styles/modules/truck.css";
+import "../styles/modules/sales.css";
 import { SessionKeeper } from "@/components/layout/SessionKeeper";
 
 // Fuentes propias autoalojadas en styles/fonts.css (sin CDN).

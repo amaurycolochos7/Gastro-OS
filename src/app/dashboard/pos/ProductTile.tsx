@@ -12,25 +12,25 @@ export const ProductTile = memo(function ProductTile({ product, inOrder, onAdd, 
     onMore: (p: Product) => void
 }) {
     return (
-        <div className={`pos-product-tile${inOrder ? ' is-in-order' : ''}`}>
+        <div className={`sv-product${inOrder ? ' is-in-order' : ''}`}>
             <button
                 type="button"
-                className="pos-product-tile__main"
+                className="sv-product__main"
                 onClick={() => onAdd(product)}
                 aria-label={`Agregar ${product.name}, $${product.price.toFixed(2)}${inOrder ? `, ${inOrder} en la orden` : ''}`}
             >
-                <span className="pos-product-tile__name">{product.name}</span>
-                <span className="pos-product-tile__price">${product.price.toFixed(2)}</span>
+                <span className="sv-product__name">{product.name}</span>
+                <span className="sv-product__price">${product.price.toFixed(2)}</span>
             </button>
-            {inOrder > 0 && <span className="pos-product-tile__qty" aria-hidden="true">{inOrder}</span>}
+            {inOrder > 0 && <span className="sv-product__qty" aria-hidden="true">{inOrder}</span>}
             <button
                 type="button"
-                className="pos-product-tile__more"
+                className="sv-product__more"
                 onClick={() => onMore(product)}
                 aria-label={`Cantidad y notas para ${product.name}`}
-                title="Cantidad y notas"
+                title="Cantidad, extras y notas"
             >
-                <Icon name="edit" size={16} />
+                <Icon name="edit" size={18} />
             </button>
         </div>
     )

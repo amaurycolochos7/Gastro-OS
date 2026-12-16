@@ -16,8 +16,6 @@ import { RequireAccess } from './RequireAccess'
 import { BranchSwitcher } from './BranchSwitcher'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { OfflineBanner } from './OfflineBanner'
-import { TruckBar, TruckNav } from './TruckBar'
-import { useTruckMode } from '@/lib/truck/mode'
 import { ROLE_LABEL, WORKSPACE_ROUTES, visibleGroups, type NavItem } from '@/lib/navigation'
 import type { Role } from '@/lib/types'
 
@@ -96,16 +94,13 @@ export function AppShell({
         return () => clearInterval(interval)
     }, [])
 
-    // Modo Food truck (preferencia de este equipo): otra estructura y otros tokens.
-    const { on: truck } = useTruckMode()
+    // Ventas y Caja usan la paleta de ventas (también en sus ventanas emergentes).
+    const sales = pathname === '/dashboard/pos' || pathname === '/dashboard/cash'
     useEffect(() => {
-        if (!truck) return
-        document.documentElement.setAttribute('data-mode', 'truck')
-        return () => document.documentElement.removeAttribute('data-mode')
-    }, [truck])
-    useEffect(() => {
-        if (truck && (pathname === '/dashboard' || pathname === '/dashboard/pos')) router.replace('/dashboard/truck')
-    }, [truck, pathname, router])
+        if (!sales) return
+        document.documentElement.setAttribute('data-sales', '')
+        return () => document.documentElement.removeAttribute('data-sales')
+    }, [sales])
 
     // El cajón móvil se cierra al navegar.
     useEffect(() => {
@@ -173,19 +168,6 @@ export function AppShell({
                 <span className="app-nav__label">{item.label}</span>
                 <span className="app-nav__short" aria-hidden="true">{item.short || item.label}</span>
             </Link>
-        )
-    }
-
-    if (truck) {
-        const station = pathname === '/dashboard/truck'
-        return (
-            <div className="app-shell is-truck">
-                {!station && <TruckBar><TruckNav onLogout={handleLogout} /></TruckBar>}
-                <main id="contenido" className={['app-main', station && 'app-main--station', workspace && 'app-main--workspace'].filter(Boolean).join(' ')}>
-                    {!station && <OfflineBanner floating={workspace} />}
-                    <RequireAccess>{children}</RequireAccess>
-                </main>
-            </div>
         )
     }
 

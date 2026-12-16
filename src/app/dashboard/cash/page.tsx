@@ -1,7 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import { useTruckMode } from '@/lib/truck/mode'
+import { SalesTabs } from '@/components/layout/SalesTabs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { CashRegister, CashMovement, CashRegisterSummary } from '@/lib/types'
@@ -13,7 +12,7 @@ import { money, computeCardFee } from '@/lib/cash/report'
 import { useToast } from '@/components/ui/Toast'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Modal } from '@/components/ui/Overlay'
-import { Button, ButtonLink } from '@/components/ui/Button'
+import { Button } from '@/components/ui/Button'
 import { Card, Chips, KeyValue, ListGroup, ListRow, StatCard } from '@/components/ui/Data'
 import { CurrencyInput, FormField, Input } from '@/components/ui/Field'
 import { EmptyState, InlineAlert, LoadingState } from '@/components/ui/Feedback'
@@ -50,13 +49,18 @@ export default function CashPage() {
 
     const [openingAmount, setOpeningAmount] = useState('')
     const [opening, setOpening] = useState(false)
-    const router = useRouter()
-    const { on: truck } = useTruckMode()
     const [movementAmount, setMovementAmount] = useState('')
     const [movementReason, setMovementReason] = useState('')
     const [savingMovement, setSavingMovement] = useState(false)
 
     const [showClose, setShowClose] = useState(false)
+    // Desde «Antes del corte» se va a resolver un pendiente y se regresa al arqueo.
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get('close') !== '1') return
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setShowClose(true)
+        window.history.replaceState(null, '', '/dashboard/cash')
+    }, [])
     const [closed, setClosed] = useState<ShiftClosed | null>(null)
     const [closedRegister, setClosedRegister] = useState<CashRegister | null>(null)
 
@@ -204,9 +208,7 @@ export default function CashPage() {
         }
         setOpening(false)
         setOpeningAmount('')
-        // Modo Food truck: abrir el turno regresa a la estación.
-        if (truck) router.push('/dashboard/truck')
-        else loadCashRegister(true)
+        loadCashRegister(true)
     }
 
     const handleAddMovement = async (type: 'in' | 'out') => {
@@ -322,6 +324,7 @@ export default function CashPage() {
     if (!register) {
         return (
             <Page width="narrow">
+                <SalesTabs active="cash" />
                 <PageHeader title="Caja" subtitle="Abre tu turno para empezar a cobrar." />
                 <Card padLg>
                     <form className="ui-form" onSubmit={(e) => { e.preventDefault(); handleOpenCash() }}>
@@ -345,11 +348,11 @@ export default function CashPage() {
 
     return (
         <Page>
+            <SalesTabs active="cash" />
             <PageHeader
                 title="Caja"
                 subtitle={`Turno abierto desde las ${hm(register.opened_at)}`}
                 actions={<>
-                    <ButtonLink href="/dashboard/pos" variant="primary" leadingIcon="pos">Vender</ButtonLink>
                     <Button variant="danger-tinted" leadingIcon="lock" onClick={() => setShowClose(true)}>Cerrar turno</Button>
                 </>}
             />

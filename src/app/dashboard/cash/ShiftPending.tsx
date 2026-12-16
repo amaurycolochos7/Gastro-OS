@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { pendingOps } from '@/lib/offline/outbox'
-import { useTruckMode } from '@/lib/truck/mode'
 
 type Row = { status: string; total_snapshot: number; payments: { amount: number; status: string; deleted_at: string | null }[] | null }
 
@@ -14,7 +13,6 @@ type Row = { status: string; total_snapshot: number; payments: { amount: number;
  */
 export function ShiftPending({ businessId, branchId }: { businessId: string; branchId?: string }) {
     const supabase = useMemo(() => createClient(), [])
-    const { on: truck } = useTruckMode()
     const [orders, setOrders] = useState<{ deliver: number; owed: number } | null>(null)
     const [unsynced, setUnsynced] = useState(0)
 
@@ -41,7 +39,7 @@ export function ShiftPending({ businessId, branchId }: { businessId: string; bra
         return () => { alive = false }
     }, [supabase, businessId, branchId])
 
-    const where = truck ? '/dashboard/truck' : '/dashboard/pos'
+    const where = '/dashboard/pos?view=orders&back=close'
     const items = [
         { label: 'Por entregar', n: orders?.deliver, href: where },
         { label: 'Por cobrar', n: orders?.owed, href: where },

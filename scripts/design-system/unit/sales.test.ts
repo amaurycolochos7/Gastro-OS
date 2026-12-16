@@ -1,7 +1,7 @@
 // Reglas de «Mi fila». node --import ./scripts/design-system/unit/register.mjs --test scripts/design-system/unit/truck.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { balanceOf, buildQueue, callNumber, cashSuggestions, cents, keypad, money, nextAction, nextCallNumber, repeatedNumbers } from '../../../src/lib/truck/queue.ts'
+import { balanceOf, buildQueue, callNumber, cashSuggestions, cents, keypad, money, nextAction, nextCallNumber, repeatedNumbers } from '../../../src/lib/pos/queue.ts'
 import type { LocalOrder } from '../../../src/lib/offline/pos-ops.ts'
 
 // El total sale de los renglones: por omisión, uno del importe de `total_snapshot` (100).

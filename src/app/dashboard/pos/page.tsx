@@ -1,23 +1,42 @@
 'use client'
 
-// Punto de venta. Estado y reglas en usePosController; aquí solo la disposición:
-// vender (catálogo + orden) o revisar cuentas, con la orden y el cobro siempre a la mano.
-import { Button, ButtonLink } from '@/components/ui/Button'
+// Punto de venta: Vender · Pedidos · Caja. Estado y reglas en usePosController; aquí la disposición.
+// Mostrador, restaurante y food truck usan lo mismo: lo que cambia (mesas, cocina) es configuración.
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { Button } from '@/components/ui/Button'
 import { EmptyState, LoadingState } from '@/components/ui/Feedback'
-import { Icon } from '@/components/ui/Icon'
+import { SalesTabs } from '@/components/layout/SalesTabs'
 import { usePosController } from './usePosController'
 import { CatalogPanel } from './CatalogPanel'
 import { TicketPanel } from './TicketPanel'
-import { AccountsPanel } from './AccountsPanel'
+import { OrdersBoard } from './OrdersBoard'
 import { PaymentSheet } from './PaymentSheet'
 import { SaleDone } from './SaleDone'
 import { PosDialogs } from './PosDialogs'
+import { EditDialogs } from './EditDialogs'
 import { SyncStatus } from './SyncStatus'
 import { WaOrderInbox } from './WaOrderInbox'
 
 export default function POSPage() {
     const pos = usePosController()
-    const { businessId, branchId, openOrders, view, setView, mobileTab, setMobileTab, itemCount, supabase, pickupPoints, loadOpenOrders } = pos
+    const { businessId, branchId, openOrders, view, setView, supabase, pickupPoints, loadOpenOrders } = pos
+
+    // Enlaces desde Caja o el historial: ?view=orders y ?edit=<pedido>.
+    const linked = useRef(false)
+    const [backToClose, setBackToClose] = useState(false)
+    useEffect(() => {
+        if (linked.current || pos.loading || !businessId) return
+        const q = new URLSearchParams(window.location.search)
+        const edit = q.get('edit')
+        if (edit && pos.loadingOpenOrders) return
+        linked.current = true
+        if (q.get('view') === 'orders') setView('accounts')
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (q.get('back') === 'close') setBackToClose(true)
+        if (edit) void pos.editById(edit)
+        if (edit || q.get('view')) window.history.replaceState(null, '', '/dashboard/pos')
+    }, [pos, businessId, setView])
 
     if (pos.loading) return <LoadingState label="Cargando punto de venta…" />
 
@@ -27,52 +46,24 @@ export default function POSPage() {
             actions={<Button variant="primary" size="lg" onClick={() => pos.loadData()}>Reintentar</Button>} />
     }
 
-    // Aunque no haya turno, los pedidos de WhatsApp avisan (se pueden aceptar y cobrar al abrir turno)
-    const inbox = businessId && <WaOrderInbox supabase={supabase} businessId={businessId} branchId={branchId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />
-
-    if (!pos.cashRegister) {
-        return (
-            <>
-                {inbox}
-                <EmptyState icon="banknote" title="Sin turno abierto" description="Abre tu turno de caja para poder cobrar."
-                    actions={<ButtonLink href="/dashboard/cash" variant="primary" size="lg">Ir a Caja</ButtonLink>} />
-            </>
-        )
-    }
-
-    const accountsLabel = pos.kitchenEnabled ? 'Órdenes' : 'Cuentas'
     return (
-        <div className="pos-wrap">
-        {inbox}
-        <div className={`pos-layout-v2 till till--${view}`}>
+        <div className={`sv sv--${view === 'sell' ? 'sell' : 'orders'}`}>
+            <SalesTabs active={view === 'sell' ? 'sell' : 'orders'} count={openOrders.length}
+                onSelect={(t) => setView(t === 'sell' ? 'sell' : 'accounts')} />
+            {/* Los pedidos de WhatsApp avisan en una franja: no tapan ni borran lo que se está capturando. */}
+            {businessId && <WaOrderInbox supabase={supabase} businessId={businessId} branchId={branchId} pickupPoints={pickupPoints} onAccepted={loadOpenOrders} />}
+            {backToClose && <Link className="sv-back" href="/dashboard/cash?close=1">‹ Volver al arqueo</Link>}
             <SyncStatus online={pos.online} variant="float" />
-            {/* Tablet y escritorio: cambiar entre vender y cuentas */}
-            <div className="till-bar" role="group" aria-label="Vista">
-                <Button variant={view === 'sell' ? 'tinted' : 'plain'} leadingIcon="pos" aria-pressed={view === 'sell'} onClick={() => setView('sell')}>Vender</Button>
-                <Button variant={view === 'accounts' ? 'tinted' : 'plain'} leadingIcon="receipt" aria-pressed={view === 'accounts'} className="till-bar__accounts" onClick={() => setView('accounts')}>
-                    {accountsLabel} abiertas{openOrders.length > 0 && <span className="till-count">{openOrders.length}</span>}
-                </Button>
-                <span className="till-bar__spacer" />
-                <ButtonLink href="/dashboard/cash" variant="plain">Caja</ButtonLink>
-            </div>
-            <CatalogPanel pos={pos} />
-            <TicketPanel pos={pos} />
-            <AccountsPanel pos={pos} />
-
-            <nav className="pos-tabs-mobile" aria-label="Secciones del punto de venta">
-                {([['catalog', 'grid', 'Productos', 0], ['builder', 'receipt', 'Orden', itemCount], ['open-orders', 'list', accountsLabel, openOrders.length]] as const).map(([id, icon, label, n]) => (
-                    <button key={id} type="button" className={`pos-tab${mobileTab === id ? ' active' : ''}`} onClick={() => setMobileTab(id)}>
-                        <Icon name={icon} size={20} />
-                        {label}
-                        {n > 0 && <span className="pos-tab-badge">{n}</span>}
-                    </button>
-                ))}
-            </nav>
-
+            {view === 'sell' ? (
+                <div className={`sv-sell sv-sell--${pos.mobileTab}`}>
+                    <CatalogPanel pos={pos} />
+                    <TicketPanel pos={pos} />
+                </div>
+            ) : <OrdersBoard pos={pos} />}
             <PaymentSheet pos={pos} />
             <SaleDone pos={pos} />
             <PosDialogs pos={pos} />
-        </div>
+            <EditDialogs pos={pos} />
         </div>
     )
 }
