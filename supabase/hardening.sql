@@ -366,6 +366,11 @@ BEGIN
       status = CASE WHEN r.had_items AND r.kitchen_enabled AND r.status IN ('READY', 'DELIVERED', 'PAID') THEN 'OPEN' ELSE status END,
       updated_at = now()
     WHERE id = r.id;
+    -- App anterior: el cobro llegó antes que los productos; se descuentan ahora.
+    IF NOT r.had_items THEN
+      PERFORM pos_deduct_inventory(r.id, p.id, p.created_by)
+        FROM (SELECT id, created_by FROM payments WHERE order_id = r.id AND status = 'paid' AND deleted_at IS NULL ORDER BY paid_at LIMIT 1) p;
+    END IF;
   END LOOP;
   RETURN NULL;
 END $$;
@@ -395,7 +400,10 @@ BEGIN
   SELECT business_id, status, total_snapshot, paid_total INTO v_order FROM orders WHERE id = NEW.order_id FOR NO KEY UPDATE;
   IF NOT FOUND OR v_order.business_id <> NEW.business_id THEN RAISE EXCEPTION 'Orden no encontrada'; END IF;
   IF v_order.status = 'CANCELLED' THEN RAISE EXCEPTION 'La orden está cancelada'; END IF;
-  IF NEW.amount > coalesce(v_order.total_snapshot, 0) - v_order.paid_total + 0.01 THEN
+  -- La app anterior (pestañas o iPads sin actualizar) manda cobro y productos a la vez: si los productos
+  -- aún no llegan no hay saldo contra qué comparar. Con productos, nunca se cobra de más.
+  IF NEW.amount > coalesce(v_order.total_snapshot, 0) - v_order.paid_total + 0.01
+     AND EXISTS (SELECT 1 FROM order_items WHERE order_id = NEW.order_id) THEN
     RAISE EXCEPTION 'El cobro supera el saldo pendiente de la orden';
   END IF;
 
@@ -443,21 +451,21 @@ END $$;
 
 -- ── 8. Inventario ───────────────────────────────────────────────────────────
 -- Cada renglón se descuenta una vez, en el primer cobro posterior a que se agregó.
-CREATE OR REPLACE FUNCTION public.auto_deduct_inventory_on_payment()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+CREATE OR REPLACE FUNCTION public.pos_deduct_inventory(p_order_id uuid, p_payment_id uuid, p_user uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   r record;
   v_stock numeric;
   v_movement uuid;
   v_folio text;
+  v_business uuid;
 BEGIN
-  IF NEW.status <> 'paid' THEN RETURN NEW; END IF;
-  SELECT folio INTO v_folio FROM orders WHERE id = NEW.order_id;
+  SELECT folio, business_id INTO v_folio, v_business FROM orders WHERE id = p_order_id;
 
   FOR r IN
     WITH pending AS (
       UPDATE order_items SET inventory_deducted_at = now()
-       WHERE order_id = NEW.order_id AND inventory_deducted_at IS NULL
+       WHERE order_id = p_order_id AND inventory_deducted_at IS NULL
       RETURNING product_id, quantity
     )
     SELECT p.inventory_item_id AS item_id, sum(x.quantity) AS qty, string_agg(DISTINCT p.name, ', ') AS product_name
@@ -469,13 +477,20 @@ BEGIN
   LOOP
     UPDATE inventory_items SET stock_current = stock_current - r.qty WHERE id = r.item_id RETURNING stock_current INTO v_stock;
     INSERT INTO inventory_movements (item_id, business_id, type, delta, ref_entity_id, reason, created_by)
-    VALUES (r.item_id, NEW.business_id, 'auto_sale', -r.qty, NEW.id, 'Venta orden ' || coalesce(v_folio, NEW.order_id::text), NEW.created_by)
+    VALUES (r.item_id, v_business, 'auto_sale', -r.qty, p_payment_id, 'Venta orden ' || coalesce(v_folio, p_order_id::text), p_user)
     RETURNING id INTO v_movement;
     INSERT INTO audit_logs (business_id, actor_user_id, action, entity, entity_id, metadata)
-    VALUES (NEW.business_id, NEW.created_by, 'auto_sale', 'inventory', r.item_id,
+    VALUES (v_business, p_user, 'auto_sale', 'inventory', r.item_id,
       jsonb_build_object('type', 'auto_sale', 'product', r.product_name, 'delta', -r.qty, 'new_stock', v_stock,
-                         'movement_id', v_movement, 'payment_id', NEW.id, 'order_id', NEW.order_id, 'folio', v_folio));
+                         'movement_id', v_movement, 'payment_id', p_payment_id, 'order_id', p_order_id, 'folio', v_folio));
   END LOOP;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.pos_deduct_inventory(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.auto_deduct_inventory_on_payment()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NEW.status = 'paid' THEN PERFORM pos_deduct_inventory(NEW.order_id, NEW.id, NEW.created_by); END IF;
   RETURN NEW;
 END $$;
 

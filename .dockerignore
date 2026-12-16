@@ -7,3 +7,7 @@ node_modules
 *.md
 supabase
 services
+**/.env*
+docker/local
+tests
+*.tsbuildinfo

@@ -522,6 +522,7 @@ $function$
 
 DROP FUNCTION IF EXISTS public.pos_create_order(jsonb, jsonb, jsonb);
 DROP FUNCTION IF EXISTS public.pos_reverse_payment(uuid, text, text);
+DROP FUNCTION IF EXISTS public.pos_deduct_inventory(uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public.guard_order_write();
 DROP FUNCTION IF EXISTS public.order_invariants();
 DROP FUNCTION IF EXISTS public.guard_order_item();
