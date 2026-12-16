@@ -1281,6 +1281,13 @@
   line-height: 1.3;
 }
 
+.kds-ticket__item--added {
+  background: var(--warning-soft);
+  border-radius: var(--radius-sm);
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+
 .kds-ticket__note {
   margin-top: 2px;
   font-size: var(--text-base);

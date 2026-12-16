@@ -6,7 +6,8 @@ import { Order, OrderItem, OrderStatus } from '@/lib/types'
 import { STATUS_LABELS, getNextStates } from '@/domain/orders/state-machine'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { Icon } from '@/components/ui/Icon'
-import { StatusIndicator, LoadingState, EmptyState } from '@/components/ui/Feedback'
+import { StatusIndicator, LoadingState, EmptyState, ErrorState, InlineAlert, Badge } from '@/components/ui/Feedback'
+import { useToast } from '@/components/ui/Toast'
 
 interface OrderWithItems extends Order {
     order_items: OrderItem[]
@@ -67,7 +68,13 @@ export default function KitchenPage() {
     const [busyId, setBusyId] = useState<string | null>(null)
     const [now, setNow] = useState(() => Date.now())
 
+    const [loadError, setLoadError] = useState(false)
+    const toast = useToast()
+
     const supabase = createClient()
+    /** Última marca de "productos agregados" vista por comanda: si cambia, vuelve a sonar. */
+    const addedRef = useRef<Map<string, string | null> | null>(null)
+    const announceRef = useRef<(id: string) => void>(() => undefined)
 
     const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -77,7 +84,7 @@ export default function KitchenPage() {
     const loadOrders = useCallback(async () => {
         if (!businessId) return
 
-        const { data } = await supabase
+        const { data, error } = await supabase
             .from('orders')
             .select('*, order_items(*)')
             .eq('business_id', businessId)
@@ -86,8 +93,18 @@ export default function KitchenPage() {
             .is('deleted_at', null)
             .order('created_at', { ascending: true })
 
-        setOrders(data || [])
         setLoading(false)
+        // Sin respuesta se conservan las comandas en pantalla: nunca se muestra "todo al día" por un fallo.
+        if (error || !data) { setLoadError(true); return }
+        setLoadError(false)
+        const seen = addedRef.current
+        const next = new Map<string, string | null>()
+        for (const o of data as OrderWithItems[]) {
+            next.set(o.id, o.items_added_at ?? null)
+            if (seen && o.items_added_at && seen.has(o.id) && seen.get(o.id) !== o.items_added_at) announceRef.current(o.id)
+        }
+        addedRef.current = next
+        setOrders(data as OrderWithItems[])
     }, [businessId, branchId, supabase])
 
     const scheduleReload = useCallback(() => {
@@ -161,6 +178,19 @@ export default function KitchenPage() {
         }, 4000)
     }, [playBeep])
 
+    useEffect(() => { announceRef.current = handleNewOrder }, [handleNewOrder])
+
+    // Un iPad que vuelve del reposo pudo perder avisos: se recarga al volver y al recuperar la red.
+    useEffect(() => {
+        const refresh = () => { if (document.visibilityState === 'visible') scheduleReload() }
+        document.addEventListener('visibilitychange', refresh)
+        window.addEventListener('online', refresh)
+        return () => {
+            document.removeEventListener('visibilitychange', refresh)
+            window.removeEventListener('online', refresh)
+        }
+    }, [scheduleReload])
+
     // ── Realtime + respaldo por sondeo ──
     useEffect(() => {
         if (!businessId) return
@@ -188,7 +218,7 @@ export default function KitchenPage() {
                 scheduleReload()
             })
             .subscribe((status) => {
-                if (status === 'SUBSCRIBED') setRealtimeStatus('live')
+                if (status === 'SUBSCRIBED') { setRealtimeStatus('live'); scheduleReload() }
                 else if (status === 'CHANNEL_ERROR') setRealtimeStatus('error')
                 else setRealtimeStatus('connecting')
             })
@@ -221,15 +251,19 @@ export default function KitchenPage() {
         return () => clearInterval(t)
     }, [])
 
-    // ── Cambio de estado (misma operación que antes) ──
-    const updateStatus = async (orderId: string, newStatus: OrderStatus) => {
+    // ── Cambio de estado: solo si la comanda sigue como se ve en pantalla ──
+    const updateStatus = async (orderId: string, from: OrderStatus, to: OrderStatus) => {
         setBusyId(orderId)
-        await supabase
+        const { data, error } = await supabase
             .from('orders')
-            .update({ status: newStatus })
+            .update({ status: to })
             .eq('id', orderId)
+            .eq('status', from)
+            .select('id')
+        if (error) toast.error('No se pudo actualizar la comanda. Revisa la conexión e inténtalo de nuevo.')
+        else if (!data?.length) toast.warning('Esa comanda ya había cambiado. Se actualizó la pantalla.')
+        await loadOrders()
         setBusyId(null)
-        scheduleReload()
     }
 
     const minutesSince = (date: string) => Math.max(0, Math.floor((now - new Date(date).getTime()) / 60000))
@@ -243,6 +277,8 @@ export default function KitchenPage() {
         READY: orders.filter(o => o.status === 'READY').length,
     }
     const conn = CONNECTION[realtimeStatus]
+
+    if (loadError && orders.length === 0) return <ErrorState title="No se pudieron cargar las comandas" onRetry={loadOrders} />
 
     return (
         <div className="kds">
@@ -269,6 +305,7 @@ export default function KitchenPage() {
             </header>
 
             <div className="kds__board">
+                {loadError && <InlineAlert tone="warning" title="Sin actualizar">Las comandas en pantalla pueden estar atrasadas.</InlineAlert>}
                 {orders.length === 0 ? (
                     <EmptyState icon="checkCircle" title="Todo al día" description="Las comandas nuevas aparecerán aquí al instante." />
                 ) : (
@@ -299,15 +336,19 @@ export default function KitchenPage() {
                                         <span>{SERVICE_LABEL[order.service_type] || ''}</span>
                                     </div>
                                     <ul className="kds-ticket__items">
-                                        {order.order_items.map(item => (
-                                            <li key={item.id} className="kds-ticket__item">
+                                        {order.order_items.map(item => {
+                                            const added = !!(order.items_added_at && item.created_at && item.created_at >= order.items_added_at)
+                                            return (
+                                            <li key={item.id} className={`kds-ticket__item${added ? ' kds-ticket__item--added' : ''}`}>
                                                 <span className="kds-ticket__qty">{item.quantity}</span>
                                                 <span className="kds-ticket__name">
                                                     {item.name_snapshot}
+                                                    {added && <Badge tone="warning">Nuevo</Badge>}
                                                     {item.notes && <span className="kds-ticket__note">{item.notes}</span>}
                                                 </span>
                                             </li>
-                                        ))}
+                                            )
+                                        })}
                                     </ul>
                                     {order.notes && (
                                         <div className="kds-ticket__order-note">
@@ -319,7 +360,7 @@ export default function KitchenPage() {
                                         <button
                                             type="button"
                                             className={`kds-ticket__action kds-ticket__action--${primaryAction.toLowerCase()}`}
-                                            onClick={() => updateStatus(order.id, primaryAction)}
+                                            onClick={() => updateStatus(order.id, order.status, primaryAction)}
                                             disabled={busyId === order.id}
                                         >
                                             {busyId === order.id ? 'Actualizando…' : ACTION_LABEL[primaryAction] || STATUS_LABELS[primaryAction]}

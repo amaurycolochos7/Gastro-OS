@@ -220,9 +220,15 @@ export interface Order {
     created_at: string
     updated_at: string
     deleted_at: string | null
+    /** Pago y preparación van aparte (supabase/hardening.sql). */
+    paid_total?: number
+    is_paid?: boolean
+    /** Se agregaron productos a una comanda ya enviada. */
+    items_added_at?: string | null
 }
 
 export interface OrderItem {
+    created_at?: string | null
     id: string
     order_id: string
     business_id: string
