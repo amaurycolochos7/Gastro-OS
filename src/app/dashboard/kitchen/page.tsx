@@ -9,6 +9,8 @@ import { useBusiness } from '@/lib/context/BusinessContext'
 import { Icon } from '@/components/ui/Icon'
 import { StatusIndicator, LoadingState, EmptyState, ErrorState, InlineAlert, Badge } from '@/components/ui/Feedback'
 import { useToast } from '@/components/ui/Toast'
+import { SegmentedControl } from '@/components/ui/Field'
+import { createBatcher, diffStamps, mergeById } from '@/lib/live-orders'
 
 interface OrderWithItems extends Order {
     order_items: OrderItem[]
@@ -28,6 +30,14 @@ const ACTION_LABEL: Partial<Record<OrderStatus, string>> = {
     READY: 'Marcar como lista',
     DELIVERED: 'Marcar entregada',
 }
+
+/** Columnas del tablero, en el orden en que avanza una comanda. */
+const LANES = [
+    { status: 'OPEN', label: 'Nuevas' },
+    { status: 'IN_PREP', label: 'Preparando' },
+    { status: 'READY', label: 'Listas' },
+] as const
+type Lane = typeof LANES[number]['status']
 
 const SERVICE_LABEL: Record<string, string> = { dine_in: 'Aquí', takeaway: 'Para llevar', delivery: 'Domicilio' }
 
@@ -68,6 +78,8 @@ export default function KitchenPage() {
     const [newOrderIds, setNewOrderIds] = useState<Set<string>>(new Set())
     const [busyId, setBusyId] = useState<string | null>(null)
     const [now, setNow] = useState(() => Date.now())
+    // Teléfono: se ve una columna a la vez
+    const [lane, setLane] = useState<Lane>('OPEN')
 
     const [loadError, setLoadError] = useState(false)
     const toast = useToast()
@@ -77,41 +89,64 @@ export default function KitchenPage() {
     const addedRef = useRef<Map<string, string | null> | null>(null)
     const announceRef = useRef<(id: string) => void>(() => undefined)
 
-    const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const listRef = useRef<OrderWithItems[] | null>(null)
     const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
     const audioCtxRef = useRef<AudioCtx | null>(null)
 
     // ── Carga de órdenes ──
-    const loadOrders = useCallback(async () => {
-        if (!businessId) return
+    const query = useCallback(() => supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .eq('business_id', businessId ?? '')
+        .eq('branch_id', branchId ?? '')
+        .in('status', ['OPEN', 'IN_PREP', 'READY'])
+        .is('deleted_at', null)
+        .order('created_at', { ascending: true }), [businessId, branchId, supabase])
 
-        const { data, error } = await supabase
-            .from('orders')
-            .select('*, order_items(*)')
-            .eq('business_id', businessId)
-            .eq('branch_id', branchId ?? '')
-            .in('status', ['OPEN', 'IN_PREP', 'READY'])
-            .is('deleted_at', null)
-            .order('created_at', { ascending: true })
-
-        setLoading(false)
-        // Sin respuesta se conservan las comandas en pantalla: nunca se muestra "todo al día" por un fallo.
-        if (error || !data) { setLoadError(true); return }
-        setLoadError(false)
+    const apply = useCallback((data: OrderWithItems[]) => {
         const seen = addedRef.current
         const next = new Map<string, string | null>()
-        for (const o of data as OrderWithItems[]) {
+        for (const o of data) {
             next.set(o.id, o.items_added_at ?? null)
             if (seen && o.items_added_at && seen.has(o.id) && seen.get(o.id) !== o.items_added_at) announceRef.current(o.id)
         }
         addedRef.current = next
-        setOrders(data as OrderWithItems[])
-    }, [businessId, branchId, supabase])
+        listRef.current = data
+        setOrders(data)
+    }, [])
 
-    const scheduleReload = useCallback(() => {
-        if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
-        reloadTimerRef.current = setTimeout(() => loadOrders(), 300)
-    }, [loadOrders])
+    const loadOrders = useCallback(async () => {
+        if (!businessId) return
+        const { data, error } = await query()
+        setLoading(false)
+        // Sin respuesta se conservan las comandas en pantalla: nunca se muestra "todo al día" por un fallo.
+        if (error || !data) { setLoadError(true); return }
+        setLoadError(false)
+        apply(data as OrderWithItems[])
+    }, [businessId, query, apply])
+
+    /** Un aviso en vivo relee solo esas comandas. */
+    const refreshOrders = useCallback(async (ids: string[]) => {
+        if (!listRef.current) { await loadOrders(); return }
+        const { data, error } = await query().in('id', ids)
+        if (error || !data) { setLoadError(true); return }
+        setLoadError(false)
+        apply(mergeById(listRef.current, ids, data as OrderWithItems[], false))
+    }, [loadOrders, query, apply])
+
+    /** Al unirse al canal o volver del reposo: compara fechas y trae solo lo que cambió. */
+    const catchUp = useCallback(async () => {
+        const have = listRef.current
+        if (!businessId || !have) return
+        const { data, error } = await supabase.from('orders').select('id, updated_at')
+            .eq('business_id', businessId).eq('branch_id', branchId ?? '')
+            .in('status', ['OPEN', 'IN_PREP', 'READY']).is('deleted_at', null)
+        if (error || !data) { setLoadError(true); return }
+        const { changed, removed } = diffStamps(have, data)
+        if (changed.length) await refreshOrders(changed.concat(removed))
+        else if (removed.length) apply(have.filter((o) => removed.indexOf(o.id) < 0))
+        setLoadError(false)
+    }, [businessId, branchId, supabase, refreshOrders, apply])
 
     // ── Audio: se activa con la primera interacción (regla de los navegadores) ──
     const enableSound = useCallback(() => {
@@ -181,16 +216,16 @@ export default function KitchenPage() {
 
     useEffect(() => { announceRef.current = handleNewOrder }, [handleNewOrder])
 
-    // Un iPad que vuelve del reposo pudo perder avisos: se recarga al volver y al recuperar la red.
+    // Un iPad que vuelve del reposo pudo perder avisos: se pone al día al volver y al recuperar la red.
     useEffect(() => {
-        const refresh = () => { if (document.visibilityState === 'visible') scheduleReload() }
+        const refresh = () => { if (document.visibilityState === 'visible') void (listRef.current ? catchUp() : loadOrders()) }
         document.addEventListener('visibilitychange', refresh)
         window.addEventListener('online', refresh)
         return () => {
             document.removeEventListener('visibilitychange', refresh)
             window.removeEventListener('online', refresh)
         }
-    }, [scheduleReload])
+    }, [catchUp, loadOrders])
 
     // ── Realtime + respaldo por sondeo ──
     useEffect(() => {
@@ -199,38 +234,28 @@ export default function KitchenPage() {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (patrón original)
         loadOrders()
 
+        const batch = createBatcher((ids) => { void refreshOrders(ids) })
+        const filter = `branch_id=eq.${branchId}`
         const channel = supabase
             .channel('kitchen-orders')
-            .on('postgres_changes', {
-                event: 'INSERT',
-                schema: 'public',
-                table: 'orders',
-                filter: `branch_id=eq.${branchId}`,
-            }, (payload) => {
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders', filter }, (payload) => {
                 handleNewOrder(payload.new.id as string)
-                scheduleReload()
+                batch.add(payload.new.id as string)
             })
-            .on('postgres_changes', {
-                event: 'UPDATE',
-                schema: 'public',
-                table: 'orders',
-                filter: `branch_id=eq.${branchId}`,
-            }, () => {
-                scheduleReload()
-            })
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter }, (payload) => batch.add(payload.new.id as string))
 
         const close = subscribeWithSession(supabase, channel, (status) => {
-            if (status === 'SUBSCRIBED') { setRealtimeStatus('live'); scheduleReload() }
+            if (status === 'SUBSCRIBED') { setRealtimeStatus('live'); void catchUp() }
             else if (status === 'CHANNEL_ERROR') setRealtimeStatus('error')
             else setRealtimeStatus('connecting')
         })
 
         return () => {
             close()
-            if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
+            batch.stop()
             if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current)
         }
-    }, [businessId, branchId, loadOrders, scheduleReload, handleNewOrder, supabase])
+    }, [businessId, branchId, loadOrders, refreshOrders, catchUp, handleNewOrder, supabase])
 
     useEffect(() => {
         if (realtimeStatus === 'error') {
@@ -289,11 +314,6 @@ export default function KitchenPage() {
                     <h1 className="kds__title">Cocina</h1>
                     <StatusIndicator tone={conn.tone} label={conn.label} pulse={realtimeStatus === 'connecting'} />
                 </div>
-                <div className="kds__counts" aria-label="Resumen de comandas">
-                    <span className="kds__count"><strong>{counts.OPEN}</strong> nuevas</span>
-                    <span className="kds__count"><strong>{counts.IN_PREP}</strong> preparando</span>
-                    <span className="kds__count"><strong>{counts.READY}</strong> listas</span>
-                </div>
                 <button
                     type="button"
                     className={`ui-btn ui-btn--sm ${sound === 'on' ? '' : sound === 'unavailable' ? '' : 'ui-btn--tinted'}`}
@@ -306,13 +326,22 @@ export default function KitchenPage() {
                 </button>
             </header>
 
+            <div className="kds__tabs">
+                <SegmentedControl<Lane> label="Estado de las comandas" value={lane} onChange={setLane}
+                    options={LANES.map((l) => ({ value: l.status, label: `${l.label} ${counts[l.status]}` }))} />
+            </div>
+
             <div className="kds__board">
                 {loadError && <InlineAlert tone="warning" title="Sin actualizar">Las comandas en pantalla pueden estar atrasadas.</InlineAlert>}
                 {orders.length === 0 ? (
                     <EmptyState icon="checkCircle" title="Todo al día" description="Las comandas nuevas aparecerán aquí al instante." />
                 ) : (
-                    <div className="kds__grid">
-                        {orders.map(order => {
+                    <div className="kds__lanes">
+                        {LANES.map((l) => (
+                            <section key={l.status} className={`kds__lane${lane === l.status ? ' is-active' : ''}`} aria-label={l.label}>
+                                <h2 className="kds__lane-title"><span>{l.label}</span><span className="tabular">{counts[l.status]}</span></h2>
+                                {counts[l.status] === 0 && <p className="kds__lane-empty">Sin comandas</p>}
+                                {orders.filter((o) => o.status === l.status).map(order => {
                             const primaryAction = getNextStates(order.status)[0]
                             const mins = minutesSince(order.created_at)
                             const priority = order.status === 'READY' ? 'ready' : mins >= 20 ? 'late' : mins >= 10 ? 'warn' : 'ok'
@@ -370,7 +399,9 @@ export default function KitchenPage() {
                                     )}
                                 </article>
                             )
-                        })}
+                                })}
+                            </section>
+                        ))}
                     </div>
                 )}
             </div>

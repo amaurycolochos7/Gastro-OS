@@ -9,6 +9,8 @@ import { canSee, navItemFor } from '@/lib/navigation'
 import { capitalize } from '@/lib/format'
 import { createClient } from '@/lib/supabase/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
+import { useRouter } from 'next/navigation'
+import { homeFor } from '@/lib/navigation'
 
 interface PlanBannerData {
     plan_name: string
@@ -35,6 +37,10 @@ export default function DashboardPage() {
     const [loading, setLoading] = useState(true)
 
     const supabase = createClient()
+    const router = useRouter()
+    // Cajero y cocina entran directo a su pantalla de trabajo.
+    const home = role ? homeFor({ role, kitchenEnabled, overrides: permissionOverrides }) : null
+    useEffect(() => { if (home) router.replace(home) }, [home, router])
 
     useEffect(() => {
         if (businessLoading || !businessId || !userId) return

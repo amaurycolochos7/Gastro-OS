@@ -94,6 +94,13 @@ export function navItemFor(pathname: string): NavItem | undefined {
     return undefined
 }
 
+/** Pantalla con la que arranca cada quien: la de su trabajo. Dueño y administrador ven el resumen. */
+export function homeFor(ctx: NavContext): string | null {
+    const target = ctx.role === 'CASHIER' ? '/dashboard/pos' : ctx.role === 'KITCHEN' ? '/dashboard/kitchen' : ctx.role === 'INVENTORY' ? '/dashboard/inventory' : null
+    const item = target ? navItemFor(target) : undefined
+    return item && canSee(item, ctx) ? target : null
+}
+
 export const ROLE_LABEL: Record<Role, string> = {
     OWNER: 'Propietario',
     ADMIN: 'Administrador',

@@ -11,8 +11,8 @@ import { money, computeCardFee } from '@/lib/cash/report'
 import { useToast } from '@/components/ui/Toast'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Modal } from '@/components/ui/Overlay'
-import { Button } from '@/components/ui/Button'
-import { Card, KeyValue, ListGroup, ListRow, StatCard } from '@/components/ui/Data'
+import { Button, ButtonLink } from '@/components/ui/Button'
+import { Card, Chips, KeyValue, ListGroup, ListRow, StatCard } from '@/components/ui/Data'
 import { CurrencyInput, FormField, Input } from '@/components/ui/Field'
 import { EmptyState, InlineAlert, LoadingState } from '@/components/ui/Feedback'
 import { isOnline, isTransientError } from '@/lib/offline/net'
@@ -318,6 +318,8 @@ export default function CashPage() {
                         <FormField label="Fondo inicial" htmlFor="co-open" hint="El efectivo con el que empiezas el turno.">
                             <CurrencyInput id="co-open" placeholder="0.00" value={openingAmount} onChange={(e) => setOpeningAmount(e.target.value)} hero data-autofocus />
                         </FormField>
+                        <Chips label="Fondos frecuentes" value={openingAmount} onChange={setOpeningAmount}
+                            options={['200', '500', '1000'].map((v) => ({ value: v, label: `$${v}` }))} />
                         <Button type="submit" variant="primary" size="lg" leadingIcon="banknote" loading={opening}>Abrir caja</Button>
                     </form>
                 </Card>
@@ -336,7 +338,10 @@ export default function CashPage() {
             <PageHeader
                 title="Caja"
                 subtitle={`Turno abierto desde las ${hm(register.opened_at)}`}
-                actions={<Button variant="danger" leadingIcon="lock" onClick={() => setShowClose(true)}>Cerrar turno</Button>}
+                actions={<>
+                    <ButtonLink href="/dashboard/pos" variant="primary" leadingIcon="pos">Vender</ButtonLink>
+                    <Button variant="danger-tinted" leadingIcon="lock" onClick={() => setShowClose(true)}>Cerrar turno</Button>
+                </>}
             />
 
             {sync && (sync.pending > 0 || sync.failed.length > 0) && (
@@ -356,6 +361,8 @@ export default function CashPage() {
             <Section title="Gastos y movimientos" description="Registra lo que sale o entra al cajón fuera de las ventas (compras, cambio, etc.).">
                 <Card>
                     <form className="ui-form" onSubmit={(e) => e.preventDefault()}>
+                        <Chips label="Motivos frecuentes" value={movementReason} onChange={setMovementReason}
+                            options={['Compra de hielo', 'Compra de insumos', 'Gas', 'Cambio', 'Retiro de efectivo'].map((v) => ({ value: v, label: v }))} />
                         <div className="ui-form-row">
                             <FormField label="Monto" htmlFor="cm-amount">
                                 <CurrencyInput id="cm-amount" placeholder="0.00" value={movementAmount} onChange={(e) => setMovementAmount(e.target.value)} />
