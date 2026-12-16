@@ -233,3 +233,7 @@
   .tk-quick button, .tk-keys button { min-height: 44px; }
   .tk-screen strong { font-size: var(--text-3xl); }
 }
+
+/* Todo lo que se toca mide 44 px o más, también los botones de texto y el selector. */
+.tk .ui-btn:not(.ui-btn--xl):not(.ui-btn--lg) { min-height: 44px; }
+.tk .ui-segmented__item { min-height: 44px; }
