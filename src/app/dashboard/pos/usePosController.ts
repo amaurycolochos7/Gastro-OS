@@ -26,7 +26,7 @@ import { useWaUpdateChime } from './WaOrderInbox'
 import { useOpenOrders } from './useOpenOrders'
 import { useCustomer } from './useCustomer'
 import {
-    unitPrice, composeNotes, sameExtras, round2, orderEditPatch,
+    unitPrice, composeNotes, sameExtras, round2, orderEditPatch, baseOf,
     type BaseData, type CompletedOrder, type ItemExtra, type MobileTab, type OpenOrder, type OpenOrderItem, type OrderItem, type ServiceType,
 } from './model'
 
@@ -645,7 +645,7 @@ export function usePosController() {
         if (editDraft.error) { showToast(editDraft.error, 'error'); return }
         if (!editingDetailsChanged) return
         setProcessing(true)
-        const r = await commit({ kind: 'details', orderId: editingOrder.id, patch: editDraft.patch })
+        const r = await commit({ kind: 'details', orderId: editingOrder.id, patch: editDraft.patch, base: baseOf(editingOrder, editDraft.patch) })
         setProcessing(false)
         if (r.ok) {
             showToast('Datos del pedido guardados')
@@ -682,7 +682,7 @@ export function usePosController() {
             // Si cambiaron datos del pedido al retomar y no tocaron "Guardar cambios", se guardan aquí.
             if (editDraft?.error) { showToast(editDraft.error, 'error'); setProcessing(false); return }
             if (editingDetailsChanged && editDraft) {
-                const d = await commit({ kind: 'details', orderId: editingOrderId, patch: editDraft.patch })
+                const d = await commit({ kind: 'details', orderId: editingOrderId, patch: editDraft.patch, base: currentOrder ? baseOf(currentOrder, editDraft.patch) : undefined })
                 if (!d.ok) { setProcessing(false); return }
             }
             const r = await commit({
@@ -992,6 +992,7 @@ export function usePosController() {
 
     return {
         supabase, businessId, branchId, branch, branchCount, dineInEnabled, ctxRole, canCancel, canDiscount,
+        commit, itemRows, customerFields, limitAllows, getUserId, permissionOverrides,
         loading, noOfflineData, loadData, cashRegister, categories, products, filteredProducts, selectedCategory, setSelectedCategory,
         productSearch, setProductSearch, searchRef, searchTerm, qtyInOrder, extrasFor, ticketCategory,
         kitchenEnabled, businessName, printAgentConfigured, printEnabled, togglingPrint, canPrint, canTogglePrint, togglePrinting,

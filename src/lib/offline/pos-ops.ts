@@ -26,6 +26,10 @@ export type PaymentRow = {
     status: 'paid'
     paid_at: string
     created_by: string
+    /** Efectivo entregado por el cliente (null: otro método o dato no disponible). */
+    cash_received?: number | null
+    /** Referencia de terminal o banco, si el negocio la usa. */
+    reference?: string | null
 }
 
 export type OrderRow = {
@@ -47,6 +51,12 @@ export type OrderRow = {
     total_snapshot: number
     created_by: string
     created_at: string
+    /** Número corto para llamar al cliente (lo pone el dispositivo; si falta, la base). */
+    call_number?: number | null
+    /** La preparación se sigue aparte del cobro (modo Food truck). */
+    tracks_prep?: boolean
+    /** Lugar en la fila de pendientes. */
+    queue_at?: string | null
 }
 
 /** Turno de caja abierto sin internet (el id lo genera el dispositivo, así subirlo dos veces no duplica). */
@@ -88,12 +98,14 @@ export type PosOp =
     | { kind: 'close_register'; close: CloseRegisterInput }
     | { kind: 'create'; order: OrderRow; localFolio: string; items: ItemRow[]; payment: PaymentRow | null }
     | { kind: 'add_items'; orderId: string; items: ItemRow[]; phone?: string | null; reopen: boolean }
-    | { kind: 'pay'; orderId: string; payment: PaymentRow | null }
+    | { kind: 'pay'; orderId: string; payment: PaymentRow | null; tracks?: boolean }
     | { kind: 'cancel'; orderId: string; reason: string }
     | { kind: 'close'; orderId: string }
     | { kind: 'dispatch'; orderId: string; at: string }
     | { kind: 'phone'; orderId: string; phone: string | null }
-    | { kind: 'details'; orderId: string; patch: OrderDetailsPatch }
+    | { kind: 'details'; orderId: string; patch: OrderDetailsPatch; base?: OrderDetailsPatch }
+    | { kind: 'status'; orderId: string; from: string[]; to: 'IN_PREP' | 'READY' | 'DELIVERED'; at: string; dispatch?: boolean }
+    | { kind: 'queue_swap'; orderId: string; at: string; otherId: string; otherAt: string }
 
 /** Datos de una cuenta abierta que se pueden corregir después de crearla (solo los que cambiaron). */
 export type OrderDetailsPatch = Partial<Pick<OrderRow,
@@ -124,6 +136,16 @@ export interface LocalOrderItem {
     price_snapshot: number
     notes?: string | null
     product_id?: string | null
+    created_at?: string | null
+}
+
+export interface LocalPayment {
+    id: string
+    amount: number
+    method: 'cash' | 'card' | 'transfer'
+    paid_at: string | null
+    cash_received?: number | null
+    reference?: string | null
 }
 
 export interface LocalOrder {
@@ -157,6 +179,12 @@ export interface LocalOrder {
     /** Pagado hasta ahora y los ids de esos pagos (para no contarlos dos veces). */
     paid: number
     paymentIds: string[]
+    payments?: LocalPayment[]
+    call_number?: number | null
+    tracks_prep?: boolean
+    queue_at?: string | null
+    prep_started_at?: string | null
+    ready_at?: string | null
     /** Tiene cambios hechos sin internet que aún no se suben. */
     pending?: boolean
 }
@@ -172,7 +200,11 @@ export const isPaidOrder = (o: Totals & Pick<LocalOrder, 'paid'>) => o.paid > 0 
 
 const toLocalItem = (i: ItemRow): LocalOrderItem => ({
     id: i.id, name_snapshot: i.name_snapshot, quantity: i.quantity, price_snapshot: i.price_snapshot,
-    notes: i.notes, product_id: i.product_id,
+    notes: i.notes, product_id: i.product_id, created_at: new Date().toISOString(),
+})
+
+const toLocalPayment = (p: PaymentRow): LocalPayment => ({
+    id: p.id, amount: p.amount, method: p.method, paid_at: p.paid_at, cash_received: p.cash_received, reference: p.reference,
 })
 
 /** Aplica una operación a la lista de cuentas abiertas del dispositivo (sin internet o mientras se sube). */
@@ -191,6 +223,8 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
                 items: op.items.map(toLocalItem),
                 paid: op.payment ? op.payment.amount : 0,
                 paymentIds: op.payment ? [op.payment.id] : [],
+                payments: op.payment ? [toLocalPayment(op.payment)] : [],
+                call_number: o.call_number, tracks_prep: o.tracks_prep, queue_at: o.queue_at ?? o.created_at,
                 pending: true,
             }
             return [created, ...orders]
@@ -202,7 +236,7 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
                 const items = o.items.concat(op.items.filter((i) => !have.has(i.id)).map(toLocalItem))
                 return {
                     ...o, items, total_snapshot: orderTotalOf({ ...o, items }), subtotal_snapshot: round2(sumItems(items)),
-                    status: op.reopen && o.status === 'PAID' ? 'OPEN' : o.status,
+                    status: (op.reopen && o.status === 'PAID') || (o.tracks_prep && (o.status === 'READY' || o.status === 'DELIVERED')) ? 'OPEN' : o.status,
                     customer_phone: op.phone !== undefined ? op.phone : o.customer_phone,
                     pending: true,
                 }
@@ -217,6 +251,7 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
                     ...o, pending: true,
                     paid: counted ? o.paid : round2(o.paid + p!.amount),
                     paymentIds: counted ? o.paymentIds : o.paymentIds.concat(p!.id),
+                    payments: counted ? o.payments : (o.payments || []).concat(toLocalPayment(p!)),
                 }
             })
         case 'cancel':
@@ -228,6 +263,19 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
             return orders.map((o) => (o.id === op.orderId ? { ...o, customer_phone: op.phone, pending: true } : o))
         case 'details':
             return orders.map((o) => (o.id === op.orderId ? { ...o, ...op.patch, pending: true } : o))
+        case 'status':
+            return orders.map((o) => {
+                if (o.id !== op.orderId || op.from.indexOf(o.status) < 0) return o
+                return {
+                    ...o, status: op.to, tracks_prep: true, pending: true,
+                    prep_started_at: op.to === 'IN_PREP' ? op.at : o.prep_started_at,
+                    ready_at: op.to === 'READY' ? op.at : o.ready_at,
+                    dispatched_at: op.dispatch ? o.dispatched_at || op.at : o.dispatched_at,
+                }
+            })
+        case 'queue_swap':
+            return orders.map((o) => (o.id === op.orderId ? { ...o, queue_at: op.otherAt, pending: true }
+                : o.id === op.otherId ? { ...o, queue_at: op.at, pending: true } : o))
     }
     return orders
 }
@@ -256,7 +304,7 @@ async function q<T = unknown>(p: PromiseLike<PgResult>): Promise<T> {
 }
 
 /** Sube una operación al servidor. Es idempotente: repetirla no duplica. Devuelve el folio real si creó la orden. */
-export async function runOpRemote(supabase: SupabaseClient, op: PosOp, late: string | null = null): Promise<{ folio?: string }> {
+export async function runOpRemote(supabase: SupabaseClient, op: PosOp, late: string | null = null): Promise<{ folio?: string; conflict?: string }> {
     // Un cambio hecho sin internet que llega con más de 5 min de retraso no debe avisar al cliente por WhatsApp:
     // se marca la escritura (ver supabase/offline-late-notices.sql).
     const L: { wa_late_at?: string } = late ? { wa_late_at: late } : {}
@@ -320,7 +368,7 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp, late: str
         }
         case 'pay':
             if (op.payment) await q(supabase.from('payments').upsert(op.payment, { onConflict: 'id', ignoreDuplicates: true }))
-            await q(supabase.from('orders').update({ status: 'PAID', ...L }).eq('id', op.orderId))
+            await q(supabase.from('orders').update({ status: 'PAID', ...(op.tracks ? { tracks_prep: true } : {}), ...L }).eq('id', op.orderId))
             return {}
         case 'cancel':
             await q(supabase.from('orders').update({ status: 'CANCELLED', cancel_reason: op.reason, ...L }).eq('id', op.orderId))
@@ -334,9 +382,35 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp, late: str
         case 'phone':
             await q(supabase.from('orders').update({ customer_phone: op.phone, ...L }).eq('id', op.orderId))
             return {}
-        case 'details':
-            if (Object.keys(op.patch).length) await q(supabase.from('orders').update({ ...op.patch, ...L }).eq('id', op.orderId))
+        case 'details': {
+            const fields = Object.keys(op.patch) as (keyof OrderDetailsPatch)[]
+            if (!fields.length) return {}
+            // Solo se escribe si nadie cambió esos mismos datos desde que se abrieron.
+            let update = supabase.from('orders').update({ ...op.patch, ...L }).eq('id', op.orderId)
+            if (op.base) for (const f of fields) {
+                const before = op.base[f]
+                update = before === null || before === undefined ? update.is(f, null) : update.eq(f, before)
+            }
+            const rows = await q<{ id: string }[]>(update.select('id'))
+            if (rows.length) return {}
+            const now = await q<Record<string, unknown> | null>(supabase.from('orders').select(fields.join(', ')).eq('id', op.orderId).maybeSingle())
+            // Reenvío de algo ya guardado.
+            if (now && fields.every((f) => String(now[f] ?? '') === String(op.patch[f] ?? ''))) return {}
+            return { conflict: 'Otro equipo cambió estos datos. Revisa el pedido y vuelve a capturarlos.' }
+        }
+        case 'status': {
+            const patch: Record<string, unknown> = { status: op.to, tracks_prep: true, ...L }
+            if (op.to === 'IN_PREP') patch.prep_started_at = op.at
+            if (op.to === 'READY') patch.ready_at = op.at
+            if (op.dispatch) patch.dispatched_at = op.at
+            // Condicionado al estado esperado: repetirlo, o que otro ya lo haya avanzado, no hace nada.
+            await q(supabase.from('orders').update(patch).eq('id', op.orderId).in('status', op.from))
             return {}
+        }
+        case 'queue_swap': {
+            const ok = await q<boolean>(supabase.rpc('pos_queue_swap', { p_a: op.orderId, p_a_at: op.at, p_b: op.otherId, p_b_at: op.otherAt }))
+            return ok ? {} : { conflict: 'La fila cambió en otro equipo. Ya está actualizada; las ventas no se tocaron.' }
+        }
     }
     return {}
 }
@@ -359,6 +433,8 @@ export function describeOp(op: PosOp): string {
         case 'dispatch': return 'Pedido en camino'
         case 'phone': return 'Teléfono de la orden'
         case 'details': return 'Datos del pedido'
+        case 'status': return op.to === 'IN_PREP' ? 'Empezar pedido' : op.to === 'READY' ? 'Pedido listo' : 'Entrega'
+        case 'queue_swap': return 'Orden de la fila'
     }
     return 'Cambio'
 }

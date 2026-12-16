@@ -1,6 +1,6 @@
 // Tipos y funciones puras del punto de venta (sin React).
 import type { Product, Category, CashRegister, PaymentMethod, ProductExtra } from '@/lib/types'
-import type { LocalOrder, LocalOrderItem, OrderDetailsPatch } from '@/lib/offline/pos-ops'
+import type { LocalOrder, LocalOrderItem, LocalPayment, OrderDetailsPatch } from '@/lib/offline/pos-ops'
 import { normalizePhone } from '@/lib/whatsapp/phone'
 
 // ── Types ──
@@ -130,14 +130,17 @@ export type BaseData = {
     printEnabled?: boolean
 }
 
-export type ServerOrder = Omit<OpenOrder, 'items' | 'paid' | 'paymentIds'> & {
+export type ServerOrder = Omit<OpenOrder, 'items' | 'paid' | 'paymentIds' | 'payments'> & {
     order_items: OpenOrderItem[] | null
-    payments: { id: string; amount: number; status: string; deleted_at: string | null }[] | null
+    payments: (LocalPayment & { status: string; deleted_at: string | null })[] | null
 }
 
 export const toLocalOrder = ({ order_items, payments, ...o }: ServerOrder): OpenOrder => {
     const paid = (payments || []).filter(p => p.status === 'paid' && !p.deleted_at)
-    return { ...o, items: order_items || [], paid: round2(paid.reduce((t, p) => t + Number(p.amount), 0)), paymentIds: paid.map(p => p.id) }
+    return {
+        ...o, items: order_items || [], paid: round2(paid.reduce((t, p) => t + Number(p.amount), 0)), paymentIds: paid.map(p => p.id),
+        payments: paid.map(({ id, amount, method, paid_at, cash_received, reference }) => ({ id, amount: Number(amount), method, paid_at, cash_received, reference })),
+    }
 }
 
 /** Botones rápidos de efectivo: exacto + siguientes montos redondos (p. ej. 87 → 87, 90, 100, 200). */
@@ -152,3 +155,11 @@ export function quickCashAmounts(total: number): number[] {
     return out
 }
 
+
+/** Lo que tenía la orden en los campos que se van a cambiar (para no pisar cambios de otro equipo). */
+export function baseOf(o: OpenOrder, patch: OrderDetailsPatch): OrderDetailsPatch {
+    const base: Record<string, unknown> = {}
+    const row = o as unknown as Record<string, unknown>
+    for (const key of Object.keys(patch)) base[key] = row[key] ?? null
+    return base as OrderDetailsPatch
+}

@@ -554,8 +554,6 @@
 .pos-layout-v2 .pos-card-status-label {
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-2);
 }
 
@@ -1126,8 +1124,6 @@
 
 .kds-ticket__status {
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   font-size: var(--text-xs);
 }
 
@@ -1551,7 +1547,7 @@
   margin-left: auto;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-switch);
   font: inherit;
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
@@ -1636,6 +1632,10 @@
 .till-search > :first-child { flex: 1 1 auto; min-width: 0; }
 .till-catalog .ui-chips { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .till-catalog .ui-chips > * { flex: 0 0 auto; }
+@media (max-width: 699px) {
+  .till-catalog .ui-chips { flex-wrap: wrap; overflow-x: visible; }
+  .till-catalog .ui-chips > * { margin-bottom: var(--space-1); }
+}
 .till-cartbar { display: none; }
 
 /* Orden */

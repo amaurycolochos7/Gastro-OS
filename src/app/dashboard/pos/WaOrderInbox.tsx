@@ -58,7 +58,9 @@ export function useWaUpdateChime(orders: LocalOrder[], onUpdated?: (o: LocalOrde
     }, [orders, onUpdated])
 }
 
-export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onAccepted }: {
+export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onAccepted, variant = 'strip' }: {
+    /** 'bar': botón compacto en la barra de «Mi fila». 'strip': franja sobre el punto de venta. Nunca tapa controles. */
+    variant?: 'strip' | 'bar'
     supabase: SupabaseClient
     businessId: string
     /** Sucursal donde se acepta: la orden queda ahí. */
@@ -145,14 +147,18 @@ export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onA
 
     return (
         <>
-            <button type="button" className="wa-inbox" onClick={() => setOpen(true)} aria-label={`Pedido nuevo por WhatsApp de ${who}. Toca para verlo`}>
+            {variant === 'bar' ? (
+                <button type="button" className="tk-bar__wa" onClick={() => setOpen(true)} aria-label={`${pending.length} por aceptar en WhatsApp`}>
+                    WhatsApp <span className="num">{pending.length}</span>
+                </button>
+            ) : <button type="button" className="wa-inbox" onClick={() => setOpen(true)} aria-label={`Pedido nuevo por WhatsApp de ${who}. Toca para verlo`}>
                 <span className="wa-inbox__icon" aria-hidden="true"><Icon name="message" size={24} /></span>
                 <span className="wa-inbox__text">
                     <span className="wa-inbox__title">{pending.length > 1 ? `${pending.length} pedidos por WhatsApp` : 'Pedido nuevo por WhatsApp'}</span>
                     <span className="wa-inbox__sub">{who} · {money(first.total)}{pending.length > 1 ? ' y más' : ''}</span>
                 </span>
                 <span className="wa-inbox__cta">Ver</span>
-            </button>
+            </button>}
 
             <Modal open={shown} onClose={() => setOpen(false)} title="Pedidos por WhatsApp"
                 description="Acepta el pedido para meterlo a la cola. Al cliente se le avisa por el mismo chat." size="md">

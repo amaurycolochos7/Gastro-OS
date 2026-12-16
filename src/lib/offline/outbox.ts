@@ -188,6 +188,8 @@ export async function flush(): Promise<void> {
                 const r = await runOpRemote(client, rec.op, late)
                 if (r.folio) folios[orderId] = r.folio
                 await outboxDelete(rec.seq)
+                // Choque sin daño (fila o datos cambiados en otro equipo): se avisa y no frena lo demás.
+                if (r.conflict) failedListeners.forEach((l) => { try { l({ op: rec.op, error: r.conflict as string }) } catch { /* ignorar */ } })
                 uploaded += 1
                 markOnline()
             } catch (e) {

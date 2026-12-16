@@ -42,9 +42,10 @@ export default function POSPage() {
 
     const accountsLabel = pos.kitchenEnabled ? 'Órdenes' : 'Cuentas'
     return (
+        <div className="pos-wrap">
+        {inbox}
         <div className={`pos-layout-v2 till till--${view}`}>
             <SyncStatus online={pos.online} variant="float" />
-            {inbox}
             {/* Tablet y escritorio: cambiar entre vender y cuentas */}
             <div className="till-bar" role="group" aria-label="Vista">
                 <Button variant={view === 'sell' ? 'tinted' : 'plain'} leadingIcon="pos" aria-pressed={view === 'sell'} onClick={() => setView('sell')}>Vender</Button>
@@ -71,6 +72,7 @@ export default function POSPage() {
             <PaymentSheet pos={pos} />
             <SaleDone pos={pos} />
             <PosDialogs pos={pos} />
+        </div>
         </div>
     )
 }

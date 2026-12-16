@@ -78,7 +78,7 @@ export function TicketPanel({ pos }: { pos: PosController }) {
     )
 }
 
-function CustomerSection({ pos }: { pos: PosController }) {
+export function CustomerSection({ pos, nameFirst }: { pos: PosController; nameFirst?: boolean }) {
     const c = pos.customer
     const { serviceType, editingOrderId, dineInEnabled } = pos
     const [open, setOpen] = useState(false)
@@ -86,6 +86,8 @@ function CustomerSection({ pos }: { pos: PosController }) {
     // A domicilio o al retomar una cuenta los datos importan: se muestran sin pedirlo.
     const forced = serviceType === 'delivery' || !!editingOrderId
     const expanded = open || forced
+    // En «Mi fila» el nombre está siempre a un toque (sin abrir el teclado solo).
+    const showName = nameFirst || expanded
     const badPhone = !!c.customerPhone.trim() && !normalizePhone(c.customerPhone)
     const addresses = recentAddresses(c.selectedCustomer)
 
@@ -99,21 +101,21 @@ function CustomerSection({ pos }: { pos: PosController }) {
         <div className="till-customer">
             <SegmentedControl<ServiceType> label="Tipo de servicio" value={serviceType} onChange={pos.setServiceType}
                 options={[...(dineInEnabled ? [{ value: 'dine_in' as const, label: 'Aquí' }] : []), { value: 'takeaway', label: 'Llevar' }, { value: 'delivery', label: 'Domicilio' }]} />
-            {!forced && (
+            {!forced && !nameFirst && (
                 <Button variant="plain" leadingIcon="user" className="till-customer__toggle" aria-expanded={expanded} onClick={() => setOpen(!open)}>
                     {summary || (pos.kitchenEnabled ? 'Mesa, nombre o WhatsApp' : 'Cliente o WhatsApp')}
                 </Button>
             )}
-            {expanded && (
+            {showName && (
                 <div className="till-customer__fields">
-                    <Input aria-label="Mesa o nombre" placeholder={pos.kitchenEnabled ? 'Mesa / nombre' : 'Cliente / cuenta'} autoComplete="off" value={c.tableNumber}
+                    <Input aria-label="Mesa o nombre" placeholder={nameFirst ? 'Nombre (opcional)' : pos.kitchenEnabled ? 'Mesa / nombre' : 'Cliente / cuenta'} autoComplete="off" value={c.tableNumber}
                         onChange={(e) => {
                             c.setTableNumber(e.target.value); c.setCustSearchFor('name')
                             if (c.selectedCustomer && e.target.value !== (c.selectedCustomer.name ?? '')) c.setSelectedCustomer(null)
                         }}
                         onFocus={() => c.setCustSearchFor('name')}
                         onBlur={() => setTimeout(() => c.setCustSearchFor((s) => (s === 'name' ? null : s)), 250)} />
-                    <Input {...PHONE_KEYPAD_PROPS} maxLength={15} autoComplete="off" placeholder="WhatsApp (opcional)" invalid={badPhone}
+                    {expanded && <Input {...PHONE_KEYPAD_PROPS} maxLength={15} autoComplete="off" placeholder="WhatsApp (opcional)" invalid={badPhone}
                         aria-label="Teléfono del cliente para WhatsApp (opcional)" value={c.customerPhone}
                         onFocus={() => c.setCustSearchFor('phone')}
                         onBlur={() => setTimeout(() => c.setCustSearchFor((s) => (s === 'phone' ? null : s)), 250)}
@@ -121,7 +123,12 @@ function CustomerSection({ pos }: { pos: PosController }) {
                             const digits = phoneDigits(e.target.value)
                             c.setCustomerPhone(digits); c.setCustSearchFor('phone')
                             if (c.selectedCustomer && normalizePhone(digits) !== c.selectedCustomer.phone) c.setSelectedCustomer(null)
-                        }} />
+                        }} />}
+                    {nameFirst && !forced && (
+                        <Button variant="plain" size="sm" className="till-customer__toggle" aria-expanded={expanded} onClick={() => setOpen(!open)}>
+                            {expanded ? 'Ocultar teléfono' : 'Agregar teléfono'}
+                        </Button>
+                    )}
                 </div>
             )}
             {!editingOrderId && c.custSearchFor && c.custHits.length > 0 && (
