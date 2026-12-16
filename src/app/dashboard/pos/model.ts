@@ -1,0 +1,154 @@
+// Tipos y funciones puras del punto de venta (sin React).
+import type { Product, Category, CashRegister, PaymentMethod, ProductExtra } from '@/lib/types'
+import type { LocalOrder, LocalOrderItem, OrderDetailsPatch } from '@/lib/offline/pos-ops'
+import { normalizePhone } from '@/lib/whatsapp/phone'
+
+// ── Types ──
+
+/** Extra elegido en una línea (copia de nombre y precio: no cambia si luego editan el catálogo). */
+export interface ItemExtra { id: string; name: string; price: number }
+
+export interface OrderItem {
+    /** Identidad propia de la línea: dos líneas del mismo producto con notas distintas nunca se mezclan. */
+    lineId: string
+    product: Product
+    quantity: number
+    notes?: string
+    extras?: ItemExtra[]
+}
+
+/** Precio de UNA unidad: producto + extras. */
+export const unitPrice = (i: OrderItem) => i.product.price + (i.extras || []).reduce((s, e) => s + e.price, 0)
+/** Notas que viajan a cocina, ticket y reportes: extras primero ("+ Extra queso") y luego las notas escritas. */
+export const composeNotes = (i: OrderItem): string | undefined =>
+    [(i.extras || []).map(e => `+ ${e.name}`).join(', '), i.notes].filter(Boolean).join(' · ') || undefined
+export const sameExtras = (a?: ItemExtra[], b?: ItemExtra[]) => (a?.length || 0) === 0 && (b?.length || 0) === 0
+
+export type OpenOrderItem = LocalOrderItem
+
+export interface CustomerHit {
+    id: string
+    name: string | null
+    phone: string | null
+    orders_count: number
+    customer_addresses: { address: string; reference: string | null; last_used_at: string | null }[] | null
+}
+
+/** Direcciones del cliente, la más reciente primero. En la orden se muestran 2; el resto en "Ver más". */
+export const recentAddresses = (c: CustomerHit | null) =>
+    (c?.customer_addresses ?? [])
+        .slice()
+        .sort((a, b) => String(b.last_used_at ?? '').localeCompare(String(a.last_used_at ?? '')))
+export const VISIBLE_ADDRESSES = 2
+/** Cuentas abiertas que se dibujan de inicio (el resto, con «Ver las N restantes»). */
+export const VISIBLE_ORDERS = 24
+
+/** Cuenta abierta (con lo pagado y si tiene cambios sin subir): ver lib/offline/pos-ops.ts */
+export type OpenOrder = LocalOrder
+
+export interface CompletedOrder {
+    folio: string
+    orderId: string
+    items: OrderItem[]
+    subtotal: number
+    discountAmount: number
+    discountReason: string
+    total: number
+    paymentMethod: PaymentMethod
+    serviceType: 'dine_in' | 'takeaway' | 'delivery'
+    date: string
+    cashReceived?: number
+    changeAmount?: number
+}
+
+export type ServiceType = 'dine_in' | 'takeaway' | 'delivery'
+export type MobileTab = 'catalog' | 'builder' | 'open-orders'
+export type RealtimeStatus = 'live' | 'connecting' | 'error'
+
+export const OPEN_STATUSES = ['OPEN', 'IN_PREP', 'READY', 'PAID']
+/** Además de las abiertas: entregadas sin cobrar o a domicilio sin salir (últimos 7 días). */
+export const openOrdersFilter = () => {
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
+    return `status.in.(${OPEN_STATUSES.join(',')}),and(status.eq.DELIVERED,is_paid.eq.false,created_at.gte.${since}),and(status.eq.DELIVERED,service_type.eq.delivery,dispatched_at.is.null,created_at.gte.${since})`
+}
+export const round2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * Datos de una cuenta abierta que el cajero cambió al retomarla (solo lo que realmente cambió).
+ * Sirve para corregir nombre, teléfono, tipo de servicio, dirección, referencia y "paga con".
+ * Si algo está mal escrito devuelve `error` y no se guarda nada.
+ */
+export function orderEditPatch(
+    o: OpenOrder,
+    f: { label: string; phone: string; serviceType: ServiceType; address: string; reference: string; payWith: string },
+): { patch: OrderDetailsPatch; error: string | null } {
+    const patch: OrderDetailsPatch = {}
+    const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim() === (b ?? '').trim()
+
+    const typed = f.phone.trim()
+    const phone = typed ? normalizePhone(typed) : null
+    if (typed && !phone) return { patch, error: 'El teléfono debe tener 10 dígitos (o déjalo vacío)' }
+    if ((phone ?? null) !== (o.customer_phone ?? null)) patch.customer_phone = phone
+
+    // "Mesa / nombre" sirve para las dos cosas: "Mesa 4" o "12" no es un nombre para saludar.
+    const label = f.label.trim()
+    if (!same(label, o.table_number)) {
+        patch.table_number = label || null
+        patch.customer_name = label && !/^(mesa\s*)?#?\d+$/i.test(label) ? label : null
+    }
+
+    if (f.serviceType !== ((o.service_type as ServiceType) || 'dine_in')) patch.service_type = f.serviceType
+
+    if (f.serviceType === 'delivery') {
+        const address = f.address.trim()
+        const reference = f.reference.trim()
+        if (!same(address, o.delivery_address)) patch.delivery_address = address || null
+        if (!same(reference, o.delivery_reference)) patch.delivery_reference = reference || null
+        const payTyped = f.payWith.trim()
+        const pay = payTyped ? Number(payTyped.replace(/[$,\s]/g, '')) : null
+        if (payTyped && (pay === null || !Number.isFinite(pay) || pay < 0)) return { patch, error: '"Paga con" debe ser una cantidad (o déjalo vacío)' }
+        const newPay = pay ? round2(pay) : null
+        const oldPay = o.pay_with != null && Number(o.pay_with) > 0 ? Number(o.pay_with) : null
+        if (newPay !== oldPay) patch.pay_with = newPay
+    } else {
+        // Si dejó de ser a domicilio, ya no aplican dirección ni "paga con".
+        if (o.delivery_address) patch.delivery_address = null
+        if (o.delivery_reference) patch.delivery_reference = null
+        if (o.pay_with != null) patch.pay_with = null
+    }
+    return { patch, error: null }
+}
+
+export type BaseData = {
+    business: { operation_mode: string | null; kitchen_enabled: boolean | null; name: string | null } | null
+    register: CashRegister | null
+    cats: Category[]
+    prods: Product[]
+    extras?: ProductExtra[]
+    agent: boolean
+    /** Impresión encendida (interruptor "Imprimir" del POS) */
+    printEnabled?: boolean
+}
+
+export type ServerOrder = Omit<OpenOrder, 'items' | 'paid' | 'paymentIds'> & {
+    order_items: OpenOrderItem[] | null
+    payments: { id: string; amount: number; status: string; deleted_at: string | null }[] | null
+}
+
+export const toLocalOrder = ({ order_items, payments, ...o }: ServerOrder): OpenOrder => {
+    const paid = (payments || []).filter(p => p.status === 'paid' && !p.deleted_at)
+    return { ...o, items: order_items || [], paid: round2(paid.reduce((t, p) => t + Number(p.amount), 0)), paymentIds: paid.map(p => p.id) }
+}
+
+/** Botones rápidos de efectivo: exacto + siguientes montos redondos (p. ej. 87 → 87, 90, 100, 200). */
+export function quickCashAmounts(total: number): number[] {
+    if (!(total > 0)) return []
+    const out = [Math.round(total * 100) / 100]
+    for (const step of [10, 50, 100, 200, 500, 1000]) {
+        const v = Math.ceil(total / step) * step
+        if (v > total + 0.004 && !out.includes(v)) out.push(v)
+        if (out.length >= 4) break
+    }
+    return out
+}
+

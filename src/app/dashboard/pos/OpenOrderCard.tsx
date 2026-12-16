@@ -58,13 +58,7 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, waEn
     const isSelected = selected
     const stage = order.status === 'READY' ? 'Lista' : order.status === 'IN_PREP' ? 'Preparando' : order.status === 'DELIVERED' ? 'Entregada' : 'Abierta'
     const statusLabel = order.status === 'PAID' ? 'Pagada' : isPaid ? `${stage} · Pagada` : order.status === 'DELIVERED' ? 'Entregada · por cobrar' : stage
-    const statusIcon = order.status === 'PAID'
-        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
-        : order.status === 'READY'
-            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
-            : order.status === 'IN_PREP'
-                ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warning-fill)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>
-                : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ink-2)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>
+    const statusIcon = <Icon name={order.status === 'PAID' ? 'banknote' : order.status === 'READY' ? 'checkCircle' : order.status === 'IN_PREP' ? 'flame' : 'receipt'} size={16} />
 
     return (
             <div key={order.id}
@@ -170,7 +164,7 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, waEn
                                             onClick={(e) => { e.stopPropagation(); actions.dispatch(order) }}
                                             disabled={processing}
                                             title={order.customer_phone ? 'Marca que salió y avisa al cliente por WhatsApp' : 'Marca que el pedido salió'}>
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></svg>
+                                            <Icon name="bike" size={18} />
                                             <span>Ya salió</span>
                                         </button>
                                     )}
@@ -178,7 +172,7 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, waEn
                                         <button className="pos-card-action-btn pos-card-action-finalizar"
                                             onClick={(e) => { e.stopPropagation(); actions.finalize(order) }}
                                             disabled={processing}>
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
+                                            <Icon name="checkCircle" size={18} />
                                             <span>Finalizar</span>
                                         </button>
                                     )}
@@ -186,8 +180,8 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, waEn
                                         <button className="pos-card-action-btn pos-card-action-cobrar"
                                             onClick={(e) => { e.stopPropagation(); actions.pay(order) }}
                                             disabled={processing}>
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>
-                                            <span>Cobrar</span>
+                                            <Icon name="banknote" size={18} />
+                                            <span>Cobrar ${(orderTotal - order.paid).toFixed(2)}</span>
                                         </button>
                                     )}
                                 </div>
@@ -203,7 +197,7 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, waEn
                                         title="Enviar por WhatsApp" aria-label="Enviar por WhatsApp" aria-haspopup="dialog">
                                         {resending
                                             ? <span className="pos-card-action-spin" aria-hidden />
-                                            : sent ? <Icon name="check" size={16} /> : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>}
+                                            : sent ? <Icon name="check" size={16} /> : <Icon name="message" size={18} />}
                                     </button>
                                 )}
                                 {/* Imprimir: también sin pagar (ticket del repartidor con NO PAGADO y cambio) */}
@@ -211,13 +205,13 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, waEn
                                     onClick={(e) => { e.stopPropagation(); actions.print(order) }}
                                     title={isPaid ? 'Reimprimir ticket' : 'Imprimir ticket (no pagado)'}
                                     aria-label={isPaid ? 'Reimprimir ticket' : 'Imprimir ticket'}>
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+                                    <Icon name="printer" size={18} />
                                 </button>}
                                 {showCancel && (
                                     <button className="pos-card-action-btn pos-card-action-icon pos-card-action-cancel"
                                         onClick={(e) => { e.stopPropagation(); actions.cancel(order) }}
                                         title="Cancelar orden" aria-label="Cancelar orden">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+                                        <Icon name="x" size={18} />
                                     </button>
                                 )}
                                 </div>

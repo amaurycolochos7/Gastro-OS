@@ -15,11 +15,6 @@
   font-family: var(--font-system);
 }
 
-@media (min-width: 769px) and (max-width: 1180px) {
-  .app-main--workspace .pos-layout-v2 {
-    grid-template-columns: minmax(0, 1fr) 360px 252px;
-  }
-}
 
 .pos-layout-v2 > .pos-products {
   background: var(--bg);
@@ -824,122 +819,12 @@
   }
 }
 
-/* Barra "Ver orden" y regreso a Productos: solo existen en teléfono. */
-.pos-cart-bar,
+/* Regreso a Productos: solo existe en teléfono. */
 .pos-back-to-catalog {
   display: none;
 }
 
-/* ── Móvil: pestañas contextuales (catálogo / orden / cuentas) ───────── */
 @media (max-width: 768px) {
-  /* Una sola pantalla a la vez (Productos → Orden → Abiertas). La regla base
-     `.pos-layout-v2 > .pos-products { display: flex }` dejaba el catálogo siempre visible
-     y Orden/Abiertas quedaban en la mitad inferior. */
-  .pos-layout-v2 > .pos-products,
-  .pos-layout-v2 > .pos-order-panel,
-  .pos-layout-v2 > .pos-open-sidebar {
-    display: none;
-    flex: 1 1 auto;
-    min-height: 0;
-    /* Anula el diseño apilado heredado (orden con max-height: 45vh y sombra). */
-    max-height: none;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  .pos-layout-v2 > .pos-tab-active {
-    display: flex;
-    flex-direction: column;
-  }
-
-  /* Productos: dictar el pedido desde el inicio del flujo */
-  .pos-voice-catalog {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    min-height: 44px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--accent-soft);
-    color: var(--accent);
-    font: inherit;
-    font-weight: var(--weight-semibold);
-    cursor: pointer;
-  }
-
-  /* Productos: resumen fijo encima de las pestañas */
-  .pos-cart-bar {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    flex-shrink: 0;
-    margin: var(--space-2) var(--space-3) var(--space-3);
-    min-height: 56px;
-    padding: var(--space-2) var(--space-4);
-    border: 0;
-    border-radius: var(--radius-lg);
-    background: var(--accent);
-    color: var(--on-accent);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    box-shadow: var(--shadow-raised);
-  }
-
-  .pos-cart-bar:active {
-    background: var(--accent-hover);
-  }
-
-  .pos-cart-bar__count {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 32px;
-    height: 32px;
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-pill);
-    background: rgba(255, 255, 255, 0.2);
-    font-weight: var(--weight-bold);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .pos-cart-bar__label {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    line-height: 1.2;
-  }
-
-  .pos-cart-bar__sub {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    opacity: 0.85;
-  }
-
-  .pos-cart-bar__total {
-    font-size: var(--text-lg);
-    font-weight: var(--weight-bold);
-  }
-
-  /* Orden: botones apilados con alto real. En columna, `flex: 1 1 0` los aplastaba. */
-  .pos-layout-v2 .pos-footer-buttons {
-    flex-direction: column;
-  }
-
-  .pos-layout-v2 .pos-footer-buttons .pos-action-btn {
-    flex: 0 0 auto;
-    height: auto;
-    min-height: 52px;
-  }
-
-  .pos-layout-v2 .pos-action-kitchen {
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-
   /* Abiertas: la franja de estado ya no tiene fondo; sin el margen negativo heredado
      la etiqueta ("ABIERTA") no se sale de la tarjeta. */
   .pos-layout-v2 .pos-card-status-strip {
@@ -1704,4 +1589,232 @@
   font: inherit;
   font-weight: var(--weight-semibold);
   cursor: pointer;
+}
+
+/* =========================================================================
+ * POS «till»: vender (catálogo + orden) o revisar cuentas. La orden y el cobro
+ * siempre a la vista en tablet y escritorio; en teléfono, barra de cobro fija.
+ * ====================================================================== */
+.app-main--workspace .pos-layout-v2.till {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+.till > .till-bar { grid-column: 1; grid-row: 1; }
+.till > .till-catalog, .till > .till-accounts { grid-column: 1; grid-row: 2; min-height: 0; }
+.till > .till-ticket { grid-column: 2; grid-row: 1 / span 2; min-height: 0; }
+.till--sell > .till-accounts { display: none; }
+.till--accounts > .till-catalog { display: none; }
+
+.till-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.till-bar__spacer { flex: 1 1 auto; }
+.till-count {
+  display: inline-block;
+  min-width: 22px;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: 22px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Catálogo */
+.till-search { display: flex; align-items: center; gap: var(--space-2); }
+.till-search > :first-child { flex: 1 1 auto; min-width: 0; }
+.till-catalog .ui-chips { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.till-catalog .ui-chips > * { flex: 0 0 auto; }
+.till-cartbar { display: none; }
+
+/* Orden */
+.pos-layout-v2.till > .till-ticket {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  border-right: 0;
+  overflow: hidden;
+  /* globals.css limita .pos-order-panel a 45vh en teléfono; aquí la orden ocupa todo el alto. */
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.till-ticket__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+}
+.till-ticket__title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+.till-ticket__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.till-ticket__scroll > * { flex-shrink: 0; }
+.till-customer { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4) var(--space-3); border-bottom: 1px solid var(--line); }
+.till-customer__toggle { justify-content: flex-start; }
+.till-customer__fields { display: flex; flex-direction: column; gap: var(--space-2); }
+.till-delivery { display: flex; flex-direction: column; gap: var(--space-2); }
+.till-delivery__pay { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink-2); }
+.till-delivery__pay > .ui-input-wrap, .till-delivery__pay > input { width: 130px; }
+.pos-layout-v2.till .till-lines { display: block; overflow: visible; padding: var(--space-2) var(--space-4) var(--space-4); }
+.till-sent { margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px dashed var(--line-strong); }
+.till-sent__label { margin-bottom: var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--ink-2); }
+.till-sent__row { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink-2); line-height: 1.6; }
+.pos-layout-v2.till .order-item.till-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.till-line__info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.till-line__name { font-size: var(--text-base); font-weight: var(--weight-semibold); line-height: 1.25; }
+.till-line__notes { font-size: var(--text-xs); color: var(--warning); }
+.till-line__price { font-size: var(--text-sm); color: var(--ink-2); }
+.till-ticket__foot {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.till-total { display: flex; align-items: baseline; justify-content: space-between; color: var(--ink-2); font-size: var(--text-sm); }
+.till-total strong { color: var(--ink); font-size: 34px; font-weight: var(--weight-bold); line-height: 1.1; }
+.till-actions { display: flex; gap: var(--space-2); }
+.till-actions > .ui-btn { flex: 1 1 0; min-width: 0; }
+.till-actions > .pos-action-pay { flex: 1.4 1 0; }
+
+/* Cuentas */
+.pos-layout-v2.till > .till-accounts { flex-direction: column; overflow: hidden; background: var(--bg); border: 0; }
+.pos-layout-v2.till--accounts > .till-accounts { display: flex; }
+.till-accounts__head { display: flex; flex-direction: column; flex-shrink: 0; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.till-accounts__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.till-accounts__title h2 { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.till-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
+.till-dot--live { background: var(--success); }
+.till-dot--error { background: var(--danger); }
+.till-accounts__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 var(--space-4) var(--space-6); }
+.till-accounts__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-gap: var(--space-3);
+  gap: var(--space-3);
+  align-items: start;
+  margin-bottom: var(--space-3);
+}
+.pos-layout-v2.till .till-accounts__grid .pos-card-action-btn { min-height: 44px; }
+.pos-layout-v2.till .till-accounts__grid .pos-card-action-cobrar { min-height: 52px; font-size: var(--text-md); }
+.pos-layout-v2.till .till-accounts__grid .pos-card-actionbar-main { grid-template-columns: minmax(0, 1fr); }
+.pos-layout-v2.till .till-accounts__grid .pos-card-actionbar-icons { grid-auto-columns: 56px; justify-content: end; }
+
+/* Cobro */
+.till-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-gap: var(--space-2); gap: var(--space-2); }
+.till-quick > .ui-btn { min-width: 0; padding-left: var(--space-1); padding-right: var(--space-1); }
+.till-change { display: flex; align-items: baseline; justify-content: space-between; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--success-soft); color: var(--success); }
+.till-change strong { font-size: 30px; }
+.till-change.is-short { background: var(--surface-2); color: var(--ink-2); }
+.till-pay__hint { margin: 0; color: var(--ink-2); }
+.till-discount { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.till-discount__row { display: flex; gap: var(--space-2); }
+.till-discount__row > :last-child { flex: 1 1 auto; }
+
+/* Venta completada */
+.till-done { display: flex; flex-direction: column; gap: var(--space-3); }
+.till-done__big { display: flex; flex-direction: column; align-items: center; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--success-soft); color: var(--success); }
+.till-done__big strong { font-size: 40px; line-height: 1.15; }
+.till-done__items { margin: 0; padding: 0; list-style: none; }
+.till-done__items li { display: flex; justify-content: space-between; gap: var(--space-2); padding: 2px 0; font-size: var(--text-sm); }
+.till-done__link { align-self: center; min-height: 44px; line-height: 44px; }
+
+/* Tableta horizontal chica (1024): orden más angosta */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .app-main--workspace .pos-layout-v2.till { grid-template-columns: minmax(0, 1fr) 340px; }
+}
+
+/* Escritorio ancho: caben las cuentas sin cambiar de vista */
+@media (min-width: 1500px) {
+  .app-main--workspace .pos-layout-v2.till { grid-template-columns: minmax(0, 1fr) 380px 340px; }
+  .till > .till-bar { display: none; }
+  .till > .till-catalog { grid-row: 1 / span 2; }
+  .till > .till-ticket { grid-column: 2; }
+  .pos-layout-v2.till > .till-accounts { display: flex; grid-column: 3; grid-row: 1 / span 2; border-left: 1px solid var(--line); }
+  .till--accounts > .till-catalog { display: flex; }
+  .till-accounts__grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Teléfono y tableta vertical: una sección a la vez con pestañas */
+@media (max-width: 768px) {
+  .app-main--workspace .pos-layout-v2.till { display: flex; flex-direction: column; }
+  .till > .till-bar { display: none; }
+  .pos-layout-v2.till > .till-catalog,
+  .pos-layout-v2.till > .till-ticket,
+  .pos-layout-v2.till > .till-accounts { display: none; border: 0; }
+  .pos-layout-v2.till > .pos-tab-active { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .till-cartbar {
+    display: flex;
+    flex-shrink: 0;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  .till-cartbar > .ui-btn { min-width: 0; }
+  .till-cartbar__view { flex: 1 1 auto; }
+  .till-cartbar__view .till-count { margin: 0 var(--space-2) 0 0; }
+  .till-cartbar__pay { flex: 1.2 1 auto; }
+}
+
+/* ── Cocina por columnas ─────────────────────────────────────────────── */
+.kds__lanes { display: flex; align-items: stretch; gap: var(--space-3); min-height: 100%; }
+.kds__lane { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
+.kds__lane-title { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--space-3); font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.kds__lane > .kds-ticket { flex-shrink: 0; margin-bottom: var(--space-3); }
+.kds__lane-empty { margin: 0; padding: var(--space-4); border: 1px dashed currentColor; border-radius: var(--radius-lg); opacity: 0.5; text-align: center; }
+.kds__tabs { display: none; }
+@media (max-width: 768px) {
+  .kds__tabs { display: block; padding: var(--space-2) var(--space-3) 0; }
+  .kds__lane { display: none; }
+  .kds__lane.is-active { display: flex; }
+  .kds__lane-title { display: none; }
 }
