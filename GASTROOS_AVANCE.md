@@ -56,3 +56,10 @@ Plan: A línea base (rendimiento + capturas "antes") → B riesgos de base/sincr
 ### Segundo encargo: TERMINADO (2026-12-16)
 tests/db 36/36, E2E flows 13/13 y disabled 7/7, capturas en `docs/entrega-capturas/`, rendimiento comparado.
 Informe actualizado en `GASTROOS_ENTREGA_FINAL.md`. Sin push ni despliegue. Siguiente paso: aprobación del propietario.
+
+## Cuarto encargo (2026-12-16): modo «Food truck · Una persona»
+Especificación: GastroOS_FoodTruck.md (6 fases). Sin push ni despliegue.
+- Hecho: migración `supabase/food-truck.sql` (+ reversa), fuentes propias y geometría, Mi fila / venta / cobro,
+  pendientes en el corte, defectos del LEEME de la revisión visual.
+- Falta: pruebas (unidad, base, E2E), regresión, rendimiento, capturas antes/después, skill de diseño, informe.
+- Escenario local: `node docker/local/seed.mjs` (tras `env.mjs down/up/migrate`) y `node tests/truck/scenario.mjs`.
