@@ -632,6 +632,67 @@ GRANT TRIGGER, REFERENCES, TRUNCATE, DELETE, UPDATE, SELECT, INSERT ON public.ex
 GRANT TRIGGER, REFERENCES, TRUNCATE, DELETE, UPDATE, SELECT, INSERT ON public.inventory_movements TO authenticated;
 GRANT TRIGGER, REFERENCES, TRUNCATE, DELETE, UPDATE, SELECT, INSERT ON public.wa_outbox TO authenticated;
 GRANT TRIGGER, REFERENCES, TRUNCATE, DELETE, UPDATE, SELECT, INSERT ON public.wa_settings TO authenticated;
+-- Planes y límite de intentos.
+DROP FUNCTION IF EXISTS public.rate_limit(text[], integer, boolean);
+DROP TABLE IF EXISTS public.rate_limit_hits;
+CREATE OR REPLACE FUNCTION change_business_plan(
+  p_business_id uuid,
+  p_plan_slug text,
+  p_notes text DEFAULT NULL
+)
+RETURNS jsonb AS $$
+DECLARE
+  v_user_id uuid;
+  v_plan record;
+BEGIN
+  v_user_id := auth.uid();
+  IF v_user_id IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'code', 'AUTH_ERROR', 'message', 'No autenticado');
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM business_memberships
+    WHERE business_id = p_business_id AND user_id = v_user_id AND role = 'OWNER'
+  ) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN', 'message', 'No eres dueño de este negocio');
+  END IF;
+
+  SELECT id, slug, price, billing_interval INTO v_plan
+  FROM plans
+  WHERE slug = p_plan_slug AND active = true;
+
+  IF v_plan IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'code', 'VALIDATION_ERROR', 'message', 'Plan no encontrado: ' || coalesce(p_plan_slug, 'null'));
+  END IF;
+
+  UPDATE subscriptions SET
+    plan_id = v_plan.id,
+    status = 'active',
+    plan_code_snapshot = v_plan.slug,
+    price_snapshot = v_plan.price,
+    billing_interval = v_plan.billing_interval,
+    current_period_start = now(),
+    current_period_end = CASE
+      WHEN v_plan.billing_interval = 'monthly' THEN now() + interval '1 month'
+      WHEN v_plan.billing_interval = 'annual' THEN now() + interval '1 year'
+      ELSE now() + interval '1 month'
+    END,
+    trial_end = NULL,
+    assigned_by = v_user_id,
+    notes = p_notes,
+    updated_at = now()
+  WHERE business_id = p_business_id;
+
+  PERFORM apply_plan_limits_to_business(p_business_id, v_plan.id);
+
+  RETURN jsonb_build_object('success', true, 'code', 'PLAN_CHANGED', 'message', 'Plan actualizado a ' || v_plan.slug, 'plan_code', v_plan.slug);
+
+EXCEPTION
+  WHEN OTHERS THEN
+    RETURN jsonb_build_object('success', false, 'code', 'UNKNOWN', 'message', SQLERRM);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 GRANT TRUNCATE, INSERT, SELECT, UPDATE, DELETE, REFERENCES, TRIGGER ON public.inventory_items TO anon;
 GRANT TRUNCATE, INSERT, SELECT, UPDATE, DELETE, REFERENCES, TRIGGER ON public.plans TO anon;
 GRANT TRUNCATE, TRIGGER, INSERT, SELECT, UPDATE, DELETE, REFERENCES ON public.product_extras TO anon;

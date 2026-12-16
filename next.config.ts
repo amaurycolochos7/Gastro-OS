@@ -5,6 +5,17 @@ const POLYFILLS = path.resolve(__dirname, "src/polyfills.ts");
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Cabeceras defensivas (no cambian el contenido): sin iframes de terceros ni adivinado de tipos.
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      ],
+    }];
+  },
   // Compatibilidad con tablets antiguas (iPad mini 2 / iOS 12, Safari 12).
   // Los targets están en "browserslist" de package.json. El build usa webpack
   // (`next build --webpack`) porque el runtime de Turbopack no se transpila

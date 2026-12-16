@@ -54,8 +54,9 @@ export async function checkLimit(
             .is('deleted_at', null)
         current = count || 0
     } else if (limitType === 'orders_day') {
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
+        // El mismo «día» que aplica la base: el de México (UTC−6, sin horario de verano desde 2022).
+        const mx = new Date(Date.now() - 6 * 3_600_000)
+        const today = new Date(Date.UTC(mx.getUTCFullYear(), mx.getUTCMonth(), mx.getUTCDate(), 6))
         const { count } = await supabase
             .from('payments')
             .select('*', { count: 'exact', head: true })

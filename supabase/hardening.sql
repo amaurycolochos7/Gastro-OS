@@ -724,5 +724,59 @@ BEGIN
   RETURN NEW;
 END $$;
 
+-- ── 14. Planes: solo la plataforma los cambia ───────────────────────────────
+-- Antes el dueño podía activarse cualquier plan sin pagar.
+CREATE OR REPLACE FUNCTION public.change_business_plan(p_business_id uuid, p_plan_slug text, p_notes text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_plan record;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'code', 'AUTH_ERROR', 'message', 'No autenticado');
+  END IF;
+  IF NOT is_admin() THEN
+    RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN', 'message', 'El plan lo cambia el equipo de GastroOS. Contáctanos para cambiarlo.');
+  END IF;
+  SELECT id, slug, price, billing_interval INTO v_plan FROM plans WHERE slug = p_plan_slug AND active = true;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'code', 'VALIDATION_ERROR', 'message', 'Plan no encontrado: ' || coalesce(p_plan_slug, 'null'));
+  END IF;
+  UPDATE subscriptions SET
+    plan_id = v_plan.id, status = 'active', plan_code_snapshot = v_plan.slug, price_snapshot = v_plan.price,
+    billing_interval = v_plan.billing_interval, current_period_start = now(),
+    current_period_end = now() + CASE WHEN v_plan.billing_interval = 'annual' THEN interval '1 year' ELSE interval '1 month' END,
+    trial_end = NULL, assigned_by = auth.uid(), notes = p_notes, updated_at = now()
+  WHERE business_id = p_business_id;
+  PERFORM apply_plan_limits_to_business(p_business_id, v_plan.id);
+  RETURN jsonb_build_object('success', true, 'code', 'PLAN_CHANGED', 'message', 'Plan actualizado a ' || v_plan.slug, 'plan_code', v_plan.slug);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.change_business_plan(uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.change_business_plan(uuid, text, text) TO authenticated, service_role;
+
+-- ── 15. Límite de intentos que sobrevive reinicios e instancias ─────────────
+-- Las claves llegan ya resumidas (hash) desde el servidor: no se guardan teléfonos ni IP.
+CREATE TABLE IF NOT EXISTS public.rate_limit_hits (key text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS idx_rate_limit_hits ON public.rate_limit_hits (key, at);
+ALTER TABLE public.rate_limit_hits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.rate_limit_hits FROM PUBLIC, anon, authenticated;
+
+-- Cuenta los intentos vigentes de cada clave; con p_add registra uno más. Devuelve el mayor conteo previo.
+CREATE OR REPLACE FUNCTION public.rate_limit(p_keys text[], p_window_seconds integer, p_add boolean)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_count integer;
+BEGIN
+  SELECT coalesce(max(n), 0) INTO v_count FROM (
+    SELECT count(*)::integer AS n FROM rate_limit_hits
+     WHERE key = ANY (p_keys) AND at > now() - make_interval(secs => p_window_seconds) GROUP BY key) c;
+  IF p_add THEN
+    INSERT INTO rate_limit_hits (key) SELECT unnest(p_keys);
+    DELETE FROM rate_limit_hits WHERE at < now() - interval '1 day';
+  END IF;
+  RETURN v_count;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.rate_limit(text[], integer, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rate_limit(text[], integer, boolean) TO service_role;
+
 NOTIFY pgrst, 'reload schema';
 COMMIT;

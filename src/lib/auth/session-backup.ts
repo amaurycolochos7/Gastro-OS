@@ -14,6 +14,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 const KEY = 'gos-session-backup'
 const GUARD_KEY = 'gos-session-recover-at'
 const SYNC_MS = 60_000
+/** Una copia sin usarse más de esto ya no sirve: los tokens no se quedan para siempre en el dispositivo. */
+const MAX_AGE_MS = 14 * 86_400_000
 
 type Backup = { access_token: string; refresh_token: string; saved_at: number }
 
@@ -22,7 +24,10 @@ function readBackup(): Backup | null {
         const raw = localStorage.getItem(KEY)
         if (!raw) return null
         const b = JSON.parse(raw)
-        if (b && typeof b.access_token === 'string' && typeof b.refresh_token === 'string') return b as Backup
+        if (b && typeof b.access_token === 'string' && typeof b.refresh_token === 'string') {
+            if (Date.now() - Number(b.saved_at || 0) <= MAX_AGE_MS) return b as Backup
+            clearSessionBackup()
+        }
     } catch { /* sin almacenamiento o dato dañado */ }
     return null
 }
