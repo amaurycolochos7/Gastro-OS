@@ -120,6 +120,13 @@
   flex: 1 1 0;
 }
 
+/* Teléfono: dos botones grandes lado a lado recortaban «Imprimir ticket»; van apilados. */
+@media (max-width: 480px) {
+  .ui-dialog__footer--stretch { flex-direction: column-reverse; align-items: stretch; gap: 0; }
+  .ui-dialog__footer--stretch > * { flex: none; }
+  .ui-dialog__footer--stretch > * + * { margin-bottom: var(--space-2); }
+}
+
 /* AlertDialog: centrado, compacto, con icono */
 .ui-alert-dialog {
   max-width: 400px;

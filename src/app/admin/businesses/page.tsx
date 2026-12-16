@@ -64,6 +64,14 @@ interface DrawerData {
 
 type SortField = 'created_at' | 'period_end' | 'mrr' | 'name'
 type SortDir = 'asc' | 'desc'
+/** Valor de auditoría en texto llano (un objeto anidado se mostraba como «[object Object]»). */
+function plain(v: unknown): string {
+    if (v === null || v === undefined || v === '') return '—'
+    if (Array.isArray(v)) return v.map(plain).join(', ')
+    if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k} ${plain(x)}`).join(', ')
+    return String(v)
+}
+
 type DrawerTab = 'subscription' | 'limits' | 'activity' | 'operation' | 'actions'
 
 const STATUS_LABELS: Record<string, string> = {
@@ -1056,7 +1064,7 @@ export default function AdminBusinessesPage() {
                                                 {log.actor_email || 'Sistema'} · {formatDateTime(log.created_at)}
                                                 {log.metadata && Object.keys(log.metadata).length > 0 && (
                                                     <span className="adm-meta">
-                                                        {Object.entries(log.metadata).slice(0, 4).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}
+                                                        {Object.entries(log.metadata).slice(0, 4).map(([k, v]) => `${k}: ${plain(v)}`).join(' · ')}
                                                     </span>
                                                 )}
                                             </>

@@ -184,7 +184,7 @@ export default function OrdersPage() {
         // Items y pagos (TODOS, no single) en paralelo: un solo viaje.
         const [{ data: items }, { data: paymentList }] = await Promise.all([
             supabase.from('order_items').select('*, products(categories(name))').eq('order_id', order.id),
-            supabase.from('payments').select('*').eq('order_id', order.id).order('created_at', { ascending: false }),
+            supabase.from('payments').select('*').eq('order_id', order.id).order('paid_at', { ascending: false }),
         ])
 
         setOrderItems(items || [])

@@ -107,11 +107,21 @@ export default function AuditPage() {
         setPage(0)
     }
 
+    // Nombres del equipo: sin ellos la columna «Usuario» mostraba identificadores.
+    const [names, setNames] = useState<Record<string, string>>({})
+    useEffect(() => {
+        if (!businessId) return
+        void fetch('/api/team/names', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => { if (d?.names) setNames(d.names) })
+            .catch(() => { /* sin conexión: quedan los datos del propio registro */ })
+    }, [businessId])
+
     const getActorName = (log: AuditLog) => {
         const meta = log.metadata as Record<string, unknown> | null
         if (meta?.actor_name) return meta.actor_name as string
         if (meta?.actor_email) return (meta.actor_email as string).split('@')[0]
-        return log.actor_user_id.substring(0, 8) + '…'
+        return names[log.actor_user_id] || 'Cuenta eliminada'
     }
 
     const formatDate = (dateStr: string) => {

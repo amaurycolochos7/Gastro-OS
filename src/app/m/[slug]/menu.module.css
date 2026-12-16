@@ -142,7 +142,7 @@
     .page { display: flex; padding-bottom: 0; }
     .side { position: sticky; top: 0; align-self: flex-start; flex: 0 0 360px; height: 100vh; }
     .sideInner { flex-direction: column; align-items: flex-start; justify-content: space-between; height: 100%; max-width: none; padding: 40px 36px; box-sizing: border-box; }
-    .sideTitle { font-size: 150px; line-height: 0.9; flex: 0 0 auto; }
+    .sideTitle { font-size: 88px; line-height: 0.9; flex: 0 0 auto; }
     .logo { width: 180px; height: 180px; }
     .main { flex: 1; max-width: 760px; margin: 0; padding: 40px 56px 120px; }
 }

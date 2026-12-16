@@ -109,7 +109,7 @@ export default function DashboardPage() {
                     .from('orders')
                     .select('id', { count: 'exact', head: true })
                     .eq('business_id', businessId)
-                    .in('status', ['OPEN', 'IN_PREP', 'READY', 'DELIVERED'])
+                    .in('status', ['OPEN', 'IN_PREP', 'READY'])
                     .is('deleted_at', null),
             ])
 

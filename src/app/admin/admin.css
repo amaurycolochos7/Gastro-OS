@@ -262,6 +262,7 @@
 }
 
 .adm-tabs .ui-tabs {
+    flex-wrap: wrap;
     margin-bottom: 0;
     border-bottom: 0;
 }
@@ -271,8 +272,6 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     color: var(--ink-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
 }
 
 .adm-subhead--danger {
