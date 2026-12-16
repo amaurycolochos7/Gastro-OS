@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { outboxAdd, outboxAll, outboxDelete, outboxPut, type OutboxRecord } from './store'
 import { isCashOp, opOrderId, runOpRemote, OpError, type PosOp } from './pos-ops'
 import { holdReadCache, releaseReadCache } from './read-cache'
-import { isOnline, markOffline, markOnline, onOnlineChange, startNetWatch } from './net'
+import { isOnline, markOffline, markOnline, onOnlineChange, startNetWatch, withTimeout } from './net'
 
 export type SyncState = {
     pending: number
@@ -136,6 +136,19 @@ function scheduleFlush(ms: number) {
     retryTimer = setTimeout(() => { retryTimer = null; void flush() }, ms)
 }
 
+/** Negocios donde la sesión actual puede escribir. null = no se pudo saber (sin red): se reintenta. */
+async function myBusinesses(supabase: SupabaseClient): Promise<string[] | null> {
+    try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session) return []
+        const { data, error } = await withTimeout(
+            supabase.from('business_memberships').select('business_id').eq('user_id', session.user.id).eq('status', 'active'), 10_000)
+        return error ? null : (data || []).map((m: { business_id: string }) => m.business_id)
+    } catch {
+        return null
+    }
+}
+
 export async function flush(): Promise<void> {
     if (!client) return
     if (running) { again = true; return }
@@ -144,14 +157,23 @@ export async function flush(): Promise<void> {
     const folios: Record<string, string> = {}
     let uploaded = 0
     let stoppedByNetwork = false
+    let waitingAccount = false
     try {
         const all = await outboxAll()
         if (!all.some((r) => r.status === 'pending')) return
         emit({ syncing: true })
+        // Solo se sube lo que ESTA sesión puede subir. Sin sesión, con el usuario desactivado o con una cuenta
+        // de otro negocio, las ventas se quedan pendientes (no se marcan con error ni se pierden).
+        const allowed = await myBusinesses(client)
+        if (allowed === null) { stoppedByNetwork = true; return }
         const blocked = new Set(all.filter((r) => r.status === 'failed').map((r) => opOrderId(r.op)))
         for (const rec of all) {
             if (rec.status !== 'pending') continue
             const orderId = opOrderId(rec.op)
+            if (allowed.indexOf(rec.businessId) < 0) {
+                waitingAccount = true
+                continue
+            }
             if (blocked.has(orderId)) {
                 await outboxPut({ ...rec, status: 'failed', error: 'Depende de un cambio anterior de la misma orden que no se pudo subir' })
                 continue
@@ -182,7 +204,10 @@ export async function flush(): Promise<void> {
                 failedListeners.forEach((l) => { try { l({ op: rec.op, error: err.message }) } catch { /* ignorar */ } })
             }
         }
-        if (!stoppedByNetwork) { retryDelay = 5000; emit({ lastError: null }) }
+        if (!stoppedByNetwork) {
+            retryDelay = 5000
+            emit({ lastError: waitingAccount ? 'Hay ventas guardadas que esta cuenta no puede subir: entra con un usuario con acceso a ese negocio.' : null })
+        }
     } finally {
         releaseReadCache()
         running = false
@@ -190,7 +215,7 @@ export async function flush(): Promise<void> {
         emit({ syncing: false })
         if (uploaded) syncedListeners.forEach((l) => { try { l({ folios }) } catch { /* ignorar */ } })
         if (again) { again = false; scheduleFlush(0) }
-        else if (stoppedByNetwork || all.some((r) => r.status === 'pending')) {
+        else if (stoppedByNetwork || (!waitingAccount && all.some((r) => r.status === 'pending'))) {
             scheduleFlush(retryDelay)
             retryDelay = Math.min(retryDelay * 2, 60_000)
         }

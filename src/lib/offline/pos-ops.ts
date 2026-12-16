@@ -136,6 +136,8 @@ export interface LocalOrder {
     discount_amount?: number | null
     discount_reason?: string | null
     created_at: string
+    /** Última modificación en el servidor (para releer solo lo que cambió). */
+    updated_at?: string | null
     service_type: string | null
     customer_name?: string | null
     delivery_address?: string | null
