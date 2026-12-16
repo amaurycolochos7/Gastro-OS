@@ -12,44 +12,66 @@ Se modificaron autenticación, RLS, RPC, esquema, estados de orden, inventario y
 
 ## 1. Qué cambia para quien usa el sistema
 
+### Venta y operación (rediseño de esta segunda vuelta)
+
+- **Venta rápida en 3 toques** (producto → Cobrar → Confirmar). En efectivo, dejar la cantidad vacía significa «pago exacto». Antes eran 4 toques; en teléfono, 5.
+- **Teléfono:** barra fija con «Ver orden» y «Cobrar $total».
+- **Carrito:** el tipo de servicio (Aquí, Llevar, Domicilio) se elige en la orden, no en el cobro. Los datos del cliente se despliegan al tocarlos.
+- **Cuentas:** vista propia con buscador y filtros (Todas, Por cobrar, Listas, Domicilio). Cada tarjeta dice cuánto falta cobrar.
+- **Cocina:** columnas Nuevas, Preparando y Listas; en teléfono, tres pestañas.
+- **Caja:** botón «Vender», motivos frecuentes para entradas y salidas, y fondos frecuentes al abrir turno.
+- **Entrada:** el cajero abre en el Punto de venta, cocina en Cocina e inventario en Inventario.
+
+**Contrapartida:** entre 769 y 1499 px de ancho (tabletas y laptops chicas) las cuentas abiertas **ya no están siempre a la vista**; se abren con un toque en «Órdenes abiertas (n)». Desde 1500 px siguen visibles.
+
+No se reordenó el menú lateral.
+
+### Reglas (primera vuelta)
+
 - Cobrar antes de preparar ya no quita la comanda de Cocina.
-- Una cuenta entregada sin cobrar sigue visible en el punto de venta.
-- Una venta ya cobrada no vuelve a ofrecer «Cobrar».
-- Con productos sin enviar, «Cobrar» avisa en lugar de descartarlos.
+- Una cuenta entregada sin cobrar sigue visible; una venta cobrada no vuelve a ofrecer «Cobrar».
 - Agregar productos regresa la comanda a Cocina, marcada «Nuevo» y con aviso sonoro.
-- Cocina muestra sus errores y avisa si otro dispositivo ya cambió la comanda.
-- Cancelar y descontar respetan permisos. Hay un permiso nuevo de descuento en Ajustes del negocio.
-- Un empleado desactivado pierde todo acceso y ve el motivo. No se le manda a crear un negocio. Se le puede reactivar.
+- Cancelar y descontar respetan permisos.
+- Un empleado desactivado pierde todo acceso y ve el motivo. Se le puede reactivar.
 
-### Cambios de comportamiento que hay que avisar al equipo
+### Cambios de comportamiento que necesitan tu aprobación
 
-- Los cajeros de **negocios nuevos** no pueden descontar hasta que el dueño lo permita. En los existentes lo conservan.
-- Un cajero sin permiso de cancelar ya no puede hacerlo por ninguna vía.
-- En Equipo, «Desactivar» sustituye a eliminar: la cuenta no se borra, su correo sigue ocupado y no cuenta para el límite del plan.
-- Las cuentas eliminadas antes con la versión anterior no cambian.
+1. **El dueño ya no puede cambiar de plan por sí mismo.** `change_business_plan` solo la acepta un administrador de la plataforma. La pantalla de planes ya dirigía a WhatsApp. La reversa restaura la función anterior.
+2. Efectivo vacío = pago exacto (antes obligaba a capturar la cantidad).
+3. Al mandar a cocina, el cajero se queda en el catálogo con un aviso.
+4. Cada rol abre en su pantalla de trabajo.
+5. Los cajeros de **negocios nuevos** no pueden descontar hasta que el dueño lo permita.
+6. «Desactivar» sustituye a eliminar en Equipo.
+7. La copia de sesión para el iPad caduca tras 14 días sin usarse: habrá que volver a entrar.
+8. Los límites de intentos (acceso por teléfono y pedidos del menú) se guardan en la base y toman la última IP de `x-forwarded-for`. **Verificar que el proxy de producción la ponga**; si hay dos proxies, todos los clientes compartirían el mismo límite.
 
 ## 2. Cambios por fase
 
 | Fase | Resultado | Archivos principales |
 |---|---|---|
-| 1. Línea base | Hecha | `docker/local/*`, `tests/db/*`, `tests/db/linea-base.txt` |
-| 2. Seguridad y reglas | Hecha, salvo lo de la sección 7 | `supabase/hardening.sql`, `hardening-rollback.sql`, `src/lib/offline/pos-ops.ts`, `src/lib/auth/*`, `api/team/members/[id]`, `api/auth/phone-login` |
-| 3. Experiencia y navegación | **Parcial** | `dashboard/pos`, `dashboard/kitchen`, `dashboard/settings/team`, `account/disabled` |
-| 4. Rendimiento y arquitectura | **Solo medición** | `tests/perf/measure.cjs` |
-| 5. Validación | Hecha en local | `tests/e2e/*` |
+| 1. Línea base | Hecha | `docker/local/*`, `tests/db/*` |
+| 2. Seguridad y reglas | Hecha, salvo lo de la sección 7 | `supabase/hardening.sql` y reversa, `src/lib/offline/*`, `src/lib/auth/*`, `src/lib/rate-limit.ts` |
+| 3. Experiencia y navegación | Hecha en local; falta validarla con personal real y en iPad | `dashboard/pos/*`, `dashboard/kitchen`, `dashboard/cash`, `styles/modules/commerce.css` |
+| 4. Rendimiento y arquitectura | Hecha; resultados en la sección 4 | `useOpenOrders.ts`, `live-orders.ts`, Cocina |
+| 5. Validación | Hecha en local | `tests/e2e/*`, `tests/visual/screens.cjs` |
 
-**Fase 3, lo que no se hizo:** no se rediseñó la navegación ni hay pantalla de inicio por rol, el componente del POS (unas 2 400 líneas) no se dividió y quedan iconos SVG sueltos.
+**POS dividido:** `page.tsx` pasó de 2 382 líneas a 76; la interfaz está en paneles (catálogo, orden, cuentas, cobro, venta completada) y la lógica en hooks. `usePosController.ts` (unas 1 000 líneas) sigue siendo grande y conviene partirlo después.
+
+### Sincronización sin conexión
+
+- Los cambios pendientes que la cuenta actual no puede subir (sin sesión, desactivada o de otro negocio) **quedan pendientes**, no fallidos ni borrados.
+- Probado en navegador: venta sin internet → desactivan al empleado → reconecta (no sube, sigue guardada) → entra otro cajero en el mismo equipo → sube **una sola vez** con su pago.
+- Esa venta queda en el turno de caja de quien la hizo: hay que cerrar ese turno.
+- Si nadie más entra en ese equipo, la venta se queda ahí. No borrar datos del navegador.
 
 ### Decisiones de arquitectura
 
-- Las reglas se hacen cumplir en la base (políticas restrictivas por rol y disparadores), no solo en la interfaz.
-- Pago y preparación son cosas distintas: `orders.paid_total` e `is_paid` las calcula la base. Con cocina activa, cobrar no cambia el estado.
-- La venta se crea con una sola RPC atómica e idempotente (`pos_create_order`). Los totales los recalcula la base.
-- Anular o reembolsar un pago cancela la orden solo si no queda otro vigente.
-- Se puede vender al precio anterior durante 48 h después de cambiarlo, para las ventas hechas sin internet.
-- La migración admite las ventas directas de la app anterior, para poder migrar antes de desplegar.
-- Canales en vivo: se unen con la sesión ya puesta. Había una carrera, también en `main`, que a veces dejaba Cocina sin actualizaciones.
-- No se usó Rust: no se midió ningún cuello de botella que lo justifique.
+- Las reglas se hacen cumplir en la base, no solo en la interfaz.
+- Pago y preparación son cosas distintas: `paid_total` e `is_paid` las calcula la base.
+- La venta se crea con una RPC atómica e idempotente (`pos_create_order`).
+- En vivo, POS y Cocina descargan **solo las órdenes que cambiaron**; al reconectar comparan `id` y `updated_at`.
+- La migración admite las ventas directas de la app anterior.
+- No se usó Rust: no se midió nada que lo justifique.
 
 ## 3. Hallazgos originales
 
@@ -62,49 +84,58 @@ Se modificaron autenticación, RLS, RPC, esquema, estados de orden, inventario y
 | R3 | Cualquier miembro edita negocio, precios, órdenes y pagos | Corregido | BD R3 |
 | R4 | Cancelar y descontar sin permiso | Corregido | BD R4, E2E sin permiso |
 | R5 | La base acepta precios y totales del dispositivo | Corregido (con la tolerancia de 48 h) | BD R5 |
-| R6 | Sesión copiada en `localStorage` | **No atendido** | Decisión previa por el iPad |
-| R7 | Límites de intentos en memoria | **No atendido** | Supone una sola instancia |
+| R6 | Sesión copiada en `localStorage` | **Parcial:** caduca a los 14 días sin uso y hay cabeceras básicas; sigue siendo legible por scripts de la página | Revisión de código |
+| R7 | Límites de intentos en memoria | Corregido: en la base (memoria solo de respaldo) | BD límites |
 | F1 | Cuenta entregada sin cobrar desaparece | Corregido | BD F1, E2E |
 | F2 | Cobrar quita la comanda de Cocina | Corregido | BD F2, E2E |
 | F3 | Venta cobrada ofrece «Cobrar» | Corregido | E2E venta directa |
 | F4 | «Cobrar» descarta productos sin enviar | Corregido | E2E |
 | F5 | Lo agregado tras el primer pago no descuenta inventario | Corregido | BD F5 |
 | F6 | Anular un pago cancela toda la orden | Corregido | BD F6 |
-| F7 | «Día» distinto para el tope de ventas | **Parcial:** la base usa el día de México; `limits.ts` sigue con el del dispositivo | Revisión de código |
+| F7 | «Día» distinto para el tope de ventas | Corregido: base y app usan el día de México (UTC−6) | Revisión de código |
 | F8 | La venta se guarda a medias | Corregido | BD F8, E2E sin internet |
 | F9 | Gana la última escritura | **Parcial:** una cancelada no revive y Cocina avanza solo desde el estado esperado; no hay control de versión general | BD F9 |
 | Nuevo | Empleado desactivado conservaba acceso | Corregido | `disabled.test.mjs`, `disabled.cjs` |
+| Nuevo | El dueño podía subirse de plan sin pagar | Corregido (ver cambio 1) | `plans.test.mjs` |
 
 ## 4. Resultados
 
 | Comprobación | Resultado |
 |---|---|
-| BD sobre el esquema de `main` (línea base) | 5 de 24 pasan, 19 fallan |
-| BD con la migración, base recién creada | **33 de 33** |
-| E2E `flows.cjs` | **12 de 12** (una corrida previa dio 11 de 12 por la espera de navegación de la propia prueba, ya corregida) |
-| E2E `disabled.cjs` | **6 de 6** |
-| Migración sobre datos existentes; aplicar, revertir y reaplicar | Conteos iguales, 0 saldos descuadrados |
+| BD sobre el esquema de `main` (línea base, primera vuelta) | 5 de 24 pasan, 19 fallan |
+| BD con la migración, base recién creada | **36 de 36** |
+| E2E `flows.cjs` | **13 de 13** (incluye venta en 3 toques y venta sin internet) |
+| E2E `disabled.cjs` | **7 de 7** (incluye la venta sin internet de un desactivado) |
+| Reversa y reaplicación sobre datos; aplicar dos veces | Conteos iguales, 0 saldos descuadrados |
 | `tsc --noEmit` | Sin errores |
-| Lint de `src` | 24 problemas (7 errores), los mismos que en la línea base |
+| Lint de `src` | 22 problemas (7 errores). Línea base: 24 (7 errores) |
 | QA de diseño `--strict` | Sin bloqueantes |
-| Unitarias (`il`, `schedule`, `voice`, `ticket`, dictado real) | Pasan |
-| `services/print-agent` | 39 de 39. Una corrida anterior tuvo 1 fallo que no se repitió ni se identificó |
-| Build y compatibilidad Safari 12 | Correcto, 0 problemas |
-| Imagen Docker construida y arrancada en local | `/login`, `/sw.js` y `precache.json` responden 200; la imagen no lleva archivos `.env` |
+| Unitarias (`il`, `schedule`, `voice`, `ticket`) | Pasan |
+| `services/print-agent` | 39 de 39 |
+| Build y compatibilidad Safari 12 | 0 problemas (análisis estático; no probado en iPad) |
+| Imagen Docker construida y arrancada en local | `/login`, `/sw.js` y `/_next/static/precache.json` responden 200; sin archivos `.env` |
 
-### Rendimiento (local, CPU 4 veces más lenta, 40 órdenes abiertas, mediana de 7)
+### Rendimiento
 
-| Medida | `main` | Candidato |
-|---|---|---|
-| Carga del POS | 1 686 ms | 1 866 ms |
-| Carga de Cocina | 1 611 ms | 1 665 ms |
-| Peticiones de datos POS / Cocina | 15 / 2 | 16 / 4 |
-| Datos de Cocina | 77 KB | 146 KB |
-| Toque en producto | 11 ms | 14 ms |
-| Cambio en vivo visible, POS | 772 ms | 878 ms |
-| Cambio en vivo visible, Cocina | 642 ms | 925 ms |
+Misma máquina, datos y build de producción; CPU 4 veces más lenta, 1024×704, 40 órdenes abiertas. 3 corridas alternadas de cada versión (base resembrada en cada una, 7 repeticiones por corrida); se reporta la mediana de las 3.
 
-**No hay mejora de velocidad.** Las cargas varían unos ±200 ms entre corridas. El cambio en vivo de Cocina osciló entre corridas (hasta unos 1 000 ms en ambas versiones), así que no se puede descartar que sea algo más lento. Las peticiones y datos extra de Cocina sí son reales: recarga al reconectar para no perder cambios y comprueba el acceso.
+| Medida | `main` | Candidato | Lectura |
+|---|---|---|---|
+| Datos por cambio en vivo, POS | 35.4 KB | **0.9 KB** | Mejora clara |
+| Datos por cambio en vivo, Cocina | 69.5 KB | **1.8 KB** | Mejora clara |
+| Cambio en vivo visible, Cocina | 833 ms | **681 ms** | Mejora probable (rangos 795–906 y 557–762) |
+| Cambio en vivo visible, POS | 911 ms | 910 ms | Igual |
+| Carga de Cocina | 1 654 ms | 1 525 ms | Algo mejor |
+| Carga del POS | 1 967 ms | 2 012 ms | Sin mejora (varía de 1 581 a 2 149 ms) |
+| Toque en producto | 12 ms | 14 ms | Igual |
+| Peticiones de datos al cargar, POS / Cocina | 15 / 2 | 17 / 3 | **Empeora:** comprobación de acceso y de cambios al reconectar |
+| Datos al cargar, POS / Cocina | 76 / 83 KB | 81 / 83 KB | POS +5 KB |
+
+El cuello de botella medido era descargar todas las órdenes abiertas en cada cambio; ahora el consumo en vivo no crece con el número de cuentas. **La carga inicial del POS no mejoró.** El peso de JavaScript no se reporta: la medición no resultó confiable.
+
+### Capturas (datos ficticios, `docs/entrega-capturas/`)
+
+`antes/` es `main` 55d96b2 y `despues/` el candidato, en 390×844, 768×1024, 1024×704 y 1366×768. Se regeneran con `tests/visual/screens.cjs`. Sin desbordamiento horizontal.
 
 ## 5. Migración
 
@@ -169,11 +200,12 @@ Advertencias:
 
 ## 7. Riesgos que quedan
 
-- **`change_business_plan`:** el dueño puede subirse de plan sin pagar. Sin decisión; no se cambió.
-- R6, R7, F7 y F9 como se indica en la sección 3.
-- Una venta hecha sin internet que se suba más de 48 h después de bajar o subir un precio puede ser rechazada si quedó por debajo de la carta.
-- No se probó carga con muchos usuarios simultáneos.
-- El acceso sin conexión de un usuario desactivado dura hasta que el dispositivo vuelve a conectarse. Las ventas sin subir se conservan a propósito.
+- **F9:** no hay control de versión general; dos personas que editen los datos de la misma cuenta a la vez se pisan.
+- **R6** parcial (sección 3).
+- Una venta hecha sin internet que se suba más de 48 h después de cambiar un precio puede rechazarse si quedó por debajo de la carta.
+- No se probó carga con muchos usuarios simultáneos ni en un iPad real.
+- El acceso sin conexión de un usuario desactivado dura hasta que el dispositivo vuelve a conectarse.
+- `rate_limit_hits` se depura al usarse; conviene vigilar su tamaño.
 
 ### Criterios para aprobar producción
 
@@ -185,8 +217,8 @@ Advertencias:
 ## 8. Requiere tu aprobación o acceso real
 
 1. Aprobar fusión, migración en producción y horario.
-2. Aprobar los cambios de comportamiento de la sección 1.
-3. Decidir sobre `change_business_plan`.
+2. Aprobar los cambios de comportamiento de la sección 1, incluido el de planes.
+3. Que un cajero y alguien de cocina prueben el flujo nuevo.
 4. Revisar en Hostinger/Dokploy: variables, proxy, recursos, respaldos.
 5. Comparar la base de producción con el repositorio.
 6. Probar en iPad mini 2 (iOS 12) y los demás dispositivos.

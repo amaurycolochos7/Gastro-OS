@@ -52,3 +52,7 @@ No enlazar `node_modules` en copias de trabajo. Copia de `main` para comparar: `
 
 Plan: A línea base (rendimiento + capturas "antes") → B riesgos de base/sincronización → C rediseño y división del POS
 → D optimización y medición → E regresión, capturas "después" e informe.
+
+### Segundo encargo: TERMINADO (2026-12-16)
+tests/db 36/36, E2E flows 13/13 y disabled 7/7, capturas en `docs/entrega-capturas/`, rendimiento comparado.
+Informe actualizado en `GASTROOS_ENTREGA_FINAL.md`. Sin push ni despliegue. Siguiente paso: aprobación del propietario.
