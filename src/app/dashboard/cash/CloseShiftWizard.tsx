@@ -14,6 +14,7 @@ import { useDialog } from '@/lib/context/DialogContext'
 import { copyText } from '@/lib/clipboard'
 import { buildShiftReport, computeBalance, computeCardFee, itemNet, mergeShiftExtras, money, type ShiftExtras } from '@/lib/cash/report'
 import { StaffMealModal } from './StaffMealModal'
+import { ShiftPending } from './ShiftPending'
 import { isOnline } from '@/lib/offline/net'
 import { pendingOps, syncAll } from '@/lib/offline/outbox'
 import { buildLocalSummary, queueClose, saveSummarySnapshot } from '@/lib/offline/cash-local'
@@ -127,6 +128,9 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
     const manualFresh = manualSig === sig
     const reportFresh = autoFresh || manualFresh
     const hasRecipients = (info?.recipients.length ?? 0) > 0
+    // La base lo rechaza: no se puede retirar ni dejar más efectivo del que hay.
+    const payrollTooBig = !!balance && balance.expected < -0.005
+    const keepTooBig = !!balance && counted !== '' && num(keepFloat) - num(counted) > 0.005
     // Si el envío automático no está disponible o falló, el cajero lo manda él mismo desde su WhatsApp.
     const autoFailed = !!sent && !sent.results.some(r => r.ok)
     const showManual = infoFailed || (info !== null && (!hasRecipients || info.whatsapp !== 'connected' || autoFailed))
@@ -186,6 +190,11 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
         if (needsNotes && !notes.trim()) {
             setStep(2)
             setCloseError('Explica la diferencia en las notas antes de cerrar el turno.')
+            return
+        }
+        if (payrollTooBig || keepTooBig) {
+            setStep(2)
+            setCloseError(payrollTooBig ? 'El sueldo es mayor que el efectivo que hay en caja.' : 'No puedes dejar más fondo que el efectivo contado.')
             return
         }
         if (queueMode) {
@@ -271,7 +280,7 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
     ) : step === 2 ? (
         <>
             <Button variant="secondary" onClick={() => setStep(1)}>Atrás</Button>
-            <Button variant="primary" onClick={() => setStep(3)} disabled={!summary || counted === '' || (needsNotes && !notes.trim())}>Continuar</Button>
+            <Button variant="primary" onClick={() => setStep(3)} disabled={!summary || counted === '' || payrollTooBig || keepTooBig || (needsNotes && !notes.trim())}>Continuar</Button>
         </>
     ) : (
         <>
@@ -312,6 +321,7 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
 
                             {step === 1 && (
                                 <div className="shift-step">
+                                    <ShiftPending businessId={businessId} branchId={register.branch_id} />
                                     <div className="shift-hero">
                                         <span className="shift-hero__label">Vendiste</span>
                                         <span className="shift-hero__value">{money(salesTotal)}</span>
@@ -371,7 +381,8 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
 
                             {step === 2 && balance && (
                                 <div className="shift-step">
-                                    <FormField label="Sueldo que retiras de la caja" htmlFor="sc-payroll" hint="Lo que sacas hoy como pago. Se resta de lo que debe haber." optional>
+                                    <FormField label="Sueldo que retiras de la caja" htmlFor="sc-payroll" hint="Lo que sacas hoy como pago. Se resta de lo que debe haber." optional
+                                        error={payrollTooBig ? `Es más de lo que hay en caja: puedes retirar hasta ${money(balance.expected + balance.payroll)}.` : undefined}>
                                         <CurrencyInput id="sc-payroll" placeholder="0.00" value={payroll} onChange={(e) => setPayroll(e.target.value)} />
                                     </FormField>
 
@@ -399,7 +410,8 @@ export function CloseShiftWizard({ open, onClose, register, businessId, business
                                         </div>
                                     )}
 
-                                    <FormField label="Fondo para el siguiente turno" htmlFor="sc-keep" hint={`Se queda en el cajón. Se entregan ${money(balance.deliver)}.`}>
+                                    <FormField label="Fondo para el siguiente turno" htmlFor="sc-keep" hint={`Se queda en el cajón. Se entregan ${money(balance.deliver)}.`}
+                                        error={keepTooBig ? `Solo contaste ${money(num(counted))}.` : undefined}>
                                         <div className="shift-keep">
                                             <CurrencyInput id="sc-keep" placeholder="0.00" value={keepFloat} onChange={(e) => setKeepFloat(e.target.value)} />
                                             <Button variant="tinted" size="sm" onClick={() => setKeepFloat(String(config.defaultKeepFloat))}>Usar {money(config.defaultKeepFloat)}</Button>
