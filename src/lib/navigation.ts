@@ -35,6 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
     {
         id: 'operacion', label: 'Operación', items: [
             { href: '/dashboard/pos', label: 'Punto de venta', short: 'Vender', icon: 'pos', rule: { kind: 'permission', permission: 'order:create' } },
+            { href: '/dashboard/truck', label: 'Food truck', short: 'Mi fila', icon: 'bag', rule: { kind: 'permission', permission: 'order:create' } },
             { href: '/dashboard/orders', label: 'Órdenes', icon: 'receipt', rule: { kind: 'permission', permission: 'order:create' } },
             { href: '/dashboard/kitchen', label: 'Cocina', icon: 'flame', rule: { kind: 'permission', permission: 'order:change_status' }, kitchenOnly: true },
             { href: '/dashboard/cash', label: 'Caja', icon: 'banknote', rule: { kind: 'permission', permission: 'cash_register:open' } },

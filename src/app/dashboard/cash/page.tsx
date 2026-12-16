@@ -1,5 +1,7 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
+import { useTruckMode } from '@/lib/truck/mode'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { CashRegister, CashMovement, CashRegisterSummary } from '@/lib/types'
@@ -48,6 +50,8 @@ export default function CashPage() {
 
     const [openingAmount, setOpeningAmount] = useState('')
     const [opening, setOpening] = useState(false)
+    const router = useRouter()
+    const { on: truck } = useTruckMode()
     const [movementAmount, setMovementAmount] = useState('')
     const [movementReason, setMovementReason] = useState('')
     const [savingMovement, setSavingMovement] = useState(false)
@@ -200,12 +204,18 @@ export default function CashPage() {
         }
         setOpening(false)
         setOpeningAmount('')
-        loadCashRegister(true)
+        // Modo Food truck: abrir el turno regresa a la estación.
+        if (truck) router.push('/dashboard/truck')
+        else loadCashRegister(true)
     }
 
     const handleAddMovement = async (type: 'in' | 'out') => {
         const amount = parseFloat(movementAmount)
         if (!register || !userId || !(amount > 0) || !movementReason.trim() || savingMovement) return
+        if (type === 'out' && liveSummary && amount > liveSummary.expected_cash + 0.005) {
+            toast.error(`En la caja solo hay $${Math.max(0, liveSummary.expected_cash).toFixed(2)}`)
+            return
+        }
         setSavingMovement(true)
         let queued = false
         if (isOnline() && !(await hasPending())) {
