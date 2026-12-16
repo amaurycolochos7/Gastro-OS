@@ -12,6 +12,8 @@ DROP TRIGGER IF EXISTS b_guard_payment ON payments;
 DROP TRIGGER IF EXISTS a_sync_paid_total ON payments;
 DROP TRIGGER IF EXISTS b_guard_movement ON inventory_movements;
 DROP TRIGGER IF EXISTS products_price_change ON products;
+DROP TRIGGER IF EXISTS b_guard_disabled_signup ON business_memberships;
+DROP POLICY IF EXISTS active_member_only ON subscriptions;
 
 DO $$
 DECLARE p record;
@@ -529,6 +531,38 @@ DROP FUNCTION IF EXISTS public.sync_order_paid_total();
 DROP FUNCTION IF EXISTS public.guard_inventory_movement();
 DROP FUNCTION IF EXISTS public.products_mark_price_change();
 DROP FUNCTION IF EXISTS public.pos_role(uuid);
+DROP FUNCTION IF EXISTS public.my_access_status();
+DROP FUNCTION IF EXISTS public.guard_disabled_signup();
+
+CREATE OR REPLACE FUNCTION public.enforce_user_limit()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  current_count INT;
+  max_limit INT;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext(NEW.business_id::text || '_users'));
+
+  SELECT COUNT(*) INTO current_count
+    FROM business_memberships
+    WHERE business_id = NEW.business_id
+      AND deleted_at IS NULL;
+
+  SELECT COALESCE(limits_users, 3) INTO max_limit
+    FROM businesses
+    WHERE id = NEW.business_id;
+
+  IF current_count >= max_limit THEN
+    RAISE EXCEPTION 'Límite de usuarios alcanzado (% de %)', current_count, max_limit;
+  END IF;
+
+  RETURN NEW;
+END;
+$function$
+;
 
 -- Políticas de membresías
 DROP POLICY IF EXISTS memberships_insert ON public.business_memberships;

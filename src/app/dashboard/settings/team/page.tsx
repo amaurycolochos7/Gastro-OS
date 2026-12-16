@@ -242,6 +242,16 @@ export default function TeamPage() {
         setSavingEdit(false)
     }
 
+    const handleReactivate = async (member: TeamMember) => {
+        const res = await fetch(`/api/team/members/${member.id}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }),
+        }).catch(() => null)
+        const data = res ? await res.json().catch(() => ({})) : {}
+        if (!res?.ok) { toast.error(data.error || 'No se pudo reactivar. Revisa tu conexión.'); return }
+        toast.success(`${getMemberName(member)} vuelve a tener acceso`)
+        loadTeam()
+    }
+
     const handleRemoveAccess = async (member: TeamMember) => {
         // Regla: OWNER no puede quitarse a sí mismo
         if (member.user_id === userId && member.role === 'OWNER') {
@@ -266,9 +276,9 @@ export default function TeamPage() {
 
         const memberName = getMemberName(member)
         const confirmed = await confirm({
-            title: 'Quitar acceso',
-            message: `¿Quitar acceso a ${memberName}? Ya no podrá entrar al sistema. Su historial de ventas y turnos se conserva.`,
-            confirmText: 'Quitar acceso',
+            title: 'Desactivar usuario',
+            message: `¿Desactivar a ${memberName}? Pierde el acceso al instante. Su historial se conserva y puedes reactivarlo después.`,
+            confirmText: 'Desactivar',
             variant: 'danger'
         })
 
@@ -322,15 +332,17 @@ export default function TeamPage() {
         return <Page><PageHeader title="Equipo" /><LoadingState label="Cargando equipo…" /></Page>
     }
 
-    const visibleMembers = members.filter(m => m.status !== 'disabled')
-    const activeCount = visibleMembers.length
+    const visibleMembers = members
+    const activeCount = members.filter(m => m.status !== 'disabled').length
 
     const memberActions = (member: TeamMember) => member.status === 'pending' ? (
         <Button size="sm" variant="secondary" onClick={() => handleResendInvite(member)}>Reenviar</Button>
+    ) : member.status === 'disabled' ? (
+        <Button size="sm" variant="secondary" onClick={() => handleReactivate(member)}>Reactivar</Button>
     ) : member.role !== 'OWNER' ? (
         <>
             <Button size="sm" variant="secondary" onClick={() => openEdit(member)}>Editar</Button>
-            <Button size="sm" variant="danger-tinted" onClick={() => handleRemoveAccess(member)}>Quitar</Button>
+            <Button size="sm" variant="danger-tinted" onClick={() => handleRemoveAccess(member)}>Desactivar</Button>
         </>
     ) : null
 

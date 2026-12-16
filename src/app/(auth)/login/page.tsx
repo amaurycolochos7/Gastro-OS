@@ -10,8 +10,9 @@ import GoogleSignInButton from '../components/GoogleSignInButton'
 import { FormField, Input, PhoneInput, SegmentedControl } from '@/components/ui/Field'
 import { Button } from '@/components/ui/Button'
 import { InlineAlert, LoadingState } from '@/components/ui/Feedback'
-import { hasSessionBackup, recoverSession, reportSessionEvent } from '@/lib/auth/session-backup'
+import { hasSessionBackup, recoverSession, reportSessionEvent, signOutHere } from '@/lib/auth/session-backup'
 import { PasswordToggle } from '../components/PasswordToggle'
+import { DISABLED_MESSAGE, isAccessDisabled } from '@/lib/auth/disabled'
 
 type Mode = 'email' | 'phone'
 const MODE_KEY = 'gastroos-login-mode'
@@ -43,6 +44,11 @@ export default function LoginPage() {
         })
         return () => { cancelled = true }
         // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    // Vuelta de Google con un usuario desactivado.
+    useEffect(() => {
+        if (window.location.search.indexOf('account_disabled') >= 0) setError(DISABLED_MESSAGE)
     }, [])
 
     // Recuerda con qué entró la última vez en este dispositivo.
@@ -89,6 +95,13 @@ export default function LoginPage() {
 
         if (error) {
             setError(authErrorMessage(error.message))
+            setLoading(false)
+            return
+        }
+
+        if (await isAccessDisabled(supabase)) {
+            await signOutHere(supabase)
+            setError(DISABLED_MESSAGE)
             setLoading(false)
             return
         }

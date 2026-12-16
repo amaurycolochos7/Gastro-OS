@@ -3,6 +3,7 @@
  * Si el mensaje no se reconoce, se devuelve un texto genérico (sin detalles técnicos).
  */
 const MAP: [RegExp, string][] = [
+    [/user is banned/i, 'Tu usuario fue desactivado y no tienes acceso. Habla con el dueño del negocio.'],
     [/invalid login credentials/i, 'El correo o la contraseña no son correctos.'],
     [/email not confirmed/i, 'Confirma tu correo antes de iniciar sesión. Revisa tu bandeja de entrada.'],
     [/user already registered|already been registered/i, 'Ya existe una cuenta con este correo. Inicia sesión o recupera tu contraseña.'],

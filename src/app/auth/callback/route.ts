@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
+import { isAccessDisabled } from '@/lib/auth/disabled'
 
 // Esta ruta intercambia un código de un solo uso y redirige según el
 // usuario — nunca debe cachearse ni evaluarse de forma estática.
@@ -23,6 +24,11 @@ export async function GET(request: Request) {
         const supabase = await createClient()
         const { error } = await supabase.auth.exchangeCodeForSession(code)
         if (!error) {
+            if (await isAccessDisabled(supabase)) {
+                await supabase.auth.signOut({ scope: 'local' })
+                return NextResponse.redirect(`${origin}/login?error=account_disabled`)
+            }
+
             // Si ya tiene un destino explícito, usarlo
             if (next) {
                 return NextResponse.redirect(`${origin}${next}`)

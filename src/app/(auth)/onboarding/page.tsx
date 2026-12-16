@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { FormField, Input } from '@/components/ui/Field'
 import { InlineAlert, Steps } from '@/components/ui/Feedback'
 import { Icon, type IconName } from '@/components/ui/Icon'
+import { DISABLED_PATH, isAccessDisabled } from '@/lib/auth/disabled'
 
 const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
     { value: 'taqueria', label: 'Taquería' },
@@ -41,6 +42,10 @@ export default function OnboardingPage() {
             const { data: isBlocked } = await supabase.rpc('is_user_blocked')
             if (isBlocked) {
                 router.replace('/account/blocked')
+                return
+            }
+            if (await isAccessDisabled(supabase)) {
+                router.replace(DISABLED_PATH)
                 return
             }
             setChecking(false)

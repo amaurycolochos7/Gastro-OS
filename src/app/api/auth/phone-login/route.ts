@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { normalizePhone } from '@/lib/whatsapp/phone'
+import { DISABLED_MESSAGE, isAccessDisabled } from '@/lib/auth/disabled'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,6 +61,11 @@ export async function POST(request: Request) {
     if (error) {
         fail(...keys)
         return NextResponse.json({ error: GENERIC }, { status: 401 })
+    }
+    // Solo llega aquí con la contraseña correcta: decirle que está desactivado no revela nada a terceros.
+    if (await isAccessDisabled(supabase)) {
+        await supabase.auth.signOut({ scope: 'local' })
+        return NextResponse.json({ error: DISABLED_MESSAGE }, { status: 403 })
     }
     return NextResponse.json({ ok: true })
 }

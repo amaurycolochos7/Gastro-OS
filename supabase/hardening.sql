@@ -89,6 +89,9 @@ $$;
 -- Sin sesión no se toca nada: el menú público y los webhooks usan el servidor.
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon;
+-- Excepción: las tablas publicadas en Realtime. El navegador abre el canal antes de presentar la sesión y,
+-- sin este permiso, la suscripción falla entera. RLS no le entrega ninguna fila a anon.
+GRANT SELECT ON public.orders, public.payments, public.wa_orders TO anon;
 
 DO $$
 DECLARE f record;
@@ -641,6 +644,9 @@ CREATE OR REPLACE FUNCTION public.guard_inventory_movement()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   -- Los automáticos vienen de pagos; los manuales, de una persona con membresía vigente.
+  IF coalesce(auth.role(), '') = 'authenticated' AND pos_role(NEW.business_id) IS NULL THEN
+    RAISE EXCEPTION 'Forbidden' USING ERRCODE = '42501';
+  END IF;
   IF NEW.type NOT IN ('auto_sale', 'void', 'refund') AND coalesce(auth.role(), '') = 'authenticated'
      AND coalesce(pos_role(NEW.business_id), '') NOT IN ('OWNER', 'ADMIN', 'INVENTORY') THEN
     RAISE EXCEPTION 'Forbidden' USING ERRCODE = '42501';
@@ -649,6 +655,55 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS b_guard_movement ON inventory_movements;
 CREATE TRIGGER b_guard_movement BEFORE INSERT ON inventory_movements FOR EACH ROW EXECUTE FUNCTION guard_inventory_movement();
+
+-- ── 13. Empleados desactivados: ningún acceso ───────────────────────────────
+-- 'disabled' = tiene una membresía desactivada y ninguna vigente. (Los de un negocio eliminado
+-- siguen su propio camino: cuenta bloqueada.)
+CREATE OR REPLACE FUNCTION public.my_access_status()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT CASE
+    WHEN EXISTS (SELECT 1 FROM business_memberships WHERE user_id = auth.uid() AND status = 'active' AND deleted_at IS NULL) THEN 'active'
+    WHEN EXISTS (SELECT 1 FROM business_memberships WHERE user_id = auth.uid()
+                   AND (status = 'disabled' OR deleted_at IS NOT NULL)
+                   AND disabled_reason IS DISTINCT FROM 'business_deleted') THEN 'disabled'
+    ELSE 'none'
+  END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.my_access_status() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.my_access_status() TO authenticated, service_role;
+
+-- Tampoco puede abrirse un negocio nuevo desde la cuenta desactivada.
+CREATE OR REPLACE FUNCTION public.guard_disabled_signup()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NEW.user_id = auth.uid() AND my_access_status() = 'disabled' THEN
+    RAISE EXCEPTION 'Tu usuario fue desactivado: no tienes acceso.' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS b_guard_disabled_signup ON business_memberships;
+CREATE TRIGGER b_guard_disabled_signup BEFORE INSERT ON business_memberships FOR EACH ROW EXECUTE FUNCTION guard_disabled_signup();
+
+DROP POLICY IF EXISTS active_member_only ON public.subscriptions;
+CREATE POLICY active_member_only ON public.subscriptions AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.pos_role(business_id) IS NOT NULL OR public.is_admin());
+
+-- Los desactivados no ocupan lugar en el plan.
+CREATE OR REPLACE FUNCTION public.enforce_user_limit()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  current_count int;
+  max_limit int;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext(NEW.business_id::text || '_users'));
+  SELECT count(*) INTO current_count FROM business_memberships
+   WHERE business_id = NEW.business_id AND deleted_at IS NULL AND status <> 'disabled';
+  SELECT coalesce(limits_users, 3) INTO max_limit FROM businesses WHERE id = NEW.business_id;
+  IF current_count >= max_limit THEN
+    RAISE EXCEPTION 'Límite de usuarios alcanzado (% de %)', current_count, max_limit;
+  END IF;
+  RETURN NEW;
+END $$;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;

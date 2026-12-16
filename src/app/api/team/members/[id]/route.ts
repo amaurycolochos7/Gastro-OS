@@ -26,7 +26,7 @@ async function loadTarget(id: string) {
     // Siempre filtrado por el negocio del dueño: no se puede tocar a nadie de otro negocio.
     const { data: member } = await db
         .from('business_memberships')
-        .select('id, user_id, role, business_id')
+        .select('id, user_id, role, business_id, status')
         .eq('id', id)
         .eq('business_id', me.businessId)
         .is('deleted_at', null)
@@ -53,6 +53,18 @@ export async function PATCH(request: Request, ctx: Ctx) {
     const { db, member } = t
 
     const body = await request.json().catch(() => ({})) as Record<string, unknown>
+    // Reactivar a alguien desactivado (vuelve con su mismo correo, teléfono y contraseña).
+    if (body.status === 'active') {
+        const [{ count }, { data: biz }] = await Promise.all([
+            db.from('business_memberships').select('id', { count: 'exact', head: true }).eq('business_id', member.business_id).is('deleted_at', null).neq('status', 'disabled'),
+            db.from('businesses').select('limits_users').eq('id', member.business_id).single(),
+        ])
+        if ((count ?? 0) >= (biz?.limits_users ?? 3)) return NextResponse.json({ error: 'Tu plan ya no tiene lugares libres para reactivar a otra persona.' }, { status: 409 })
+        const { error } = await db.from('business_memberships').update({ status: 'active', disabled_reason: null }).eq('id', member.id).eq('business_id', member.business_id)
+        if (error) return NextResponse.json({ error: 'No se pudo reactivar. Intenta de nuevo.' }, { status: 500 })
+        return NextResponse.json({ ok: true, changed: true })
+    }
+
     const str = (v: unknown) => (typeof v === 'string' ? v.trim() : undefined)
     const name = str(body.name)
     const email = str(body.email)?.toLowerCase()
@@ -133,45 +145,21 @@ export async function PATCH(request: Request, ctx: Ctx) {
 }
 
 /**
- * Quita el acceso. Se BORRA la membresía (no solo se marca "desactivada"): las políticas de acceso
- * a los datos del negocio se apoyan en que la fila exista. Si la cuenta la creó este dueño y la
- * persona no está en ningún otro negocio, además se bloquea la cuenta y se libera su correo/teléfono
- * (su historial —ventas, turnos— se conserva) para poder volver a agregarla después.
+ * Desactiva: la persona pierde todo acceso al instante (la base exige membresía vigente) y al entrar ve
+ * que fue desactivada. No se borra nada: su historial se conserva y se puede reactivar.
  */
 export async function DELETE(_req: Request, ctx: Ctx) {
     const { id } = await ctx.params
     const t = await loadTarget(id)
     if ('error' in t) return t.error
-    const { me, db, member } = t
+    const { db, member } = t
 
-    const { data: current } = await db.auth.admin.getUserById(member.user_id)
-    const user = current?.user
-
-    const { error: delErr } = await db.from('business_memberships').delete().eq('id', member.id).eq('business_id', member.business_id)
-    if (delErr) {
-        console.error('team DELETE membership:', delErr.message)
+    const { error } = await db.from('business_memberships')
+        .update({ status: 'disabled', disabled_reason: 'removed_by_owner' })
+        .eq('id', member.id).eq('business_id', member.business_id)
+    if (error) {
+        console.error('team DELETE membership:', error.message)
         return NextResponse.json({ error: 'No se pudo quitar el acceso. Intenta de nuevo.' }, { status: 500 })
     }
-
-    let accountClosed = false
-    try {
-        const meta = (user?.user_metadata || {}) as Record<string, unknown>
-        const { count } = await db.from('business_memberships').select('id', { count: 'exact', head: true }).eq('user_id', member.user_id)
-        if (user && meta.created_by === me.userId && (count ?? 0) === 0) {
-            const { error } = await db.auth.admin.updateUserById(member.user_id, {
-                email: `removed-${member.user_id}@removed.invalid`,
-                ban_duration: '876000h',
-                user_metadata: { ...meta, removed_at: new Date().toISOString(), previous_email: user.email ?? null, previous_phone: meta.phone ?? user.phone ?? null },
-            })
-            if (error) throw error
-            accountClosed = true
-            // Libera el teléfono de la cuenta (mejor esfuerzo: no es crítico).
-            await db.auth.admin.updateUserById(member.user_id, { phone: '' }).catch(() => undefined)
-        }
-    } catch (e) {
-        // El acceso ya quedó retirado; solo no se pudo liberar el correo.
-        console.error('team DELETE close account:', (e as Error).message)
-    }
-
-    return NextResponse.json({ ok: true, accountClosed })
+    return NextResponse.json({ ok: true })
 }

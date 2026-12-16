@@ -97,3 +97,10 @@ test('R5 no se cobra de más ni dos veces (concurrencia)', async () => {
     const [a, b] = await Promise.all([c.from('payments').insert(payRow(c, w.A, o.id, reg, 25)).select(), c.from('payments').insert(payRow(c, w.A, o.id, reg, 25)).select()])
     assert.equal([a, b].filter((r) => !r.error).length, 1, 'se aceptaron dos cobros completos')
 })
+
+test('sin sesión no se ven filas (Realtime conserva SELECT para anon, RLS no entrega nada)', async () => {
+    for (const t of ['orders', 'payments', 'wa_orders']) {
+        const { data } = await anon.from(t).select('id').limit(5)
+        assert.equal((data || []).length, 0, t)
+    }
+})

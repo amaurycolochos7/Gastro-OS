@@ -69,6 +69,7 @@ export async function checkLimit(
             .from('business_memberships')
             .select('*', { count: 'exact', head: true })
             .eq('business_id', businessId)
+            .neq('status', 'disabled')
         current = count || 0
     }
 

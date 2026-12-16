@@ -24,9 +24,16 @@ No tocar los contenedores `gastro-local-*` ni otros: no son de esta tarea.
 - **Fase 2 (casi completa).** `supabase/hardening.sql` + `hardening-rollback.sql` aplicados/revertidos/reaplicados en local.
   Cliente actualizado (venta atómica `pos_create_order`, cobro ≠ preparación, permisos de cancelar/descontar, F3, F4).
   Verificado: tests/db 24/24 en base recién creada; tsc OK; QA de diseño sin bloqueantes; lint igual que antes (24: 7 errores previos); unitarias OK.
-- **Siguiente paso:** Cocina (errores visibles, actualización condicionada, aviso de productos agregados) → Fase 3/4 (navegación, rendimiento)
-  → Fase 5 (build, compat Safari 12, E2E y mediciones antes/después contra `main` en worktree temporal) → GASTROOS_ENTREGA_FINAL.md.
-- Pendiente de revisar: `change_business_plan` deja al dueño cambiarse de plan sin pago (decisión del propietario).
+- Cocina endurecida (errores visibles, avance condicionado, aviso de productos agregados). Commit a9002ca.
+- Build candidato y `main` OK; compat Safari 12 sin problemas en ambos.
+- **Empleados desactivados (decisión del propietario, 2026-12-16):** sin ningún acceso. Hecho: `my_access_status()` y reglas en
+  hardening.sql §13 (RLS/RPC, suscripción, inventario, no puede crear negocio), aviso en correo/teléfono/Google, sin onboarding,
+  `AccessGuard` para sesiones abiertas (borra copias sin conexión; las ventas sin subir se conservan), Equipo: «Desactivar» ya no
+  borra ni bloquea la cuenta y hay «Reactivar»; no ocupan lugar del plan. Pruebas: tests/db/disabled.test.mjs (tests/db 30/30).
+- **Pendiente sin decisión:** `change_business_plan` deja al dueño cambiarse de plan sin pagar. No se cambió.
+- **Siguiente paso:** E2E (`tests/e2e/flows.cjs`, `disabled.cjs`) → mediciones antes/después (app `main` en scratchpad/base, puerto 3201) → GASTROOS_ENTREGA_FINAL.md.
+  Servir la app: `node <scratchpad>/app.mjs <carpeta> start -p 3200 -H 127.0.0.1` (pasa las variables del stack local).
+  E2E: `NODE_PATH=<carpeta con playwright-core>/node_modules node tests/e2e/flows.cjs` con la base recién sembrada.
 
 ## Decisiones de diseño (para la fase 2)
 - Nueva migración idempotente `supabase/hardening.sql` + `hardening-rollback.sql`.

@@ -10,7 +10,9 @@ import { BusinessProvider } from '@/lib/context/BusinessContext'
 import { DialogProvider } from '@/lib/context/DialogContext'
 import { SubscriptionGuard } from './components/SubscriptionGuard'
 import { OfflineSupport } from './components/OfflineSupport'
+import { AccessGuard } from './components/AccessGuard'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { DISABLED_PATH, isAccessDisabled } from '@/lib/auth/disabled'
 
 const TERMS_VERSION = 'v2026-02-12'
 
@@ -74,6 +76,11 @@ export default async function DashboardLayout({
             .single(),
     ])
 
+    // Desactivado: ni términos ni onboarding.
+    if (!membership && await isAccessDisabled(supabase)) {
+        redirect(DISABLED_PATH)
+    }
+
     if (!profile?.accepted_terms_at || profile.accepted_terms_version !== TERMS_VERSION) {
         redirect('/terms/accept')
     }
@@ -135,6 +142,7 @@ export default async function DashboardLayout({
             <ToastProvider>
                 <DialogProvider>
                     <SubscriptionGuard businessId={typedMembership.business_id} />
+                    <AccessGuard />
                     <AppShell
                         businessName={business.name}
                         role={typedMembership.role}
