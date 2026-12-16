@@ -1,8 +1,123 @@
 # GastroOS — Entrega final
 
-**Fecha:** 16 de diciembre de 2026 · **Rama:** `hardening/candidato-local` (desde `main` 55d96b2) · **Sin push, merge ni despliegue.**
+**Fecha:** 16 de diciembre de 2026 · **Rama:** `hardening/candidato-local` · **Sin push, merge ni despliegue.**
+
+Este informe tiene dos partes: **A. Modo «Food truck · Una persona»** (lo nuevo) y **B. Endurecimiento y rediseño anterior**, que sigue vigente.
+
+# A. Modo «Food truck · Una persona»
 
 ## Veredicto
+Funciona de punta a punta en local con datos ficticios. **No está listo para producción** hasta cerrar los bloqueos de abajo.
+
+### Bloqueos críticos
+1. **Migrar antes de desplegar:** `supabase/hardening.sql` y después `supabase/food-truck.sql`. La app nueva no funciona sin ellas. Ninguna se ha ensayado sobre una copia de la base real.
+2. **Sin probar en iPad físico** (mini 2, iOS 12), ni con impresoras o WhatsApp reales. Lo de tamaños, zoom y teclado abierto es emulación en Edge.
+
+## Cómo probar el turno completo en local
+Con Docker encendido, en la carpeta del proyecto:
+
+```bash
+node tests/truck/local.mjs datos   # borra SOLO la base local gastro-cand y siembra datos ficticios
+node tests/truck/local.mjs         # compila y abre http://127.0.0.1:3200
+```
+
+1. Entra con `cajero@demo.test` / `Demo1234!`, toca **Food truck** en el menú y **Usar este modo**.
+2. Hay un turno abierto con fondo de $500 y cuatro pedidos: 41 Luna (listo, pagado), 42 Memo (listo, debe $95), 43 Dani (preparando, pagado) y 44 Luis (en espera).
+3. Toma el pedido de Sofía (Doble queso sin cebolla, papas y dos refrescos: $226), cobra con $300, adelántala y deshaz, cobra y entrega a Memo, marca listo a Dani y cierra desde **Caja**.
+4. Para salir del modo: **Más → Salir del modo Food truck**.
+
+El escenario ya trae el permiso «Preparar pedidos» activado para el cajero.
+
+## Qué cambia
+- **Activar:** por persona, negocio y sucursal, guardado en el equipo. No toca ventas, turnos, permisos ni la configuración de cocina. El modo restaurante y mostrador sigue igual.
+- **Mi fila:** Listos, Preparando, En espera y Entregados sin cobrar. Número corto, nombre, minutos, saldo o «Pagado». Tablet: lista y comanda; teléfono: lista y detalle. Con la fila vacía se abre la carta.
+- **Venta:** carta a un toque, nombre opcional a la vista, Llevar por omisión, «Cobrar» o «Guardar por cobrar». El borrador sobrevive a consultar la fila y a recargar.
+- **Cobro:** efectivo con teclado, «Exacto», faltante y cambio; tarjeta y transferencia solo con confirmación de quien cobra. Se guarda lo recibido y la referencia.
+- **Preparación y pago separados:** cobrar no marca listo; marcar listo no borra el saldo.
+- **Reordenar:** Adelantar/Bajar con Deshacer; si la fila cambió en otro equipo, no se pisa.
+- **Corte:** muestra por entregar, por cobrar y por subir; no cierra pedidos solo. No deja retirar más efectivo del que hay ni dejar más fondo que lo contado.
+- **Diseño (todo el sistema):** letra Atkinson Hyperlegible Next y Archivo para cifras, autoalojadas (licencia OFL, copiadas a `src/styles/fonts`, no son dependencia de npm); radios cortos, menos sombras, sin rótulos espaciados. Paleta verde solo en el modo Food truck. El ticket impreso no cambia. Norma escrita en la skill y en `docs/apple-design-system/`.
+
+### Defectos de la revisión visual corregidos
+| Defecto | Estado | Cómo se comprobó |
+|---|---|---|
+| Órdenes decía «Sin pagos registrados» | Corregido | Recorrido automático |
+| «En curso» contaba lo entregado | Corregido | Recorrido automático |
+| Menú público encimado en pantalla ancha | Corregido | Captura a 1440 |
+| «Imprimir ticket» recortado en teléfono | Corregido (botones apilados) | Sin captura específica |
+| Aviso de WhatsApp sobre el buscador | Corregido (franja propia) | Sin captura con aviso real |
+| Auditoría mostraba identificadores | Corregido | Captura |
+| Admin: «[object Object]» y «Sin suscripción activa» | Corregido (el segundo, en la migración) | Captura |
+| Sueldo mayor que la caja | Corregido en base y pantalla | Prueba de base |
+| Categorías y pestañas cortadas | Corregido (pasan a otra línea) | Captura parcial |
+
+## Pasos por tarea
+| Tarea | Toques |
+|---|---|
+| Venta de un producto en efectivo exacto, desde la carta | 3 (igual que el punto de venta) |
+| Empezar o marcar listo desde la fila | 1 |
+| Entregar un pedido listo y pagado | 1 |
+| Cobrar y entregar uno listo con saldo | 3 desde la fila (Cobrar, confirmar, entregar) |
+| Adelantar un pendiente | 2 (Reordenar, Adelantar) |
+
+No se midieron tiempos con personas.
+
+## Resultados
+| Comprobación | Resultado |
+|---|---|
+| Recorridos del modo (`tests/truck/flows.mjs`) | 11 de 11 |
+| Base de datos (`tests/db`, incluye el corte de $3,018 → esperado $2,112, faltan $12, se retiran $1,600) | 41 de 41 |
+| Punto de venta anterior (`tests/e2e/flows.cjs`) | 13 de 13 |
+| Empleado desactivado (`tests/e2e/disabled.cjs`) | 7 de 7 |
+| Unitarias (dinero, fila, teclado, voz, ticket, horarios) | 12 de 12 |
+| Agente de impresión (simulado) | 39 de 39 |
+| `tsc` | Sin errores |
+| Lint de `src` | 22 problemas, 7 errores (igual que antes de este encargo) |
+| QA de diseño `--strict` | Sin bloqueantes |
+| Build y compatibilidad Safari 12 (análisis estático) | 0 problemas |
+| Imagen Docker local | `/login`, `/sw.js`, `precache.json` 200; sin `.env`; se borró después |
+| Reversa y reaplicación de `food-truck.sql` | Mismos conteos e importes; con la reversa pasan 31 pruebas de la app anterior |
+| Disposición en 360×800, 390×844, 768×1024, 1024×704, 1024×768, 1440×900 | Sin desplazamiento lateral, acción principal alcanzable, controles ≥44 px |
+| Teclado abierto, zoom 200 % y nombre muy largo (emulados) | Acción principal alcanzable; el espacio queda justo con teclado abierto |
+
+### Rendimiento (40 pedidos, 1024×704, CPU ×4, build de producción local; 3 tandas alternadas de 7)
+| Medida (mediana; p25–p75) | Punto de venta | Mi fila |
+|---|---|---|
+| Arranque hasta ver contenido | 1 807 ms (1 743–1 865) | 1 629 ms (1 438–1 722) |
+| Toque en producto | 28 ms (25–31) | 23 ms (20–30) |
+| Cambio de otro equipo visible | no medido aquí | 856 ms (848–1 357) |
+
+Se midió antes de los últimos ajustes de estilo.
+
+### Capturas
+`docs/entrega-capturas/food-truck/antes` (versión anterior, punto de venta) y `despues` (Mi fila), con la misma semilla, en los seis tamaños. Se regeneran con `tests/truck/screens.cjs`.
+
+## Lo que queda incompleto o sin probar
+- «Verificar pago» no es un botón: el pedido avisa que hay un cobro sin guardar, bloquea cobrar y cancelar, y se revisa en «sin subir».
+- Sin probar en el modo Food truck: cambio de sucursal, desactivación del empleado (probada en el punto de venta) y reintento 48 h después de cambiar un precio. En ese último caso la base puede rechazar la venta; queda en «sin subir», no se borra.
+- La lista de clientes sugeridos puede tapar renglones mientras se escribe el nombre.
+- El permiso «Preparar pedidos» lo hace cumplir la pantalla; la base ya permitía al cajero cambiar el estado.
+- El número para llamar puede repetirse entre dos equipos sin internet; se distingue con el folio.
+
+## Decisiones tuyas pendientes
+1. Activar «Preparar pedidos» a quien atiende solo (Negocio → Permisos del cajero). Sin eso puede vender y cobrar, pero no marcar preparación.
+2. La nueva letra y geometría aplican a todo el sistema, no solo al food truck.
+3. Los topes de caja aplican también al punto de venta actual: un cierre que antes se aceptaba con fondo mayor que lo contado ahora se rechaza.
+
+## Migración y recuperación
+1. Respaldo completo probado.
+2. `psql -v ON_ERROR_STOP=1 -f supabase/hardening.sql` y luego `-f supabase/food-truck.sql` (repetible; solo agrega columnas opcionales y reglas; la app anterior sigue funcionando).
+3. Desplegar la app.
+4. Para volver atrás: primero la app anterior; después, solo si hace falta, `-f supabase/food-truck-rollback.sql` (conserva columnas y datos). Si se reaplica `hardening.sql`, hay que reaplicar `food-truck.sql`.
+
+## Validaciones físicas pendientes
+iPad mini 2 y tablet del puesto (tacto, teclado, una mano, sol), impresora y agente de impresión, terminal bancaria, WhatsApp real, corte de red real y dos equipos a la vez en el puesto.
+
+---
+
+# B. Endurecimiento y rediseño anterior
+
+### Veredicto
 
 **Candidato local, todavía no listo para producción.** Los hallazgos críticos R1 y R2 quedan cerrados y probados en el entorno local. Faltan pruebas que solo se pueden hacer con acceso real (servidor, base de producción, iPad, impresoras) y hay decisiones de negocio pendientes (sección 8).
 
@@ -10,7 +125,7 @@
 
 Se modificaron autenticación, RLS, RPC, esquema, estados de orden, inventario y pagos (zonas protegidas por `CLAUDE.md`); el encargo lo autoriza.
 
-## 1. Qué cambia para quien usa el sistema
+### 1. Qué cambia para quien usa el sistema
 
 ### Venta y operación (rediseño de esta segunda vuelta)
 
@@ -45,7 +160,7 @@ No se reordenó el menú lateral.
 7. La copia de sesión para el iPad caduca tras 14 días sin usarse: habrá que volver a entrar.
 8. Los límites de intentos (acceso por teléfono y pedidos del menú) se guardan en la base y toman la última IP de `x-forwarded-for`. **Verificar que el proxy de producción la ponga**; si hay dos proxies, todos los clientes compartirían el mismo límite.
 
-## 2. Cambios por fase
+### 2. Cambios por fase
 
 | Fase | Resultado | Archivos principales |
 |---|---|---|
@@ -73,7 +188,7 @@ No se reordenó el menú lateral.
 - La migración admite las ventas directas de la app anterior.
 - No se usó Rust: no se midió nada que lo justifique.
 
-## 3. Hallazgos originales
+### 3. Hallazgos originales
 
 «BD» = `tests/db`; «E2E» = `tests/e2e`. Los identificadores son los de `GASTROOS_PROJECT_DISCOVERY.md`.
 
@@ -98,7 +213,7 @@ No se reordenó el menú lateral.
 | Nuevo | Empleado desactivado conservaba acceso | Corregido | `disabled.test.mjs`, `disabled.cjs` |
 | Nuevo | El dueño podía subirse de plan sin pagar | Corregido (ver cambio 1) | `plans.test.mjs` |
 
-## 4. Resultados
+### 4. Resultados
 
 | Comprobación | Resultado |
 |---|---|
@@ -137,7 +252,7 @@ El cuello de botella medido era descargar todas las órdenes abiertas en cada ca
 
 `antes/` es `main` 55d96b2 y `despues/` el candidato, en 390×844, 768×1024, 1024×704 y 1366×768. Se regeneran con `tests/visual/screens.cjs`. Sin desbordamiento horizontal.
 
-## 5. Migración
+### 5. Migración
 
 **Archivo:** `supabase/hardening.sql`, después de todas las anteriores. Es una sola transacción y se puede repetir. El orden completo está en `BASE_SQL` de `docker/local/env.mjs`.
 
@@ -161,7 +276,7 @@ Usar el mismo rol con el que se aplicaron las anteriores. Después: comparar los
 
 Si la migración falla, la transacción no deja cambios. Si falla algo después, ver la sección 6.
 
-## 6. Despliegue y reversión (propuesta, sin probar en el servidor)
+### 6. Despliegue y reversión (propuesta, sin probar en el servidor)
 
 `main` se despliega solo. **No fusionar la rama antes de migrar.**
 
@@ -198,7 +313,7 @@ Advertencias:
 - Restaurar el respaldo completo **pierde las ventas hechas después de él**. Es el último recurso.
 - Las ventas guardadas sin conexión en un dispositivo no deben borrarse: subirlas antes de desplegar o revertir.
 
-## 7. Riesgos que quedan
+### 7. Riesgos que quedan
 
 - **F9:** no hay control de versión general; dos personas que editen los datos de la misma cuenta a la vez se pisan.
 - **R6** parcial (sección 3).
@@ -214,7 +329,7 @@ Advertencias:
 - Respaldo restaurado al menos una vez.
 - Verificación del paso 4 completa.
 
-## 8. Requiere tu aprobación o acceso real
+### 8. Requiere tu aprobación o acceso real
 
 1. Aprobar fusión, migración en producción y horario.
 2. Aprobar los cambios de comportamiento de la sección 1, incluido el de planes.
@@ -225,6 +340,6 @@ Advertencias:
 7. Probar impresoras y agente de impresión.
 8. Probar WhatsApp real y el inicio de sesión con Google.
 
-## Entorno local
+### Entorno local
 
 Ver `GASTROOS_AVANCE.md`. Usa el proyecto Docker `gastro-cand`, solo en `127.0.0.1`, con datos ficticios.

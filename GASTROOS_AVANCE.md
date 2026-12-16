@@ -59,7 +59,6 @@ Informe actualizado en `GASTROOS_ENTREGA_FINAL.md`. Sin push ni despliegue. Sigu
 
 ## Cuarto encargo (2026-12-16): modo «Food truck · Una persona»
 Especificación: GastroOS_FoodTruck.md (6 fases). Sin push ni despliegue.
-- Hecho: migración `supabase/food-truck.sql` (+ reversa), fuentes propias y geometría, Mi fila / venta / cobro,
-  pendientes en el corte, defectos del LEEME de la revisión visual.
-- Falta: pruebas (unidad, base, E2E), regresión, rendimiento, capturas antes/después, skill de diseño, informe.
+- **TERMINADO** en local: modo, pruebas, rendimiento, capturas, norma de diseño e informe (`GASTROOS_ENTREGA_FINAL.md`, parte A).
+- Pendiente: aprobación, ensayo sobre copia real y pruebas en equipos físicos.
 - Escenario local: `node docker/local/seed.mjs` (tras `env.mjs down/up/migrate`) y `node tests/truck/scenario.mjs`.
