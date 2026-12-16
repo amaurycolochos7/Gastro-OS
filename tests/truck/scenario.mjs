@@ -22,6 +22,7 @@ const menu = [['Clásica', 95, 0], ['Doble queso', 125, 0], ['BBQ con tocino', 1
     .map(([name, price, c]) => ({ id: uuid(), business_id: A, category_id: cats[c].id, name, price, active: true }))
 const soda = { id: uuid(), business_id: A, name: 'Refresco 600 ml (botella)', unit: 'pz', stock_current: 48, stock_min: 10, track_mode: 'auto' }
 menu.find((p) => p.name === 'Refresco 600 ml').inventory_item_id = soda.id
+sql += `update inventory_items set deleted_at=now() where business_id='${A}' and name='${soda.name}';\n`
 sql += ins('categories', cats) + ins('inventory_items', [soda]) + ins('products', menu.map((p) => ({ inventory_item_id: null, ...p })))
 sql += ins('product_extras', [['Queso extra', 15], ['Tocino', 20], ['Sin cebolla', 0], ['Salsa aparte', 0]].map(([name, price], position) => ({ id: uuid(), business_id: A, category_id: cats[0].id, name, price, position, active: true })))
 
