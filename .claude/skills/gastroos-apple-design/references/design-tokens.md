@@ -17,14 +17,14 @@ nuevo usa los nombres nuevos.
 Contraste verificado: `--ink` 16.8:1, `--ink-2` 6.0:1, `--accent` 6.3:1, estados ≥ 5.1:1 sobre blanco.
 
 ## Tipografía
-`--font-system` (SF en Apple, Segoe en Windows, Inter de respaldo). Escala:
+`--font-system` (GOS Text = Atkinson Hyperlegible Next; `--font-num` para importes). Escala:
 `--text-2xs` 11 · `xs` 12 · `sm` 13 · `base` 15 · `md` 17 · `lg` 20 · `xl` 24 · `2xl` 28 · `3xl` 32 · `4xl` 40.
 Pesos: 400 texto, 600 títulos/botones, 700 solo cifras grandes, 500 solo controles compactos.
 `--tracking-tight` desde 17 px; `--tracking-display` en títulos grandes. Cifras: clase `.tabular`.
 
 ## Espacio, forma y elevación
 - Espacio: `--space-1..12` (4 → 48 px, múltiplos de 4).
-- Radios: `--radius-xs` 6 · `sm` 8 · `md` 12 (campos, botones) · `lg` 16 (tarjetas) · `xl` 20 (hojas) · `pill`.
+- Radios: `--radius-xs` 3 · `sm` 4 · `md` 6 (campos, botones) · `lg` 8 · `xl` 10 (hojas) · `pill` 4; `--radius-switch` solo para el interruptor.
 - Elevación: `--shadow-raised` (mínima), `--shadow-float` (popovers), `--shadow-modal` (capas). Tarjetas: `--hairline`, sin sombra.
 - Controles: `--control-sm` 32 · `md` 40 · `lg` 48 · `xl` 56; `--touch-target` 44.
 - Layout: `--sidebar-w` 248, `--sidebar-w-rail` 76, `--topbar-h` 56, `--content-max` 1200, `--content-narrow` 760, `--form-max` 560, `--reading-max` 720.
