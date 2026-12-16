@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button'
 export default function AccountDisabledPage() {
     // Cierra la sesión de este dispositivo y borra lo guardado para usar sin internet.
     useEffect(() => {
-        void clearOfflineCopies().then(() => signOutHere(createClient()))
+        void signOutHere(createClient()).then(clearOfflineCopies)
     }, [])
 
     return (

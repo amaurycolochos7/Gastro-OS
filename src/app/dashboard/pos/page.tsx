@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast'
 import { InlineAlert, Badge } from '@/components/ui/Feedback'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { subscribeWithSession } from '@/lib/supabase/realtime'
 import { Product, Category, CashRegister, PaymentMethod, ProductExtra } from '@/lib/types'
 import { checkLimit, LimitResult } from '@/lib/limits'
 import { LimitReachedModal } from '@/components/LimitReachedModal'
@@ -662,13 +663,14 @@ export default function POSPage() {
                 event: 'INSERT', schema: 'public', table: 'payments',
                 filter: `branch_id=eq.${branchId}`,
             }, () => scheduleReload())
-            .subscribe((status) => {
-                if (status === 'SUBSCRIBED') setRealtimeStatus('live')
-                else if (status === 'CHANNEL_ERROR') setRealtimeStatus('error')
-                else setRealtimeStatus('connecting')
-            })
+
+        const close = subscribeWithSession(supabase, channel, (status) => {
+            if (status === 'SUBSCRIBED') setRealtimeStatus('live')
+            else if (status === 'CHANNEL_ERROR') setRealtimeStatus('error')
+            else setRealtimeStatus('connecting')
+        })
         return () => {
-            supabase.removeChannel(channel)
+            close()
             if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
             if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current)
         }

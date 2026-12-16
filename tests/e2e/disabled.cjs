@@ -38,7 +38,7 @@ const step = async (name, fn) => { try { await fn(); console.log('OK   ' + name)
         await owner.waitForURL(/\/dashboard/)
         await owner.goto(BASE + '/dashboard/settings/team', { waitUntil: 'networkidle' })
         await card().getByRole('button', { name: 'Desactivar' }).click()
-        await owner.getByRole('dialog').getByRole('button', { name: 'Desactivar' }).click()
+        await owner.locator('[role="alertdialog"], [role="dialog"]').last().getByRole('button', { name: 'Desactivar' }).click()
         await card().getByRole('button', { name: 'Reactivar' }).waitFor()
     })
     await step('la sesión abierta sale sola con el mensaje y borra lo guardado', async () => {

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Badge } from '@/components/ui/Feedback'
+import { subscribeWithSession } from '@/lib/supabase/realtime'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
@@ -89,7 +90,7 @@ export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onA
         const t = setTimeout(() => { void load() }, 0)
         const channel = supabase.channel(`wa-orders-${businessId}`)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_orders', filter: `business_id=eq.${businessId}` }, () => { void load() })
-            .subscribe()
+        const close = subscribeWithSession(supabase, channel)
         // Red de seguridad por si el tiempo real se cae: una lectura al volver a la pantalla y una por minuto.
         const onVisible = () => { if (!document.hidden) void load() }
         document.addEventListener('visibilitychange', onVisible)
@@ -98,7 +99,7 @@ export function WaOrderInbox({ supabase, businessId, branchId, pickupPoints, onA
             clearTimeout(t)
             clearInterval(poll)
             document.removeEventListener('visibilitychange', onVisible)
-            void supabase.removeChannel(channel)
+            close()
         }
     }, [supabase, businessId, load])
 

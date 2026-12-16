@@ -47,6 +47,8 @@ export async function signOutHere(supabase: SupabaseClient): Promise<void> {
     try {
         await supabase.auth.signOut({ scope: 'local' })
     } catch { /* sin red: las cookies locales se borran igual */ }
+    // Otra vez: la copia automática pudo reescribirse mientras se cerraba.
+    clearSessionBackup()
 }
 
 export function hasSessionBackup(): boolean {

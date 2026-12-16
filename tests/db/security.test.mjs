@@ -100,7 +100,8 @@ test('R5 no se cobra de más ni dos veces (concurrencia)', async () => {
 
 test('sin sesión no se ven filas (Realtime conserva SELECT para anon, RLS no entrega nada)', async () => {
     for (const t of ['orders', 'payments', 'wa_orders']) {
-        const { data } = await anon.from(t).select('id').limit(5)
-        assert.equal((data || []).length, 0, t)
+        const { data, error } = await anon.from(t).select('id').limit(5)
+        assert.ifError(error)   // un error aquí detiene los avisos en vivo de todos
+        assert.equal(data.length, 0, t)
     }
 })

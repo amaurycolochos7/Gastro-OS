@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { subscribeWithSession } from '@/lib/supabase/realtime'
 import { Order, OrderItem, OrderStatus } from '@/lib/types'
 import { STATUS_LABELS, getNextStates } from '@/domain/orders/state-machine'
 import { useBusiness } from '@/lib/context/BusinessContext'
@@ -217,14 +218,15 @@ export default function KitchenPage() {
             }, () => {
                 scheduleReload()
             })
-            .subscribe((status) => {
-                if (status === 'SUBSCRIBED') { setRealtimeStatus('live'); scheduleReload() }
-                else if (status === 'CHANNEL_ERROR') setRealtimeStatus('error')
-                else setRealtimeStatus('connecting')
-            })
+
+        const close = subscribeWithSession(supabase, channel, (status) => {
+            if (status === 'SUBSCRIBED') { setRealtimeStatus('live'); scheduleReload() }
+            else if (status === 'CHANNEL_ERROR') setRealtimeStatus('error')
+            else setRealtimeStatus('connecting')
+        })
 
         return () => {
-            supabase.removeChannel(channel)
+            close()
             if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
             if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current)
         }

@@ -579,6 +579,7 @@ CREATE POLICY memberships_delete ON public.business_memberships FOR DELETE TO pu
   WHERE ((business_memberships_1.user_id = auth.uid()) AND (business_memberships_1.role = 'OWNER'::text)))));
 
 -- Permisos originales
+REVOKE EXECUTE ON FUNCTION public.accessible_branch_ids_for_user() FROM anon;
 GRANT DELETE, INSERT, SELECT, UPDATE, TRUNCATE, REFERENCES, TRIGGER ON public.customers TO authenticated;
 GRANT DELETE, TRIGGER, REFERENCES, TRUNCATE, UPDATE, SELECT, INSERT ON public.subscriptions TO authenticated;
 GRANT DELETE, TRUNCATE, TRIGGER, INSERT, REFERENCES, SELECT, UPDATE ON public.branches TO anon;

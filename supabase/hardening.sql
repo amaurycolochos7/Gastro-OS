@@ -108,6 +108,10 @@ BEGIN
   END LOOP;
 END $$;
 
+-- Sus políticas llaman a estas funciones: sin EXECUTE, un canal anónimo daría error y Realtime dejaría de
+-- entregar a TODOS. Sin sesión devuelven vacío.
+GRANT EXECUTE ON FUNCTION public.active_business_ids_for_user(), public.accessible_branch_ids_for_user() TO anon;
+
 -- Escrituras que la app nunca hace directamente.
 REVOKE DELETE ON public.orders, public.cash_registers, public.cash_movements, public.staff_meals FROM authenticated;
 REVOKE UPDATE, DELETE ON public.order_items, public.payments FROM authenticated;
