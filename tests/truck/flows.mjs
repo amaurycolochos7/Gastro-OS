@@ -291,6 +291,51 @@ test('Turno cerrado: abrirlo regresa a Mi fila', async (browser) => {
     await ctx.close()
 })
 
+test('Recargar mientras se cobra no duplica la venta', async (browser) => {
+    reset()
+    const { page, ctx } = await T.session(browser)
+    await newOrder(page)
+    await add(page, 'Hawaiana')
+    await setName(page, 'Iván')
+    await cobrar(page)
+    // El servidor recibe la venta, pero la respuesta nunca llega a la pantalla.
+    let sent = 0
+    await page.route('**/rpc/pos_create_order', async (route) => { await route.fetch(); sent += 1 })
+    await confirm(page)
+    await until(() => num(order('Iván', 'count(*)')), 1, 'la venta llegó')
+    await page.unroute('**/rpc/pos_create_order')
+    await page.reload({ waitUntil: 'networkidle' })
+    await T.sleep(1500)
+    const resume = page.getByRole('button', { name: 'Seguir con el borrador' })
+    if (await resume.count()) {
+        await resume.click()
+        await cobrar(page)
+        await confirm(page)
+    }
+    await T.sleep(4000)
+    assert.ok(sent >= 1)
+    assert.equal(num(order('Iván', 'count(*)')), 1)
+    assert.equal(one(paysOf('Iván')), 'cash 118 118')
+    await ctx.close()
+})
+
+test('Historial muestra el pago y «en curso» no cuenta lo entregado', async (browser) => {
+    reset()
+    const id = one(order('Luna', 'id'))
+    const owner = await T.session(browser, { who: 'owner', truck: false })
+    await owner.page.goto(`${T.BASE}/dashboard/orders?open=${id}`, { waitUntil: 'networkidle' })
+    await owner.page.getByRole('dialog').waitFor()
+    await owner.page.waitForTimeout(800)
+    const detail = await owner.page.getByRole('dialog').innerText()
+    assert.doesNotMatch(detail, /Sin pagos registrados/)
+    assert.match(detail, /Tarjeta/i)
+    psql(`update orders set status='DELIVERED' where id='${one(order('Memo', 'id'))}';`)
+    await owner.page.goto(T.BASE + '/dashboard', { waitUntil: 'networkidle' })
+    const card = owner.page.locator('.ui-stat, .ui-stat-card', { hasText: 'Órdenes en curso' }).first()
+    await until(() => card.innerText().then((s) => (s.match(/\d+/) || [''])[0]), 3, 'Luna, Dani y Luis; Memo ya se entregó')
+    await owner.ctx.close()
+})
+
 const browser = await T.launch()
 let failed = 0
 for (const c of cases) {

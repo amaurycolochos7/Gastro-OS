@@ -144,7 +144,16 @@ export function useTruck() {
     /** El mismo intento usa siempre el mismo id: repetirlo no duplica. */
     const ids = useRef<{ key: string; order: string; payment: string }>({ key: '', order: '', payment: '' })
     const idsFor = (key: string) => {
+        // Guardados en el equipo: si la pantalla se recarga a media venta, el reintento lleva el mismo id.
+        const store = `gos.truck.ids:${userId}`
+        if (ids.current.key !== key) {
+            try {
+                const saved = JSON.parse(localStorage.getItem(store) || 'null') as typeof ids.current | null
+                if (saved?.key === key) ids.current = saved
+            } catch { /* sin almacenamiento */ }
+        }
         if (ids.current.key !== key) ids.current = { key, order: newId(), payment: newId() }
+        try { localStorage.setItem(store, JSON.stringify(ids.current)) } catch { /* sin almacenamiento */ }
         return ids.current
     }
 

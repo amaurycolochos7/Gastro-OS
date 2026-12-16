@@ -14,9 +14,26 @@ awesome-design-md, **no** es un recurso oficial de Apple), adaptado a un punto d
 Documentación completa: `docs/apple-design-system/`.
 
 ## Identidad en una línea
-Fondo parchment `#f5f5f7`, superficies blancas planas con filo de 1 px, **un solo acento**
-(índigo GastroOS `--accent`), jerarquía por tamaño y peso, áreas táctiles ≥ 44 px, sin
+Fondo claro, superficies blancas planas con filo de 1 px, **un solo acento**
+(`--accent`), jerarquía por tamaño y peso, áreas táctiles ≥ 44 px, sin
 degradados ni sombras decorativas, iconos lineales de 1.75 px.
+
+## Tipografía, geometría y texto (norma desde diciembre de 2026)
+- Letra propia autoalojada (`src/styles/fonts.css`): **Atkinson Hyperlegible Next** para texto (`--font-system`)
+  y **Archivo semicondensada** para números de pedido e importes (`--font-num`, clase `.num`). Sin CDN.
+  No usar Inter, Space Grotesk ni similares. El ticket impreso conserva su propia letra.
+- Radios cortos (`--radius-xs` a `--radius-xl`: 3 a 10 px). Sin píldoras salvo el interruptor (`--radius-switch`).
+- Listas con reglas finas antes que tarjetas; jerarquía por tamaño y peso; sin sombras ni adornos.
+- Sin rótulos en mayúsculas espaciadas, sin separadores punteados decorativos, sin el mismo icono repetido
+  en cada producto.
+- Textos cortos y llanos, como habla alguien en el puesto («Debe $95», «Cambio entregado»). Sin eslóganes.
+
+## Modo Food truck · Una persona (`html[data-mode="truck"]`)
+- Paleta por tokens: tinta verde profunda, fondos claros cálidos, petróleo para actuar, **lima solo sobre
+  oscuro** y ámbar para saldos.
+- Estilos en `src/styles/modules/truck.css` (`tk-*`); piezas en `src/app/dashboard/truck` y `TruckBar`.
+- Acción principal de 56–60 px con verbo, cliente o importe. La preparación y el saldo se muestran aparte.
+- No pongas `color` ni `font` en un selector `.tk button`: taparía los colores de `Button`.
 
 ## Antes de tocar código
 1. Lee la referencia que aplique (abajo) y `src/styles/tokens.css`.

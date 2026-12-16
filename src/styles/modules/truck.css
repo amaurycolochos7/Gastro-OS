@@ -206,6 +206,10 @@
   .tk-bar__new { display: none; }
   .tk-bar__tab, .tk-bar__back, .tk-bar__wa { padding: 0 var(--space-3); }
   .tk-bar__now { display: none; }
+  /* Al tomar el pedido, lo que se prepara y lo listo quedan en una segunda línea. */
+  .tk--sell .tk-bar { flex-wrap: wrap; }
+  .tk--sell .tk-bar__now { display: flex; order: 5; width: 100%; border-top: 1px solid #35514c; }
+  .tk--sell .tk-bar__now button { min-height: 44px; line-height: 41px; }
 
   .tk-ticket { display: none; width: 100%; max-width: none; min-width: 0; border-left: 0; }
   .tk-sell.show-ticket .tk-ticket { display: flex; }

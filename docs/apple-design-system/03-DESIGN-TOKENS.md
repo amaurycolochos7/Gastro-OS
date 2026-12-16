@@ -35,3 +35,8 @@ CSS heredado adoptó la identidad nueva sin reescribirse línea por línea.
 
 Resultado: 0 hex fuera de tokens en las hojas del sistema; quedan 4 matices `rgba()` de bordes
 (admin, impresión, 2 en globals) y las excepciones documentadas en `02-IDENTIDAD-VISUAL.md`.
+
+## Cambios de diciembre de 2026
+`--font-system` (GOS Text), `--font-num` (GOS Num), radios 3–10 px, `--radius-switch`, sombras reducidas y el
+bloque `html[data-mode="truck"]`. La fuente de verdad es `src/styles/tokens.css`. Las fuentes (licencia OFL en
+`src/styles/fonts/`) se copiaron al repositorio; no son dependencia de `package.json`.
