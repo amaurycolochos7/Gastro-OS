@@ -3,7 +3,7 @@
 import { memo } from 'react'
 import { Icon } from '@/components/ui/Icon'
 import { formatPhone } from '@/lib/whatsapp/phone'
-import type { LocalOrder } from '@/lib/offline/pos-ops'
+import { isPaidOrder, orderTotalOf, type LocalOrder } from '@/lib/offline/pos-ops'
 
 export function getSlaClass(createdAt: string, status: string): string {
     if (status === 'READY') return 'sla-blue'
@@ -36,12 +36,12 @@ type Props = {
     selected: boolean
     /** Cambia cada minuto: refresca el tiempo transcurrido y el color. */
     tick: number
-    operationMode: 'restaurant' | 'counter'
     waEnabled: boolean
     resending: boolean
     sent: boolean
     processing: boolean
     canPrint: boolean
+    canCancel: boolean
     /** El negocio tiene puntos para recoger configurados: las órdenes de WhatsApp para recoger piden avisar en cuál. */
     pickupAsk: boolean
     actions: OrderCardActions
@@ -51,11 +51,13 @@ type Props = {
  * Cuenta abierta del POS. Va en su propio componente memoizado: en un iPad antiguo, escribir en un
  * campo o tocar un producto redibujaba TODAS las tarjetas (decenas) en cada tecla.
  */
-export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, operationMode, waEnabled, resending, sent, processing, canPrint, pickupAsk, actions }: Props) {
-    const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
+export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, waEnabled, resending, sent, processing, canPrint, canCancel, pickupAsk, actions }: Props) {
+    const orderTotal = orderTotalOf(order)
+    const isPaid = isPaidOrder(order)
     const slaClass = getSlaClass(order.created_at, order.status)
     const isSelected = selected
-    const statusLabel = order.status === 'PAID' ? 'Pagada' : order.status === 'READY' ? 'Lista' : order.status === 'IN_PREP' ? 'Preparando' : 'Abierta'
+    const stage = order.status === 'READY' ? 'Lista' : order.status === 'IN_PREP' ? 'Preparando' : order.status === 'DELIVERED' ? 'Entregada' : 'Abierta'
+    const statusLabel = order.status === 'PAID' ? 'Pagada' : isPaid ? `${stage} · Pagada` : order.status === 'DELIVERED' ? 'Entregada · por cobrar' : stage
     const statusIcon = order.status === 'PAID'
         ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
         : order.status === 'READY'
@@ -151,11 +153,12 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
                 {/* Actions: fila 1 = acción principal (a lo ancho), fila 2 = Retomar + íconos.
                     Así nunca se desborda la columna ni se parte el texto de los botones. */}
                 {(() => {
-                    const isPaid = order.status === 'PAID'
                     const showDispatch = order.service_type === 'delivery' && !order.dispatched_at
-                    const showCobrar = !isPaid && operationMode === 'counter'
-                    const showCancel = !isPaid && (order.status === 'OPEN' || order.status === 'IN_PREP' || order.status === 'READY')
-                    const mainCount = (showDispatch ? 1 : 0) + (showCobrar || isPaid ? 1 : 0)
+                    const showCobrar = !isPaid
+                    // Pagada pero aún en cocina: no se finaliza, para que no desaparezca de la comanda.
+                    const showFinalize = isPaid && order.status !== 'OPEN' && order.status !== 'IN_PREP'
+                    const showCancel = canCancel && order.paid === 0 && (order.status === 'OPEN' || order.status === 'IN_PREP' || order.status === 'READY')
+                    const mainCount = (showDispatch ? 1 : 0) + (showCobrar || showFinalize ? 1 : 0)
                     // Tocar la tarjeta ya la retoma; aquí solo van los íconos que apliquen.
                     const hasIcons = !!(order.customer_phone && waEnabled) || canPrint || showCancel
                     return (
@@ -171,7 +174,7 @@ export const OpenOrderCard = memo(function OpenOrderCard({ order, selected, oper
                                             <span>Ya salió</span>
                                         </button>
                                     )}
-                                    {isPaid && (
+                                    {showFinalize && (
                                         <button className="pos-card-action-btn pos-card-action-finalizar"
                                             onClick={(e) => { e.stopPropagation(); actions.finalize(order) }}
                                             disabled={processing}>

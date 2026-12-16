@@ -163,7 +163,7 @@ export async function flush(): Promise<void> {
                     throw new OpError('Hay ventas que no se pudieron subir. Revísalas antes de cerrar el turno.', false)
                 }
                 const late = Date.now() - Date.parse(rec.createdAt) > LATE_NOTICE_MS ? rec.createdAt : null
-                const r = await runOpRemote(client, rec.op, rec.attempts > 0, late)
+                const r = await runOpRemote(client, rec.op, late)
                 if (r.folio) folios[orderId] = r.folio
                 await outboxDelete(rec.seq)
                 uploaded += 1

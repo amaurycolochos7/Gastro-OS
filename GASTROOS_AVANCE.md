@@ -21,8 +21,12 @@ No tocar los contenedores `gastro-local-*` ni otros: no son de esta tarea.
 - `tests/db/*.test.mjs` creadas. Línea base en base limpia: 24 pruebas, 5 pasan, 19 fallan (ver tests/db/linea-base.txt).
   Reproducidos: R1–R5, F1, F2, F5, F6, F8, F9.
   Ejecutar: `node --test --test-concurrency=1 tests/db/*.test.mjs` (dejan datos; para repetir limpio: reset, up, migrate, seed).
-- Siguiente paso: escribir `supabase/hardening.sql` + rollback, aplicarlo local y llevar las pruebas a 24/24.
-- Fases 2–6: pendientes. Pendiente de Fase 1: build, compat, E2E y mediciones de línea base (se harán contra `main` en un worktree temporal).
+- **Fase 2 (casi completa).** `supabase/hardening.sql` + `hardening-rollback.sql` aplicados/revertidos/reaplicados en local.
+  Cliente actualizado (venta atómica `pos_create_order`, cobro ≠ preparación, permisos de cancelar/descontar, F3, F4).
+  Verificado: tests/db 24/24 en base recién creada; tsc OK; QA de diseño sin bloqueantes; lint igual que antes (24: 7 errores previos); unitarias OK.
+- **Siguiente paso:** Cocina (errores visibles, actualización condicionada, aviso de productos agregados) → Fase 3/4 (navegación, rendimiento)
+  → Fase 5 (build, compat Safari 12, E2E y mediciones antes/después contra `main` en worktree temporal) → GASTROOS_ENTREGA_FINAL.md.
+- Pendiente de revisar: `change_business_plan` deja al dueño cambiarse de plan sin pago (decisión del propietario).
 
 ## Decisiones de diseño (para la fase 2)
 - Nueva migración idempotente `supabase/hardening.sql` + `hardening-rollback.sql`.

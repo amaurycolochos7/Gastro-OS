@@ -162,6 +162,12 @@ export interface LocalOrder {
 const sumItems = (items: LocalOrderItem[]) => items.reduce((s, i) => s + Number(i.price_snapshot) * i.quantity, 0)
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+type Totals = Pick<LocalOrder, 'items' | 'discount_amount'>
+/** Total de la cuenta: productos menos el descuento (la base lo calcula igual). */
+export const orderTotalOf = (o: Totals) => round2(Math.max(0, sumItems(o.items) - Number(o.discount_amount || 0)))
+/** Pago y preparación son cosas distintas: esto solo dice si ya no debe nada. */
+export const isPaidOrder = (o: Totals & Pick<LocalOrder, 'paid'>) => o.paid > 0 && o.paid >= orderTotalOf(o) - 0.005
+
 const toLocalItem = (i: ItemRow): LocalOrderItem => ({
     id: i.id, name_snapshot: i.name_snapshot, quantity: i.quantity, price_snapshot: i.price_snapshot,
     notes: i.notes, product_id: i.product_id,
@@ -192,9 +198,8 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
                 if (o.id !== op.orderId) return o
                 const have = new Set(o.items.map((i) => i.id).filter(Boolean))
                 const items = o.items.concat(op.items.filter((i) => !have.has(i.id)).map(toLocalItem))
-                const total = round2(sumItems(items))
                 return {
-                    ...o, items, total_snapshot: total, subtotal_snapshot: total,
+                    ...o, items, total_snapshot: orderTotalOf({ ...o, items }), subtotal_snapshot: round2(sumItems(items)),
                     status: op.reopen && o.status === 'PAID' ? 'OPEN' : o.status,
                     customer_phone: op.phone !== undefined ? op.phone : o.customer_phone,
                     pending: true,
@@ -206,7 +211,8 @@ export function applyOpLocal(orders: LocalOrder[], op: PosOp): LocalOrder[] {
                 const p = op.payment
                 const counted = !p || o.paymentIds.indexOf(p.id) >= 0
                 return {
-                    ...o, status: 'PAID', pending: true,
+                    // El estado lo decide el servidor (con cocina, cobrar no mueve la comanda).
+                    ...o, pending: true,
                     paid: counted ? o.paid : round2(o.paid + p!.amount),
                     paymentIds: counted ? o.paymentIds : o.paymentIds.concat(p!.id),
                 }
@@ -248,7 +254,7 @@ async function q<T = unknown>(p: PromiseLike<PgResult>): Promise<T> {
 }
 
 /** Sube una operación al servidor. Es idempotente: repetirla no duplica. Devuelve el folio real si creó la orden. */
-export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = false, late: string | null = null): Promise<{ folio?: string }> {
+export async function runOpRemote(supabase: SupabaseClient, op: PosOp, late: string | null = null): Promise<{ folio?: string }> {
     // Un cambio hecho sin internet que llega con más de 5 min de retraso no debe avisar al cliente por WhatsApp:
     // se marca la escritura (ver supabase/offline-late-notices.sql).
     const L: { wa_late_at?: string } = late ? { wa_late_at: late } : {}
@@ -294,38 +300,18 @@ export async function runOpRemote(supabase: SupabaseClient, op: PosOp, retry = f
             return {}
         }
         case 'create': {
-            const o = op.order
-            // Primer intento: directo (menos viajes). Solo si es un reintento se revisa si ya se había guardado.
-            const existing = retry
-                ? await q<{ folio: string } | null>(supabase.from('orders').select('folio').eq('id', o.id).maybeSingle())
-                : null
-            let folio = existing?.folio
-            if (!folio) {
-                folio = (await q<string | null>(supabase.rpc('get_next_folio', { p_business_id: o.business_id }))) || `GOS-${Date.now()}`
-                try {
-                    await q(supabase.from('orders').insert({ ...o, folio, ...L }))
-                } catch (e) {
-                    // Ya se había guardado (la respuesta anterior se perdió): seguir.
-                    if ((e as OpError).code !== '23505') throw e
-                    const again = await q<{ folio: string } | null>(supabase.from('orders').select('folio').eq('id', o.id).maybeSingle())
-                    folio = again?.folio || folio
-                }
-            }
-            // Productos y pago a la vez (los dos solo necesitan que la orden ya exista)
-            await Promise.all([
-                op.items.length ? q(supabase.from('order_items').upsert(op.items, { onConflict: 'id', ignoreDuplicates: true })) : null,
-                op.payment ? q(supabase.from('payments').upsert(op.payment, { onConflict: 'id', ignoreDuplicates: true })) : null,
-            ])
+            // Orden, productos y pago en una sola transacción; reenviarla devuelve el mismo folio.
+            const folio = await q<string>(supabase.rpc('pos_create_order', {
+                p_order: { ...op.order, ...L }, p_items: op.items, p_payment: op.payment,
+            }))
             return { folio }
         }
         case 'add_items': {
             if (op.items.length) await q(supabase.from('order_items').upsert(op.items, { onConflict: 'id', ignoreDuplicates: true }))
-            const all = await q<{ price_snapshot: number; quantity: number }[]>(
-                supabase.from('order_items').select('price_snapshot, quantity').eq('order_id', op.orderId))
-            const total = round2((all || []).reduce((s, i) => s + Number(i.price_snapshot) * i.quantity, 0))
-            const patch: Record<string, unknown> = { subtotal_snapshot: total, total_snapshot: total, ...L }
+            // Los totales (y el regreso a cocina) los resuelve la base al insertar los productos.
+            const patch: Record<string, unknown> = { ...L }
             if (op.phone !== undefined) patch.customer_phone = op.phone
-            await q(supabase.from('orders').update(patch).eq('id', op.orderId))
+            if (Object.keys(patch).length) await q(supabase.from('orders').update(patch).eq('id', op.orderId))
             // Si la cuenta ya estaba Pagada (se le agregan productos después), vuelve a Abierta.
             if (op.reopen) await q(supabase.from('orders').update({ status: 'OPEN', ...L }).eq('id', op.orderId).eq('status', 'PAID'))
             return {}

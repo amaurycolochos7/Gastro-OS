@@ -178,6 +178,7 @@ export default function BusinessSettingsPage() {
 
     const permissionRows: { permission: string; title: string; desc: string }[] = [
         { permission: 'order:cancel', title: 'Cancelar órdenes', desc: 'Solo órdenes que todavía no tienen ningún pago registrado.' },
+        { permission: 'order:discount', title: 'Aplicar descuentos', desc: 'Descuentos al cobrar; queda registrado el motivo.' },
         { permission: 'payment:void', title: 'Anular pagos', desc: 'Solo pagos del turno de caja que sigue abierto.' },
         { permission: 'payment:refund', title: 'Hacer reembolsos', desc: 'Solo pagos de turnos de caja ya cerrados.' },
     ]

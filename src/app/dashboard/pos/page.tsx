@@ -18,7 +18,8 @@ import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
 import { printOrderTicket, setPrintingEnabled } from '@/lib/print/client'
 import { useBusiness } from '@/lib/context/BusinessContext'
 import { useDialog } from '@/lib/context/DialogContext'
-import { applyOpLocal, describeOp, type LocalOrder, type LocalOrderItem, type PosOp, type ItemRow, type PaymentRow, type OrderDetailsPatch } from '@/lib/offline/pos-ops'
+import { applyOpLocal, describeOp, type LocalOrder, type LocalOrderItem, type PosOp, type ItemRow, type PaymentRow, type OrderDetailsPatch, isPaidOrder, orderTotalOf } from '@/lib/offline/pos-ops'
+import { hasPermission } from '@/lib/permissions'
 import { enqueue, onSynced, onSyncFailed, pendingOps, waitOrderSynced } from '@/lib/offline/outbox'
 import { isOnline, isTransientError, markOffline, onOnlineChange, withTimeout } from '@/lib/offline/net'
 import { newId } from '@/lib/offline/store'
@@ -93,6 +94,11 @@ type MobileTab = 'catalog' | 'builder' | 'open-orders'
 type RealtimeStatus = 'live' | 'connecting' | 'error'
 
 const OPEN_STATUSES = ['OPEN', 'IN_PREP', 'READY', 'PAID']
+/** Además de las abiertas: entregadas sin cobrar o a domicilio sin salir (últimos 7 días). */
+const openOrdersFilter = () => {
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
+    return `status.in.(${OPEN_STATUSES.join(',')}),and(status.eq.DELIVERED,is_paid.eq.false,created_at.gte.${since}),and(status.eq.DELIVERED,service_type.eq.delivery,dispatched_at.is.null,created_at.gte.${since})`
+}
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**
@@ -181,7 +187,9 @@ function quickCashAmounts(total: number): number[] {
 export default function POSPage() {
     const supabase = createClient()
     // Negocio y usuario ya vienen del layout (servidor): sin getUser + membresía desde el navegador.
-    const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole, branchId, branches, branchCount, dineInEnabled } = useBusiness()
+    const { businessId: ctxBusinessId, userId: ctxUserId, role: ctxRole, branchId, branches, branchCount, dineInEnabled, permissionOverrides } = useBusiness()
+    const canCancel = !!ctxRole && hasPermission(ctxRole, 'order:cancel', permissionOverrides)
+    const canDiscount = !!ctxRole && hasPermission(ctxRole, 'order:discount', permissionOverrides)
     // Servicio con el que arranca cada venta: sin «Aquí» (p. ej. Burger Club) es Para llevar.
     const defaultServiceType: ServiceType = dineInEnabled ? 'dine_in' : 'takeaway'
     // Las ventas, la caja y las cuentas abiertas son de la sucursal activa; la carta y los clientes, del negocio.
@@ -454,7 +462,7 @@ export default function POSPage() {
                     .select('id, folio, table_number, status, total_snapshot, subtotal_snapshot, discount_amount, discount_reason, created_at, service_type, customer_name, customer_phone, dispatched_at, delivery_address, delivery_reference, pay_with, source, wa_changed, wa_changed_at, pickup_point, pickup_notified_at, order_items(id, name_snapshot, quantity, price_snapshot, notes, product_id), payments(id, amount, status, deleted_at)')
                     .eq('business_id', businessId)
                     .eq('branch_id', branchId ?? '')
-                    .in('status', OPEN_STATUSES)
+                    .or(openOrdersFilter())
                     .is('deleted_at', null)
                     .order('created_at', { ascending: false }), 12_000)
                 if (!error && data) server = (data as unknown as ServerOrder[]).map(toLocalOrder)
@@ -977,6 +985,15 @@ export default function POSPage() {
     // ── Retomar (select open order) ──
 
     const handleRetomar = async (order: OpenOrder) => {
+        // Una orden nueva a medio capturar no se descarta sin preguntar.
+        if (!editingOrderId && orderItems.length > 0) {
+            const discard = await confirm({
+                title: 'Hay una orden sin guardar',
+                message: 'Si abres esta cuenta se quitan los productos que acabas de capturar.',
+                confirmText: 'Quitar y abrir', variant: 'danger',
+            })
+            if (!discard) return
+        }
         markWaSeen(order)
         setEditingOrderId(order.id)
         setEditingOrderLabel(order.table_number || order.folio)
@@ -1168,9 +1185,14 @@ export default function POSPage() {
         // Lo ya pagado viene con la cuenta (se mantiene al día en vivo): el cobro abre al instante.
         const paidSoFar = order.paid
 
+        // Cobrar no debe tirar lo capturado y aún no enviado.
+        if (orderItems.length > 0) {
+            showToast('Hay productos sin enviar: envíalos o quítalos antes de cobrar', 'error')
+            return
+        }
+
         // Check if already fully paid
-        const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
-        if (paidSoFar >= orderTotal) {
+        if (isPaidOrder(order)) {
             // Already fully paid — just mark as PAID if not already
             if (order.status !== 'PAID') {
                 const r = await commit({ kind: 'pay', orderId: order.id, payment: null })
@@ -1218,10 +1240,8 @@ export default function POSPage() {
             if (!userId) { setProcessing(false); return }
             const order = openOrders.find(o => o.id === payingOpenOrderId)
             if (!order) { setProcessing(false); return }
-            const orderTotal = order.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0)
-
             // Solo se cobra lo que falta
-            const remaining = round2(orderTotal - alreadyPaidAmount)
+            const remaining = round2(orderTotalOf(order) - alreadyPaidAmount)
             const payment: PaymentRow | null = remaining > 0 ? {
                 id: newId(), order_id: payingOpenOrderId, business_id: businessId,
                 cash_register_id: cashRegister.id, amount: remaining,
@@ -1383,8 +1403,10 @@ export default function POSPage() {
 
     // ── Payment total for open order
     const payingOrder = payingOpenOrderId ? openOrders.find(o => o.id === payingOpenOrderId) : null
-    const payingTotal = payingOrder
-        ? payingOrder.items.reduce((s, i) => s + i.price_snapshot * i.quantity, 0) - alreadyPaidAmount : total
+    const payingTotal = payingOrder ? round2(orderTotalOf(payingOrder) - alreadyPaidAmount) : total
+    const editingBase = editingOrderId
+        ? orderTotalOf({ items: editingOrderItems, discount_amount: editingOrder?.discount_amount })
+        : 0
 
     return (
         <div className="pos-layout-v2">
@@ -1637,7 +1659,7 @@ export default function POSPage() {
                         const pay = Number(payWith.replace(/[$,\s]/g, ''))
                         const hasPay = payWith.trim() !== '' && Number.isFinite(pay) && pay > 0
                         // Al retomar, el cambio se calcula sobre toda la cuenta (lo que ya tenía + lo nuevo).
-                        const payBase = editingOrderId ? editingOrderItems.reduce((sum, i) => sum + i.price_snapshot * i.quantity, 0) + total : total
+                        const payBase = editingOrderId ? editingBase + total : total
                         const change = hasPay ? pay - payBase : 0
                         return (
                             <div className="pos-delivery-box">
@@ -1757,7 +1779,7 @@ export default function POSPage() {
                             <span className="pos-total-label">TOTAL</span>
                             <span className="pos-total-value">
                                 ${editingOrderId
-                                    ? (editingOrderItems.reduce((s, i) => s + i.price_snapshot * i.quantity, 0) + subtotal).toFixed(2)
+                                    ? (editingBase + subtotal).toFixed(2)
                                     : subtotal.toFixed(2)
                                 }
                             </span>
@@ -1851,9 +1873,9 @@ export default function POSPage() {
                     ) : (
                         (showAllOrders || openQuery ? openShown : openShown.slice(0, VISIBLE_ORDERS)).map(order => (
                             <OpenOrderCard key={order.id} order={order} selected={editingOrderId === order.id} tick={slaTick}
-                                operationMode={operationMode} waEnabled={!!waState?.enabled}
+                                waEnabled={!!waState?.enabled}
                                 resending={resendingId === order.id} sent={sentId === order.id}
-                                processing={processing} canPrint={canPrint} pickupAsk={pickupPoints.length > 0} actions={cardActions} />
+                                processing={processing} canPrint={canPrint} canCancel={canCancel} pickupAsk={pickupPoints.length > 0} actions={cardActions} />
                         ))
                     )}
                     {/* Muchas cuentas abiertas: se dibujan las más recientes (el iPad antiguo se pone lento con decenas) */}
@@ -2040,7 +2062,7 @@ export default function POSPage() {
                                     </div>
 
                                     {!payingOpenOrderId && (
-                                        <div className={`pay-discount ${showDiscountSection ? 'open' : ''}`}>
+                                        <div className={`pay-discount ${showDiscountSection ? 'open' : ''}`} style={canDiscount ? undefined : { display: 'none' }}>
                                             <button className="pay-discount-toggle" onClick={() => setShowDiscountSection(!showDiscountSection)}>
                                                 <span>{discountAmount > 0 ? `Descuento: -$${discountAmount.toFixed(2)}` : 'Agregar descuento'}</span>
                                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
