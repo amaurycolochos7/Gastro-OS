@@ -1,0 +1,28 @@
+# Línea base sobre el esquema de main (55d96b2), base limpia. 24 pruebas: 5 pasan, 19 fallan.
+✖ F1 una cuenta entregada sin cobrar se sigue pudiendo cobrar
+✖ F2 cobrar antes de preparar no la quita de cocina
+✔ F2 sin cocina, cobrar deja la cuenta como Pagada
+✖ agregar productos a una comanda lista la regresa a cocina
+✖ F5 lo agregado después del primer pago también descuenta inventario
+✔ F5 dos renglones del mismo producto descuentan los dos
+✖ F6 anular un pago no cancela la orden si hay otros, y anular todos repone inventario
+✔ F8 la venta se guarda entera o no se guarda
+✖ F8 reenviar la misma venta no duplica
+✖ F9 una orden cancelada no revive
+✔ caja: corte con diferencia exige nota y cuadra con las ventas
+✖ R1 un extraño no puede darse de alta en un negocio
+✖ R1 un empleado desactivado pierde el acceso
+✖ R2 sin sesión no se leen ni alteran los folios
+✖ R2 no se piden folios de otro negocio
+✖ aislamiento: otro negocio no lee ni escribe
+✔ aislamiento: el cajero de otra sucursal no ve las órdenes
+✖ R3 un cajero no cambia límites, permisos ni precios
+✖ R3 cocina no cobra y nadie borra órdenes
+✖ R4 un cajero sin permiso no cancela por la API
+✖ R4 un cajero sin permiso no descuenta
+✖ R5 no se vende por debajo del precio de carta
+✖ R5 el total lo calcula la base
+✖ R5 no se cobra de más ni dos veces (concurrencia)
+ℹ tests 24
+ℹ pass 5
+ℹ fail 19

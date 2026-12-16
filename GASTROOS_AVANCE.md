@@ -18,8 +18,11 @@ No tocar los contenedores `gastro-local-*` ni otros: no son de esta tarea.
   Verificado: `folio_sequences` sin RLS y `anon` con SELECT/UPDATE (R2 confirmado).
   Visto en SQL (por probar): miembros desactivados conservan acceso (`active_business_ids_for_user` no filtra estado);
   `get_subscription_status` no comprueba pertenencia.
-- Siguiente paso: `tests/db/*.test.mjs` que exigen el comportamiento seguro (deben fallar en la base actual) = línea base.
-- Fases 2–6: pendientes.
+- `tests/db/*.test.mjs` creadas. Línea base en base limpia: 24 pruebas, 5 pasan, 19 fallan (ver tests/db/linea-base.txt).
+  Reproducidos: R1–R5, F1, F2, F5, F6, F8, F9.
+  Ejecutar: `node --test --test-concurrency=1 tests/db/*.test.mjs` (dejan datos; para repetir limpio: reset, up, migrate, seed).
+- Siguiente paso: escribir `supabase/hardening.sql` + rollback, aplicarlo local y llevar las pruebas a 24/24.
+- Fases 2–6: pendientes. Pendiente de Fase 1: build, compat, E2E y mediciones de línea base (se harán contra `main` en un worktree temporal).
 
 ## Decisiones de diseño (para la fase 2)
 - Nueva migración idempotente `supabase/hardening.sql` + `hardening-rollback.sql`.
