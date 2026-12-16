@@ -1531,8 +1531,6 @@ body {
 .cw-expected-label {
   font-size: var(--font-size-xs);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   color: var(--text-muted);
 }
 
@@ -1575,7 +1573,6 @@ body {
   font-weight: 700;
   padding: 1px 5px;
   border-radius: var(--radius-xs);
-  text-transform: uppercase;
   margin-right: 4px;
 }
 
@@ -1600,9 +1597,7 @@ body {
 .cw-arqueo-expected-label {
   font-size: var(--font-size-xs);
   color: var(--text-muted);
-  text-transform: uppercase;
   font-weight: 600;
-  letter-spacing: 0.5px;
   display: block;
   margin-bottom: var(--spacing-xs);
 }
@@ -1732,8 +1727,6 @@ body {
 .cw-withdrawal-label {
   font-size: var(--font-size-xs);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   color: var(--color-success);
   display: block;
   margin-bottom: var(--spacing-xs);
@@ -1815,8 +1808,6 @@ body {
 .cw-difference-label {
   font-size: var(--text-2xs);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   margin-bottom: 2px;
 }
 
@@ -2557,7 +2548,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   border-radius: var(--radius-md);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-system);
 }
 
 /* ═══ LEFT: Product Catalog ═══ */
@@ -2758,8 +2749,6 @@ body {
   font-size: var(--text-base);
   font-weight: 600;
   color: var(--ink-2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .pos-total-value {
@@ -3141,8 +3130,6 @@ body {
   font-size: var(--text-xs);
   color: var(--ink-2);
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .pos-card-total-amount {
@@ -4017,8 +4004,6 @@ body {
 .pay-header-label {
   font-size: var(--text-sm);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   opacity: 0.85;
 }
 
@@ -4085,8 +4070,6 @@ body {
   font-size: var(--text-sm);
   font-weight: 700;
   color: var(--ink-2);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .pay-segment {
@@ -4281,8 +4264,6 @@ body {
 .pay-change span {
   font-size: var(--text-base);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .pay-change strong {
@@ -4424,8 +4405,6 @@ body {
 .done-change-label {
   font-size: var(--text-base);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .done-change-amount {

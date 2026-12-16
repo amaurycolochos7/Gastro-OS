@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 // Sistema de diseño (orden importa: tokens → fundamentos → componentes → layouts → módulos).
+import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/foundations.css";
 import "../styles/components/controls.css";
@@ -15,10 +16,10 @@ import "../styles/modules/pages.css";
 import "../styles/modules/cash-close.css";
 import "../styles/modules/wa-bot.css";
 import "../styles/modules/wa-inbox.css";
+import "../styles/modules/truck.css";
 import { SessionKeeper } from "@/components/layout/SessionKeeper";
 
-// Sin descarga de fuentes: la pila del sistema usa San Francisco en iPad/Mac y
-// Segoe UI en Windows (ver --font-system en styles/tokens.css).
+// Fuentes propias autoalojadas en styles/fonts.css (sin CDN).
 
 export const viewport: Viewport = {
   width: "device-width",
