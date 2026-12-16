@@ -43,3 +43,12 @@ No tocar los contenedores `gastro-local-*` ni otros: no son de esta tarea.
 - Totales recalculados en la base; venta creada con una RPC atómica (`pos_create_order`, SECURITY INVOKER).
 - Descuento: permiso configurable; a cajeros de negocios existentes se les conserva. Cancelar: se hace cumplir el permiso actual.
 - Anular/reembolsar un pago con otros vigentes no cancela la orden.
+
+## Segundo encargo (2026-12-16): completar fases 3 y 4
+Pedido: rediseño real de navegación/POS/cocina/caja (con la skill de diseño), capturas antes/después en
+`docs/entrega-capturas/`, optimizar cuellos medidos y dividir el POS, cerrar `change_business_plan` (solo admin de
+plataforma), F7/F9/outbox/R6/R7, regresión y actualizar la entrega. Sin push, deploy ni migrar producción.
+No enlazar `node_modules` en copias de trabajo. Copia de `main` para comparar: `git archive` + `npm ci` propio.
+
+Plan: A línea base (rendimiento + capturas "antes") → B riesgos de base/sincronización → C rediseño y división del POS
+→ D optimización y medición → E regresión, capturas "después" e informe.
