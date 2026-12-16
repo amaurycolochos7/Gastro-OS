@@ -28,23 +28,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
         await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30000 }), page.click('button[type="submit"]')])
         const cdp = await ctx.newCDPSession(page)
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
-        let data = 0, bytes = 0
+        let data = 0, bytes = 0, js = 0
         page.on('request', (r) => { if (r.url().includes(':56321/rest/') || r.url().includes('/api/')) data++ })
-        page.on('requestfinished', async (r) => { try { const s = await r.sizes(); bytes += s.responseBodySize } catch { /* cerrada */ } })
-        const load = [], requests = [], kb = []
+        page.on('requestfinished', async (r) => { try { const s = await r.sizes(); const n = Math.max(0, s.responseBodySize); if (r.url().endsWith('.js')) js += n; else bytes += n } catch { /* cerrada */ } })
+        const load = [], requests = [], kb = [], jsKb = []
         for (let i = 0; i < RUNS; i++) {
-            data = 0; bytes = 0
+            data = 0; bytes = 0; js = 0
             const t = Date.now()
             await page.goto(BASE + url, { waitUntil: 'commit' })
-            await page.locator(ready).first().waitFor({ timeout: 30000 })
+            await page.locator(ready).first().waitFor({ state: 'attached', timeout: 30000 })
             load.push(Date.now() - t)
             await sleep(2000)
-            requests.push(data); kb.push(Math.round(bytes / 1024))
+            requests.push(data); kb.push(Math.round(bytes / 1024)); jsKb.push(Math.round(js / 1024))
         }
-        const r = { cargaMs: median(load), peticionesDatos: median(requests), transferidoKB: median(kb) }
+        const r = { cargaMs: median(load), peticionesDatos: median(requests), datosKB: median(kb), jsPrimeraCargaKB: jsKb[0] }
         await sleep(3000)
         // Un cambio en una orden (aviso en vivo): cuántas lecturas provoca y cuánto tarda en verse.
-        const counts = [], seen = []
+        const counts = [], seen = [], evKb = []
         for (let i = 0; i < RUNS; i++) {
             const label = `Mesa ${who} ${i} ${Date.now() % 100000}`
             const [o] = await h.one(h.service.from('orders').select('id').eq('business_id', w.A).eq('status', 'OPEN').order('created_at', { ascending: who === 'cocina' }).limit(1))
@@ -54,16 +54,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
                 const m = new MutationObserver(() => { if (document.body.textContent.indexOf(l) >= 0) { window.__seen = Date.now(); m.disconnect() } })
                 m.observe(document.body, { subtree: true, childList: true, characterData: true })
             }, label)
-            data = 0
+            data = 0; bytes = 0
             const t = Date.now()
             await h.one(h.service.from('orders').update({ table_number: label }).eq('id', o.id))
             await sleep(3000)
             const at = await page.evaluate(() => window.__seen)
             seen.push(at ? at - t : -1)
             await sleep(1500)
-            counts.push(data)
+            counts.push(data); evKb.push(Math.round(bytes / 102.4) / 10)
         }
         r.lecturasPorAviso = median(counts)
+        r.kbPorAviso = median(evKb)
         r.avisoVisibleMs = median(seen.filter((x) => x >= 0))
         r.avisosVistos = `${seen.filter((x) => x >= 0).length}/${RUNS}`
         if (who === 'cajero') {
