@@ -14,7 +14,7 @@ node docker/local/env.mjs reset     # borra SOLO los volúmenes de gastro-cand
 No tocar los contenedores `gastro-local-*` ni otros: no son de esta tarea.
 
 ## Estado
-- **Fase 1 (en curso).** Hecho: rama; stack local; las 22 migraciones aplican en una base limpia; datos ficticios.
+- **Fase 1.** Hecho: rama; stack local; las 22 migraciones aplican en una base limpia; datos ficticios.
   Verificado: `folio_sequences` sin RLS y `anon` con SELECT/UPDATE (R2 confirmado).
   Visto en SQL (por probar): miembros desactivados conservan acceso (`active_business_ids_for_user` no filtra estado);
   `get_subscription_status` no comprueba pertenencia.
@@ -31,9 +31,10 @@ No tocar los contenedores `gastro-local-*` ni otros: no son de esta tarea.
   `AccessGuard` para sesiones abiertas (borra copias sin conexión; las ventas sin subir se conservan), Equipo: «Desactivar» ya no
   borra ni bloquea la cuenta y hay «Reactivar»; no ocupan lugar del plan. Pruebas: tests/db/disabled.test.mjs (tests/db 30/30).
 - **Pendiente sin decisión:** `change_business_plan` deja al dueño cambiarse de plan sin pagar. No se cambió.
-- **Siguiente paso:** E2E (`tests/e2e/flows.cjs`, `disabled.cjs`) → mediciones antes/después (app `main` en scratchpad/base, puerto 3201) → GASTROOS_ENTREGA_FINAL.md.
-  Servir la app: `node <scratchpad>/app.mjs <carpeta> start -p 3200 -H 127.0.0.1` (pasa las variables del stack local).
-  E2E: `NODE_PATH=<carpeta con playwright-core>/node_modules node tests/e2e/flows.cjs` con la base recién sembrada.
+- **Terminado.** tests/db 33/33; E2E flows 12/12 y disabled 6/6; mediciones antes/después; migración sobre datos existentes y reversa probadas.
+- Informe: `GASTROOS_ENTREGA_FINAL.md`.
+- **Siguiente paso:** ninguno en local. Lo pendiente requiere aprobación o acceso real (sección 8 del informe).
+  Servir la app: `node <scratchpad>/app.mjs <carpeta> start -p 3200 -H 127.0.0.1`. E2E: `NODE_PATH=<carpeta con playwright-core>/node_modules node tests/e2e/flows.cjs` con la base recién sembrada.
 
 ## Decisiones de diseño (para la fase 2)
 - Nueva migración idempotente `supabase/hardening.sql` + `hardening-rollback.sql`.

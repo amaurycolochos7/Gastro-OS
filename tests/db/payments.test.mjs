@@ -38,3 +38,21 @@ test('reembolso: solo con el turno cerrado; cancela la orden y repone inventario
     assert.equal(Number((await order(o.id)).paid_total), 0)
     assert.equal(await stock(), before)
 })
+
+test('las escrituras legítimas siguen funcionando: inventario, catálogo y pedido del servidor (WhatsApp)', async () => {
+    const w = await world()
+    const owner = await as('owner'), inv = await as('inventario'), admin = await as('admin')
+    for (const who of [owner, inv]) {
+        const r = await one(who.rpc('apply_inventory_movement', { p_item_id: w.soda.inventory_item_id, p_business_id: w.A, p_type: 'purchase', p_delta: 1, p_reason: 'prueba', p_actor_user_id: who.userId }))
+        assert.equal(r.success, true)
+    }
+    assert.equal((await one(admin.from('products').update({ price: 30 }).eq('id', w.soda.id).select())).length, 1)
+    // Como /api/whatsapp/orders y el bot: con la llave del servidor.
+    const id = uuid()
+    const folio = await one(service.rpc('get_next_folio', { p_business_id: w.A }))
+    await one(service.from('orders').insert({ id, folio, business_id: w.A, branch_id: w.mainA, status: 'OPEN', service_type: 'takeaway', subtotal_snapshot: 25, total_snapshot: 25, created_by: owner.userId, source: 'whatsapp' }))
+    await one(service.from('order_items').insert(itemRow(id, w.A, w.horchata)))
+    const o = await order(id)
+    assert.equal(o.status, 'OPEN')
+    assert.equal(Number(o.total_snapshot), 25)
+})

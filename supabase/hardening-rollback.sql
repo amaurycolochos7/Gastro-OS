@@ -1,7 +1,9 @@
 -- Reversa de hardening.sql. Deja funciones, políticas y permisos como los crean las migraciones del repo.
--- ADVERTENCIA: reabre los huecos de seguridad. Las columnas nuevas (orders.paid_total/is_paid/items_added_at,
--- order_items.created_at/inventory_deducted_at, products.price_changed_at) se conservan: la app anterior las ignora.
--- El permiso order:discount añadido a businesses.permission_overrides también se conserva (inofensivo).
+-- ADVERTENCIA: reabre los huecos de seguridad. Primero vuelve a la app anterior: la nueva no funciona sin esto.
+-- Se eliminan las columnas calculadas (orders.paid_total/is_paid/items_added_at y
+-- order_items.created_at/inventory_deducted_at) para que una nueva aplicación las recalcule desde cero.
+-- No se pierde información de ventas. products.price_changed_at y el permiso order:discount se conservan.
+-- Los usuarios desactivados quedan 'disabled', pero la base original vuelve a dejarles leer por API.
 -- Antes de aplicar hardening.sql en producción, guarda las definiciones reales con pg_dump --schema-only.
 BEGIN;
 DROP TRIGGER IF EXISTS b_guard_order ON orders;
@@ -23,6 +25,9 @@ BEGIN
 END $$;
 ALTER TABLE folio_sequences DISABLE ROW LEVEL SECURITY;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon;
+
+ALTER TABLE orders DROP COLUMN IF EXISTS is_paid, DROP COLUMN IF EXISTS paid_total, DROP COLUMN IF EXISTS items_added_at;
+ALTER TABLE order_items DROP COLUMN IF EXISTS inventory_deducted_at, DROP COLUMN IF EXISTS created_at;
 
 -- Funciones originales
 CREATE OR REPLACE FUNCTION public.active_business_ids_for_user()

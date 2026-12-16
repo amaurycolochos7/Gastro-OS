@@ -94,7 +94,7 @@ const orderCount = () => Number(sql('select count(*) from orders'))
         await until(() => Number(sql("select count(*) from cash_registers where status='open'")) === 1, 'turno abierto')
     })
     await p.goto(BASE + '/dashboard/pos', { waitUntil: 'networkidle' })
-    await k.goto(BASE + '/dashboard/kitchen', { waitUntil: 'networkidle' })
+    await k.goto(BASE + '/dashboard/kitchen', { waitUntil: 'load' })
 
     await step('venta directa: cobrada y en cocina', async () => {
         const before = orderCount()
@@ -105,6 +105,9 @@ const orderCount = () => Number(sql('select count(*) from orders'))
         const o = await until(() => { const x = lastOrder(); return x.isPaid && x }, 'pagada')
         if (o.status !== 'IN_PREP' || o.total !== 30) throw new Error(`estado ${o.status} total ${o.total}`)
         await k.locator(`article[aria-label="Comanda ${o.folio}"]`).waitFor()
+        // F3: ya cobrada, su tarjeta en Abiertas no ofrece cobrar de nuevo
+        await card(o.folio).waitFor()
+        if (await card(o.folio).getByRole('button', { name: 'Cobrar', exact: true }).count()) throw new Error('la venta cobrada ofrece Cobrar')
     })
 
     let open
@@ -189,8 +192,8 @@ const orderCount = () => Number(sql('select count(*) from orders'))
         await step(`sin desbordamiento horizontal ni errores ${w}x${h}`, async () => {
             for (const [who, page, url] of [['pos', p, '/dashboard/pos'], ['cocina', k, '/dashboard/kitchen']]) {
                 await page.setViewportSize({ width: w, height: h })
-                await page.goto(BASE + url, { waitUntil: 'networkidle' })
-                await sleep(500)
+                await page.goto(BASE + url, { waitUntil: 'load' })
+                await sleep(1500)
                 await page.screenshot({ path: path.join(SHOTS, `${who}_${w}x${h}.png`) })
                 if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`${who} se desborda`)
                 if (page.errors.length) throw new Error(page.errors[0])
