@@ -4,8 +4,9 @@ import assert from 'node:assert/strict'
 import { balanceOf, buildQueue, callNumber, cashSuggestions, cents, keypad, money, nextAction, nextCallNumber, repeatedNumbers } from '../../../src/lib/truck/queue.ts'
 import type { LocalOrder } from '../../../src/lib/offline/pos-ops.ts'
 
+// El total sale de los renglones: por omisión, uno del importe de `total_snapshot` (100).
 const order = (p: Partial<LocalOrder>): LocalOrder => ({
-  id: 'x', folio: 'GOS-000043', status: 'OPEN', total_snapshot: 100, paid: 0, items: [], created_at: '2026-01-01T12:00:00Z', ...p,
+  id: 'x', folio: 'GOS-000043', status: 'OPEN', total_snapshot: 100, paid: 0, items: [{ id: 'i', name_snapshot: 'x', quantity: 1, price_snapshot: p.total_snapshot ?? 100 }], created_at: '2026-01-01T12:00:00Z', ...p,
 } as LocalOrder)
 
 test('cambio y faltante de $226 con centavos exactos', () => {

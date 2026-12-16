@@ -85,7 +85,6 @@ export function useTruck() {
             saved.items = saved.items.map((i) => ({ ...i, product: byId.get(i.product.id) || i.product }))
         }
         restore(saved)
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- una sola vez, al terminar de cargar la carta
         setRestored(true)
     }, [restored, pos.loading, draftKey, products, restore])
     useEffect(() => {

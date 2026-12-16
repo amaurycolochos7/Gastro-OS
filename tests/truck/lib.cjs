@@ -1,4 +1,5 @@
 // Utilidades de los recorridos del food truck (solo contra la app local; toda petición externa se bloquea).
+/* eslint-disable @typescript-eslint/no-require-imports -- playwright-core se resuelve con NODE_PATH, solo en pruebas */
 const { chromium } = require('playwright-core')
 
 const BASE = process.env.APP_URL || 'http://127.0.0.1:3200'
