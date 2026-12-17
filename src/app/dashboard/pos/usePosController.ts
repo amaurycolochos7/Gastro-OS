@@ -196,10 +196,12 @@ export function usePosController() {
         for (const p of products) if (p.category_id && byCat.has(p.category_id)) byProduct.set(p.id, byCat.get(p.category_id) as string)
         return (productId?: string | null) => (productId ? byProduct.get(productId) ?? null : null)
     }, [categories, products])
+    // Lo desactivado (agotado) no se ofrece; `products` completo sirve para lo ya pedido.
+    const sellable = products.filter(p => p.active !== false)
     const filteredProducts = searchTerm
-        ? products.filter(p => normalizeSearch(p.name).includes(searchTerm) || (p.category_id ? (categoryName.get(p.category_id) || '').includes(searchTerm) : false))
+        ? sellable.filter(p => normalizeSearch(p.name).includes(searchTerm) || (p.category_id ? (categoryName.get(p.category_id) || '').includes(searchTerm) : false))
         : selectedCategory
-            ? products.filter(p => p.category_id === selectedCategory) : products
+            ? sellable.filter(p => p.category_id === selectedCategory) : sellable
     const qtyInOrder = useMemo(() => {
         const m = new Map<string, number>()
         for (const it of orderItems) m.set(it.product.id, (m.get(it.product.id) || 0) + it.quantity)
@@ -241,6 +243,16 @@ export function usePosController() {
             setCategories(d.cats || [])
             setProducts(d.prods || [])
             setExtras(d.extras || [])
+            // Lo agotado (desactivado) sale también del pedido a medias; lo ya guardado en un pedido se queda.
+            if (d.prods?.length) {
+                const ids = new Set(d.prods.filter((p) => p.active !== false).map((p) => p.id))
+                setOrderItems((prev) => {
+                    const gone = prev.filter((i) => !i.sent && !ids.has(i.product.id))
+                    if (!gone.length) return prev
+                    setTimeout(() => toastApi.warning(`Ya no está disponible: ${gone.map((i) => i.product.name).join(', ')}. Se quitó de la orden.`), 0)
+                    return prev.filter((i) => gone.indexOf(i) < 0)
+                })
+            }
         }
         let fresh: BaseData | null = null
         if (isOnline()) {
@@ -263,7 +275,7 @@ export function usePosController() {
             else setNoOfflineData(true)
         }
         setLoading(false)
-    }, [supabase, ctxBusinessId, getUserId, branchId, branchKey, branchPrints])
+    }, [supabase, ctxBusinessId, getUserId, branchId, branchKey, branchPrints, toastApi])
 
     /** Límite de órdenes del plan: se revisa con el último dato guardado (se refresca por detrás, sin esperar). */
     const limitRef = useRef<LimitResult | null>(null)
@@ -640,7 +652,7 @@ export function usePosController() {
         let saved: { draft: Draft; editing: Editing | null; stash: Draft | null } | null = null
         try { saved = JSON.parse(localStorage.getItem(draftKey) || 'null') } catch { /* sin borrador */ }
         if (saved) {
-            const byId = new Map(products.map((p) => [p.id, p] as const))
+            const byId = new Map(products.filter((p) => p.active !== false).map((p) => [p.id, p] as const))
             const isEdit = !!saved.editing
             // Lo nuevo se cobra al precio vigente; lo ya guardado en un pedido conserva el suyo.
             const gone = isEdit ? [] : saved.draft.items.filter((i) => !byId.has(i.product.id))

@@ -62,3 +62,9 @@ Especificación: GastroOS_FoodTruck.md (6 fases). Sin push ni despliegue.
 - **TERMINADO** en local: modo, pruebas, rendimiento, capturas, norma de diseño e informe (`GASTROOS_ENTREGA_FINAL.md`, parte A).
 - Pendiente: aprobación, ensayo sobre copia real y pruebas en equipos físicos.
 - Escenario local: `node docker/local/seed.mjs` (tras `env.mjs down/up/migrate`) y `node tests/truck/scenario.mjs`.
+
+## Quinto encargo (2026-12-16): ventas unificadas Vender · Pedidos · Caja
+- **TERMINADO** en local. Informe: `GASTROOS_ENTREGA_FINAL.md`, parte A. Sin push ni despliegue.
+- Se eliminó la pantalla aparte del food truck. Migración nueva: `supabase/order-edits.sql` (+ reversa).
+- Probar: `node tests/sales/local.mjs datos`, `node tests/sales/local.mjs`, `node tests/sales/flows.mjs`.
+- Siguiente paso: aprobación del propietario y pruebas en equipos físicos.

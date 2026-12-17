@@ -14,6 +14,7 @@ import { createBatcher, diffStamps, mergeById } from '@/lib/live-orders'
 
 interface OrderWithItems extends Order {
     order_items: OrderItem[]
+    order_edits?: { removed: { name: string; quantity: number }[] }[] | null
 }
 
 type RealtimeStatus = 'live' | 'connecting' | 'error'
@@ -96,7 +97,7 @@ export default function KitchenPage() {
     // ── Carga de órdenes ──
     const query = useCallback(() => supabase
         .from('orders')
-        .select('*, order_items(*)')
+        .select('*, order_items(*), order_edits(removed, created_at)')
         .eq('business_id', businessId ?? '')
         .eq('branch_id', branchId ?? '')
         .in('status', ['OPEN', 'IN_PREP', 'READY'])
@@ -380,6 +381,12 @@ export default function KitchenPage() {
                                             </li>
                                             )
                                         })}
+                                        {(order.order_edits || []).map((e, i) => e.removed.map((r, k) => (
+                                            <li key={`${i}-${k}`} className="kds-ticket__item kds-ticket__item--removed">
+                                                <span className="kds-ticket__qty">{r.quantity}</span>
+                                                <span className="kds-ticket__name">Ya no: <s>{r.name}</s></span>
+                                            </li>
+                                        )))}
                                     </ul>
                                     {order.notes && (
                                         <div className="kds-ticket__order-note">

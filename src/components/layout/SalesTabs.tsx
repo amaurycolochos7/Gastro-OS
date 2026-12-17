@@ -21,7 +21,7 @@ export function SalesTabs({ active, count, onSelect }: { active: SalesTab; count
         { id: 'cash', label: 'Caja', icon: 'banknote', href: '/dashboard/cash', show: canCash },
     ]
     return (
-        <nav className="sv-tabs" aria-label="Ventas">
+        <nav className={`sv-tabs${onSelect ? '' : ' sv-tabs--page'}`} aria-label="Ventas">
             {items.filter((i) => i.show).map((i) => {
                 const inner = (
                     <>

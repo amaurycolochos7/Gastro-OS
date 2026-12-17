@@ -1,6 +1,6 @@
 // Escenario FICTICIO del food truck sobre la base local recién sembrada (docker/local/seed.mjs):
 // carta corta, turno abierto del cajero y los pedidos 41 a 44 de la especificación.
-// Uso: node tests/truck/scenario.mjs [--vacio]   (--vacio: sin pedidos ni turno)
+// Uso: node tests/sales/scenario.mjs [--vacio]   (--vacio: sin pedidos ni turno)
 import { randomUUID as uuid } from 'node:crypto'
 import { psql } from '../../docker/local/env.mjs'
 
@@ -53,4 +53,4 @@ if (!process.argv.includes('--vacio')) {
     sql += `insert into folio_sequences(business_id,last_folio) values ('${A}',${folio}) on conflict (business_id) do update set last_folio=${folio};\n`
 }
 psql(sql)
-console.log('Escenario del food truck listo: cajero@demo.test / Demo1234!')
+console.log('Turno de ejemplo listo: cajero@demo.test / Demo1234!')

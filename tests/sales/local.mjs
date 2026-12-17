@@ -1,6 +1,6 @@
 // Abre la app contra la base LOCAL de Docker (nunca otra) para probar el turno completo.
-//   node tests/truck/local.mjs datos    base nueva con datos ficticios y el escenario del food truck
-//   node tests/truck/local.mjs          compila y sirve en http://127.0.0.1:3200
+//   node tests/sales/local.mjs datos    base nueva con datos ficticios y un turno lleno
+//   node tests/sales/local.mjs          compila y sirve en http://127.0.0.1:3200
 import { spawnSync } from 'node:child_process'
 import { readEnv } from '../../docker/local/env.mjs'
 
@@ -13,7 +13,7 @@ const node = (...args) => run(process.execPath, args)
 if (process.argv[2] === 'datos') {
     for (const args of [['reset'], ['up'], ['migrate']]) node('docker/local/env.mjs', ...args)
     node('docker/local/seed.mjs')
-    node('tests/truck/scenario.mjs')
+    node('tests/sales/scenario.mjs')
 } else {
     node('docker/local/env.mjs', 'up')
     const keys = readEnv()

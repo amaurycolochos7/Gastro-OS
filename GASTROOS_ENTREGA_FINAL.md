@@ -4,7 +4,94 @@
 
 Este informe tiene dos partes: **A. Modo «Food truck · Una persona»** (lo nuevo) y **B. Endurecimiento y rediseño anterior**, que sigue vigente.
 
-# A. Modo «Food truck · Una persona»
+# A. Ventas unificadas: Vender · Pedidos · Caja (quinto encargo)
+
+Rama `hardening/candidato-local`. **Sin push, despliegue ni producción.** La pantalla aparte del food truck ya no existe:
+mostrador, restaurante y food truck usan el mismo Punto de venta. Las partes B y C describen entregas anteriores; lo que
+digan de la pantalla «Mi fila» quedó reemplazado.
+
+## Veredicto
+Funciona en local con datos ficticios. **No está listo para producción** hasta: aplicar `supabase/order-edits.sql` antes
+de publicar el código (ensayada ida y vuelta solo en local), probar en el iPad físico y que apruebes los cambios de reglas de abajo.
+
+## Cómo probarlo
+```
+node tests/sales/local.mjs datos   # base local nueva con un turno lleno
+node tests/sales/local.mjs         # http://127.0.0.1:3200  (cajero@demo.test / Demo1234!)
+NODE_PATH=<carpeta con playwright-core>/node_modules node tests/sales/flows.mjs
+```
+
+## Funciones (criterio de aceptación)
+«Flujo» = `tests/sales/flows.mjs`; «base» = `tests/db`.
+
+| Función | Estado | Prueba |
+|---|---|---|
+| Cliente: búsqueda por teléfono y primeras letras, alta automática, sin tapar renglones | Aprobada | Flujo |
+| Teléfono mal escrito / repetido | Aprobada | Flujo |
+| Nota y extras por producto | Aprobada | Flujo, unitaria |
+| Aquí / Llevar / Domicilio con dirección y referencia | Aprobada (domicilio por flujo; Aquí es el normal) | Flujo |
+| Descuento con motivo y permiso | Aprobada | Flujo, base |
+| Efectivo con cambio, tarjeta, transferencia | Aprobada | Flujo |
+| Pago dividido / parcial | Aprobada | Flujo |
+| Cobrar después | Aprobada | Flujo |
+| Cobrar sin turno: lo abre y regresa al mismo cobro | Aprobada | Flujo |
+| Modificar pedido abierto o pagado (agregar, quitar, cambiar, nota) | Aprobada | Flujo, base, unitaria |
+| Sube el total: cobra solo la diferencia | Aprobada | Flujo, base |
+| Baja: «Devuelve $X», mismo medio o efectivo, caja cuadrada, sin duplicar | Aprobada | Flujo, base |
+| Sin permiso: mensaje claro, no cambia nada | Aprobada | Flujo, base |
+| Lo ya pedido conserva su precio; descuento % se recalcula | Aprobada | Flujo, base, unitaria |
+| Quitar ya preparado = merma; sin preparar devuelve inventario; motivo y autor | Aprobada | Base |
+| Listo recibe algo nuevo: vuelve a Por preparar | Aprobada | Flujo |
+| Cambios en la comanda de cocina (Nuevo / Ya no) | Aprobada | Flujo |
+| Modificar un entregado del turno desde Historial | Aprobada | Flujo |
+| Dos equipos sobre el mismo pedido: avisa y no pisa | Aprobada | Flujo, base |
+| Cancelar con motivo: devolver o conservar (con permiso) | Aprobada | Flujo, base |
+| Ya está listo / Deshacer / Entregar | Aprobada | Flujo |
+| Borrador sobrevive ir a Caja, modificar otro, recargar y sin red | Aprobada | Flujo |
+| Cambiar un pedido sin internet y subirlo después | Aprobada (agregar) | Flujo |
+| Devolver dinero sin internet | **Sin probar** | — |
+| Producto desactivado (agotado): sale de la carta y del pedido a medias | Aprobada (antes se seguía ofreciendo) | Flujo |
+| Pedido de WhatsApp a media venta, sin tapar ni borrar | Aprobada | Flujo |
+| Cierre de turno: pendientes con enlace y regreso al arqueo | Aprobada | Flujo |
+| Falla la impresora: la venta no se pierde | Aprobada (navegador) | Flujo |
+| Reimprimir ticket completo | Aprobada (navegador) | Flujo |
+| Reimprimir solo los cambios en papel | **Pendiente**: no hay comanda impresa y requiere tocar el contrato de impresión | — |
+| Impresora física / agente de impresión | **Sin probar** (contrato sin cambios) | — |
+| Dictado | El botón sigue en Vender (no aparece al modificar); **sin probar** (servicio externo) | — |
+| Avisos y envíos por WhatsApp desde «Más» | Presentes; **sin probar** (externo) | — |
+| Sucursales | Sin cambios de reglas; **sin recorrido propio** en la interfaz nueva | Base |
+| Gastos, consumo del personal, arqueo | Pantalla de Caja sin cambios de reglas; solo enlace de pendientes probado | Flujo |
+| Costo de envío y propina | No existen en el sistema; no se agregaron | — |
+| Comisión de tarjeta | Se calcula sobre los pagos; la devolución negativa la reduce. **Sin prueba propia** | — |
+
+## Cambios de reglas que debes aprobar
+- Una devolución es un pago negativo ligado al pedido; no cancela la orden.
+- Cajero sin permiso de reembolso o cancelación no puede devolver ni cancelar: el dueño puede concederlo en Equipo.
+- Se corrigió un error que ya existía: al anular un pago el efectivo esperado quedaba corto por ese importe.
+- Los productos desactivados ya no se ofrecen en el Punto de venta.
+
+## Resultados
+tsc sin errores · QA de diseño sin bloqueantes · compatibilidad Safari 12 sin problemas (108 JS, 8 CSS) ·
+unitarias de venta 10/10 y el resto de unitarias en verde · base 56/56 · recorridos 20/20 ·
+lint 23 avisos (7 errores que ya venían de antes).
+
+## Incompleto o sin probar
+- Cocina e Historial conservan el diseño anterior (Cocina sí muestra los cambios).
+- `tests/e2e/flows.cjs`, `tests/visual` y `tests/perf` apuntan a la interfaz anterior y no se actualizaron ni ejecutaron;
+  `tests/e2e/disabled.cjs` tampoco se volvió a ejecutar.
+- Sin medición de rendimiento ni construcción de la imagen Docker en esta entrega.
+- Sin iPad, teléfono ni impresora físicos.
+
+## Migración
+`supabase/order-edits.sql` va **antes** de publicar el código. Reversa: `supabase/order-edits-rollback.sql`
+(las devoluciones ya registradas quedan como pagos negativos: revisar antes de revertir).
+
+## Capturas clave
+`docs/entrega-capturas/ventas/1…8`.
+
+---
+
+# C. (reemplazada por A) Modo «Food truck · Una persona»
 
 ## Veredicto
 Funciona de punta a punta en local con datos ficticios. **No está listo para producción** hasta cerrar los bloqueos de abajo.

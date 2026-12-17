@@ -1,8 +1,10 @@
-// Reglas de «Mi fila». node --import ./scripts/design-system/unit/register.mjs --test scripts/design-system/unit/truck.test.ts
+// Reglas de venta. node --import ./scripts/design-system/unit/register.mjs --test scripts/design-system/unit/sales.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { balanceOf, buildQueue, callNumber, cashSuggestions, cents, keypad, money, nextAction, nextCallNumber, repeatedNumbers } from '../../../src/lib/pos/queue.ts'
-import type { LocalOrder } from '../../../src/lib/offline/pos-ops.ts'
+import { applyOpLocal, type LocalOrder, type PosOp } from '../../../src/lib/offline/pos-ops.ts'
+import { diffLines, hasChanges, linesFromOrder, unitPrice } from '../../../src/app/dashboard/pos/model.ts'
+import type { Product, ProductExtra } from '../../../src/lib/types.ts'
 
 // El total sale de los renglones: por omisión, uno del importe de `total_snapshot` (100).
 const order = (p: Partial<LocalOrder>): LocalOrder => ({
@@ -68,4 +70,46 @@ test('40 pedidos se ordenan sin perder ninguno', () => {
   const q = buildQueue(many)
   assert.equal(q.waiting.length, 40)
   assert.equal(q.waiting[0].id, '39')
+})
+
+const burger = { id: 'p1', name: 'Clásica', price: 120, category_id: 'c1' } as unknown as Product
+const cheese = { id: 'e1', name: 'Queso', price: 10 } as unknown as ProductExtra
+const saved = () => linesFromOrder({ items: [
+  { id: 'i1', product_id: 'p1', name_snapshot: 'Clásica', quantity: 2, price_snapshot: 105, notes: '+ Queso · sin cebolla' },
+] } as unknown as Parameters<typeof linesFromOrder>[0], [burger], () => [cheese])
+
+test('lo ya pedido conserva su precio aunque la carta suba', () => {
+  const [line] = saved()
+  assert.equal(unitPrice(line), 105)
+  assert.deepEqual(line.extras?.map((e) => e.name), ['Queso'])
+  assert.equal(line.notes, 'sin cebolla')
+  assert.equal(hasChanges(diffLines(saved(), saved())), false)
+})
+
+test('cambios: quitar uno, agregar más, anotar y agregar otro producto', () => {
+  const [line] = saved()
+  const less = diffLines(saved(), [{ ...line, quantity: 1 }])
+  assert.deepEqual(less.remove, [{ item_id: 'i1', quantity: 1, name: 'Clásica' }])
+  assert.equal(less.add.length, 0)
+  const more = diffLines(saved(), [{ ...line, quantity: 3, notes: 'término medio' }])
+  assert.equal(more.add[0].quantity, 1)
+  assert.equal(more.notes[0].notes, '+ Queso · término medio')
+  const swap = diffLines(saved(), [{ lineId: 'n', product: burger, quantity: 1 }])
+  assert.equal(swap.remove[0].quantity, 2)
+  assert.equal(swap.add.length, 1)
+})
+
+test('cambio local con devolución: una sola vez aunque se repita', () => {
+  const before = order({ total_snapshot: 200, subtotal_snapshot: 200, paid: 200, paymentIds: ['a'], payments: [{ id: 'a', amount: 200, method: 'card', paid_at: '2026-01-01T12:00:00Z' }],
+    items: [{ id: 'i1', name_snapshot: 'x', quantity: 2, price_snapshot: 100 }] })
+  const op = { kind: 'edit', orderId: 'x', at: '2026-01-01T12:05:00Z', edit: { id: 'ed', order_id: 'x', base: { i1: 2 }, add: [], notes: [], reason: 'cambió',
+    remove: [{ item_id: 'i1', quantity: 1 }], refunds: [{ id: 'r', method: 'cash', amount: 100, cash_register_id: 'c' }] } } as unknown as PosOp
+  const once = applyOpLocal([before], op)
+  const twice = applyOpLocal(once, op)
+  for (const [o] of [once, twice]) {
+    assert.equal(o.total_snapshot, 100)
+    assert.equal(o.paid, 100)
+    assert.equal(o.payments?.length, 2)
+    assert.equal(o.edits?.[0].removed[0].quantity, 1)
+  }
 })

@@ -43,6 +43,17 @@ html[data-sales] {
   .sv-tabs__item.is-active { border-top-color: var(--ink); }
 }
 
+/* Caja: las mismas pestañas sobre una página normal */
+.sv-tabs--page { margin-bottom: 20px; }
+@media (max-width: 799px) {
+  .sv-tabs.sv-tabs--page { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; border-bottom: 0; border-top: 1px solid var(--line); padding-bottom: var(--safe-bottom); }
+  .sv-tabs--page ~ * { margin-bottom: 0; }
+  .sv-tabs--page ~ *:last-child { padding-bottom: 72px; }
+  /* Menos alto en el pedido: el cliente se ve sin desplazar */
+  .sv-ticket .sv-line { padding-top: 6px; padding-bottom: 6px; }
+  .sv .sv-ticket__foot .sv-go { min-height: 52px; }
+}
+
 /* La franja de WhatsApp ocupa su renglón: nunca tapa el pedido */
 .sv > .wa-inbox { flex: 0 0 auto; position: static; margin: 8px 12px 0; }
 

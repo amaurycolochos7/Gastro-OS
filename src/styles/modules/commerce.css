@@ -1169,6 +1169,10 @@
   padding-right: var(--space-2);
 }
 
+.kds-ticket__item--removed {
+  color: var(--danger);
+}
+
 .kds-ticket__note {
   margin-top: 2px;
   font-size: var(--text-base);

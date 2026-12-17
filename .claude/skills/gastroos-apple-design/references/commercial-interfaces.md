@@ -7,19 +7,19 @@ Cálculos de totales/descuentos/cambio, folios, estados de orden, RPCs, RLS, pro
 inventario, pagos, caja, suscripciones, impresión (contrato ESC/POS, agente, endpoints,
 `#ticket-root`, `#closing-ticket-root`, `@media print`, `lib/print/ticket.ts`), WhatsApp, Realtime.
 
-## POS (`src/app/dashboard/pos`)
-- Espacio de trabajo a pantalla completa (`app-main--workspace`): catálogo · orden · cuentas abiertas.
-- Búsqueda en todo el catálogo sin acentos (`normalizeSearch`), chips de categoría, mosaicos con
-  alta rápida (un toque) y botón de personalizar (cantidad + nota, `Modal`).
-- Atajos: `/` o Ctrl/⌘+K buscar · F2 abrir cobro. Inactivos al escribir o con una capa abierta.
-- Protección de doble toque (120 ms) en el alta rápida; `loading` en botones de cobro.
-- Cobro: pantalla de pago y "Venta completada" con cifras de 40 px; impresión solo cuando se pide.
-- Cancelar orden: `Modal` crítico con motivo obligatorio.
+## Ventas (`src/app/dashboard/pos` + Caja)
+- Vender · Pedidos · Caja (`SalesTabs`); estilos `sv-*` en `modules/sales.css`. Ver `SKILL.md`.
+- Vender: catálogo y pedido; bajo 800 px, primero productos y la barra «Ver pedido».
+- Pedidos: grupos Por preparar · Listos · Entregados por cobrar; un botón grande por tarjeta.
+- Modificar un pedido usa Vender con diferencia («cobrar»/«devolver») calculada; quitar pide motivo.
+- Protección de doble toque en el alta rápida y en la hoja de cobro (450 ms); `loading` al cobrar.
+- Cancelar pedido: `Modal` crítico con motivo obligatorio y qué pasa con lo pagado.
 
 ## Cocina (`src/app/dashboard/kitchen`)
 - Fondo oscuro (`--surface-inverse`), tarjetas con prioridad por tiempo (10/20 min).
 - Sonido: `createAudioContext()` nunca lanza; estados on/off/no disponible visibles.
 - Acciones con verbo claro (`ACTION_LABEL`), áreas ≥ 56 px.
+- Lo agregado lleva «Nuevo»; lo quitado, «Ya no:» tachado.
 
 ## Caja (`src/app/dashboard/cash`)
 - Asistente de cierre en 3 pasos (resumen · arqueo · cierre); solo estilos e iconos del sistema.

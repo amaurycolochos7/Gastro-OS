@@ -37,11 +37,15 @@
   en cada producto.
 - Textos cortos y llanos, como habla alguien en el puesto («Debe $95», «Cambio entregado»). Sin eslóganes.
 
-## Modo Food truck · Una persona (`html[data-mode="truck"]`)
-- Paleta por tokens: tinta verde profunda, fondos claros cálidos, petróleo para actuar, **lima solo sobre
-  oscuro** y ámbar para saldos.
-- Estilos en `src/styles/modules/truck.css` (`tk-*`); piezas en `src/app/dashboard/truck` y `TruckBar`.
-- Acción principal de 56–60 px con verbo, cliente o importe. La preparación y el saldo se muestran aparte.
-- No pongas `color` ni `font` en un selector `.tk button`: taparía los colores de `Button`.
-
-Las reglas anteriores sobre tipografía del sistema y radios grandes quedan reemplazadas por estas.
+## Ventas: Vender · Pedidos · Caja (`html[data-sales]`)
+Una sola experiencia para mostrador, restaurante y food truck. Lo que cambia por negocio (mesas, cocina
+aparte, una persona) es configuración, nunca otra interfaz. No existe una pantalla propia del food truck.
+- Paleta por tokens en `src/styles/modules/sales.css` (`sv-*`): fondo claro, tinta casi negra, **verde solo
+  para el siguiente paso**, óxido para deudas y avisos; lo seleccionado es neutro.
+- `SalesTabs` arriba en tablet y escritorio, abajo en teléfono. Desde Caja se vuelve sin perder el borrador.
+- Pocas cosas por pantalla. La tarjeta de pedido enseña todo lo que lleva, si está pagado o cuánto debe y
+  **un botón grande** con el siguiente paso («Ya está listo», «Cobrar», «Entregar»); lo demás, en enlaces.
+- Modificar un pedido usa la misma pantalla de Vender: marca «Nuevo», tacha «Ya no:» y el botón dice
+  «Guardar y cobrar $X» o «Guardar y devolver $X». Los totales se calculan, nunca se escriben.
+- Las sugerencias de cliente empujan el contenido: no tapan renglones.
+- Sin turno, el cobro ofrece abrirlo ahí mismo y regresa al mismo importe.
