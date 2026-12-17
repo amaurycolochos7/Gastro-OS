@@ -26,7 +26,7 @@ import { useWaUpdateChime } from './WaOrderInbox'
 import { useOpenOrders, ORDER_COLUMNS } from './useOpenOrders'
 import { useCustomer } from './useCustomer'
 import {
-    unitPrice, composeNotes, round2, applyUnits, orderEditPatch, baseOf, linesFromOrder, diffLines, hasChanges, toLocalOrder,
+    unitPrice, composeNotes, round2, addUnit, removeOne, dropUnit, changeUnit, unitOf, orderEditPatch, baseOf, linesFromOrder, diffLines, hasChanges, toLocalOrder,
     type BaseData, type CompletedOrder, type OpenOrder, type OrderItem, type ServiceType, type ServerOrder, type UnitChoice,
 } from './model'
 
@@ -93,7 +93,9 @@ export function usePosController() {
     const [showVoice, setShowVoice] = useState(false)
     const [ingredients, setIngredients] = useState<{ list: string[]; categories: string[] }>({ list: [], categories: [] })
     /** Producto que se está configurando (`lineId`: cambiar un renglón que ya está en el pedido). */
-    const [config, setConfig] = useState<{ product: Product; lineId: string | null } | null>(null)
+    // El producto desplegado en la carta y la unidad que se está cambiando (en la carta o en la cuenta).
+    const [openProduct, setOpenProduct] = useState<string | null>(null)
+    const [unit, setUnit] = useState<{ lineId: string; at: 'menu' | 'ticket' } | null>(null)
     /** Línea pequeña abajo, 2 s: confirma sin tapar ni bloquear. */
     const [said, setSaid] = useState('')
     const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -895,25 +897,31 @@ export function usePosController() {
         return error || !data ? null : (data as unknown as ServerOrder[]).map(toLocalOrder)
     }, [supabase, businessId, branchId])
 
-    // ── Configurar un producto (cuántas, sin qué, extras, nota; por unidad) ──
-    const lastPick = useRef(0)
+    // ── Pedir un producto: tocar agrega una «con todo»; los cambios se hacen ahí mismo, unidad por unidad ──
+    const lastPick = useRef({ id: '', at: 0 })
     const pickProduct = useCallback((product: Product) => {
-        // Doble toque de tableta lenta: no abre dos veces.
-        if (Date.now() - lastPick.current < 300) return
-        lastPick.current = Date.now()
-        setConfig({ product, lineId: null })
-    }, [])
-    const openLine = (item: OrderItem) => setConfig({ product: item.product, lineId: item.lineId })
-    const ingredientsFor = (p: Product): string[] => (p.category_id && ingredients.categories.indexOf(p.category_id) >= 0 ? ingredients.list : [])
-    const applyConfig = (units: UnitChoice[]) => {
-        if (!config) return
-        setOrderItems((prev) => applyUnits(prev, config.product, config.lineId, units, newId))
-        setConfig(null)
+        // Rebote de una pantalla lenta: el mismo toque no cuenta dos veces.
+        const now = Date.now()
+        if (lastPick.current.id === product.id && now - lastPick.current.at < 250) return
+        lastPick.current = { id: product.id, at: now }
+        setOrderItems((prev) => addUnit(prev, product, newId))
+        setOpenProduct(product.id)
+        setUnit(null)
+    }, [setOrderItems])
+    const lessProduct = (product: Product) => {
+        setOrderItems((prev) => removeOne(prev, product.id))
+        setOpenProduct(product.id)
+        setUnit(null)
     }
-    const removeConfigLine = () => {
-        if (!config?.lineId) return
-        setOrderItems((prev) => prev.filter((i) => i.lineId !== config.lineId))
-        setConfig(null)
+    const ingredientsFor = (p: Product): string[] => (p.category_id && ingredients.categories.indexOf(p.category_id) >= 0 ? ingredients.list : [])
+    const unitValue = (item: OrderItem): UnitChoice => unitOf(item, ingredientsFor(item.product))
+    const updateUnit = (choice: UnitChoice) => {
+        if (unit) setOrderItems((prev) => changeUnit(prev, unit.lineId, choice, newId))
+    }
+    const removeUnit = () => {
+        if (!unit) return
+        setOrderItems((prev) => dropUnit(prev, unit.lineId))
+        setUnit(null)
     }
     const moveFirst = (o: OpenOrder, first: OpenOrder) => once(async () => {
         await commit({ kind: 'queue_swap', orderId: o.id, at: arrivedAt(o), otherId: first.id, otherAt: arrivedAt(first) })
@@ -1062,7 +1070,7 @@ export function usePosController() {
         cancellingOrder, setCancellingOrder, cancelReason, setCancelReason, openCancel, handleCancelOrder,
         pickupPoints, pickupOrder, setPickupOrder, pickupSending, sendPickup,
         limitInfo, showLimitModal, setShowLimitModal, view, setView, mobileTab, setMobileTab,
-        config, setConfig, pickProduct, openLine, applyConfig, removeConfigLine, ingredientsFor, said, say, stepBack, loadDelivered,
+        openProduct, unit, setUnit, pickProduct, lessProduct, unitValue, updateUnit, removeUnit, ingredientsFor, said, say, stepBack, loadDelivered,
     }
 }
 

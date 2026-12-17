@@ -5,6 +5,7 @@ import { InlineAlert } from '@/components/ui/Feedback'
 import { money } from '@/lib/pos/queue'
 import { unitPrice, composeNotes } from './model'
 import { CustomerSection } from './CustomerSection'
+import { UnitEditor } from './UnitEditor'
 import type { PosController } from './usePosController'
 
 /** La cuenta: lo pedido, el cliente y los dos caminos (cobrar ahora o que pague al entregar). */
@@ -16,9 +17,11 @@ export function TicketPanel({ pos, onMore }: { pos: PosController; onMore: (id: 
     const putBack = (id: string) => {
         const original = editing!.original.find((l) => l.sent!.id === id)
         if (!original) return
-        pos.setOrderItems((prev) => prev.some((l) => l.lineId === original.lineId)
-            ? prev.map((l) => (l.lineId === original.lineId ? original : l))
-            : prev.concat(original))
+        // Por el renglón guardado, no por `lineId`: al cambiar una unidad, ese id se queda con la que se separó.
+        const back = { ...original, lineId: `back-${id}` }
+        pos.setOrderItems((prev) => prev.some((l) => l.sent?.id === id)
+            ? prev.map((l) => (l.sent?.id === id ? { ...back, lineId: l.lineId } : l))
+            : prev.concat(back))
     }
     // Domicilio nuevo sin dirección: se pide antes de continuar.
     const missingAddress = !editing && pos.serviceType === 'delivery' && !pos.customer.deliveryAddress.trim()
@@ -43,7 +46,8 @@ export function TicketPanel({ pos, onMore }: { pos: PosController; onMore: (id: 
                 <ul>
                     {orderItems.map((item) => (
                         <li key={item.lineId}>
-                            <button type="button" className="pv-line" onClick={() => pos.openLine(item)} aria-label={`Cambiar ${item.product.name}`}>
+                            <button type="button" className="pv-line" aria-expanded={pos.unit?.at === 'ticket' && pos.unit.lineId === item.lineId}
+                                onClick={() => pos.setUnit(pos.unit?.at === 'ticket' && pos.unit.lineId === item.lineId ? null : { lineId: item.lineId, at: 'ticket' })} aria-label={`Cambiar ${item.product.name}`}>
                                 <span className="pv-line__qty">{item.quantity}</span>
                                 <span className="pv-line__name">
                                     {item.product.name}{editing && !item.sent && <span className="pv-tag pv-tag--new">Nuevo</span>}
@@ -51,6 +55,12 @@ export function TicketPanel({ pos, onMore }: { pos: PosController; onMore: (id: 
                                 </span>
                                 <span className="pv-line__price">{money(unitPrice(item) * item.quantity)}</span>
                             </button>
+                            {pos.unit?.at === 'ticket' && pos.unit.lineId === item.lineId && (
+                                <div className="pv-units">
+                                    {item.quantity > 1 && <p className="pv-units__one">Cambias 1 de {item.quantity}</p>}
+                                    <UnitEditor key={item.lineId} pos={pos} line={item} removable />
+                                </div>
+                            )}
                         </li>
                     ))}
                     {removed.map((r) => (

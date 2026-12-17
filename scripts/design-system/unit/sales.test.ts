@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { balanceOf, buildQueue, callNumber, cashSuggestions, cents, keypad, money, nextAction, nextCallNumber, repeatedNumbers } from '../../../src/lib/pos/queue.ts'
 import { applyOpLocal, type LocalOrder, type PosOp } from '../../../src/lib/offline/pos-ops.ts'
-import { applyUnits, diffLines, emptyUnit, hasChanges, linesFromOrder, noteOf, parseNotes, unitPrice } from '../../../src/app/dashboard/pos/model.ts'
+import { addUnit, changeUnit, diffLines, removeOne, hasChanges, linesFromOrder, noteOf, parseNotes, unitPrice } from '../../../src/app/dashboard/pos/model.ts'
 import type { Product, ProductExtra } from '../../../src/lib/types.ts'
 
 // El total sale de los renglones: por omisión, uno del importe de `total_snapshot` (100).
@@ -117,19 +117,36 @@ test('cambio local con devolución: una sola vez aunque se repita', () => {
 const grande = { id: 'b', name: 'Grande', price: 90 } as Product
 const ids = () => { let n = 0; return () => `n${++n}` }
 
-test('cambiar solo «la 2»: las iguales quedan juntas y la distinta en su renglón', () => {
-  const units = [emptyUnit(), { ...emptyUnit(), sin: ['Cebolla'] }, emptyUnit()]
-  const lines = applyUnits([], grande, null, units, ids())
+test('tocar agrega «con todo»; cambiar una la separa sin tocar las otras', () => {
+  const id = ids()
+  let lines = [0, 1, 2].reduce((l) => addUnit(l, grande, id), [] as ReturnType<typeof addUnit>)
+  assert.deepEqual(lines.map((l) => [l.quantity, l.notes]), [[3, undefined]])
+  const first = lines[0].lineId
+  lines = changeUnit(lines, first, { sin: ['Cebolla'], extras: [], note: '' }, id)
   assert.deepEqual(lines.map((l) => [l.quantity, l.notes]), [[2, undefined], [1, 'Sin cebolla']])
+  assert.equal(lines[1].lineId, first, 'la que se cambia conserva su id')
+  lines = changeUnit(lines, first, { sin: [], extras: [], note: '' }, id)
+  assert.deepEqual(lines.map((l) => [l.lineId, l.quantity]), [[first, 3]])
 })
 
-test('cambiar una de un renglón ya guardado conserva el renglón que no se tocó', () => {
-  const saved = [{ lineId: 'a', product: grande, quantity: 2, sent: { id: 'i1', quantity: 2, price: 90, notes: '' } }]
-  const lines = applyUnits(saved, grande, 'a', [emptyUnit(), { ...emptyUnit(), note: 'bien cocida' }], ids())
-  assert.equal(lines[0].lineId, 'a')
-  assert.equal(lines[0].quantity, 1)
-  assert.equal(lines[0].sent?.id, 'i1')
-  assert.equal(lines[1].sent, undefined)
+test('en un pedido guardado, deshacer el cambio no quita ni agrega nada', () => {
+  const saved = [{ lineId: 'i1', product: grande, quantity: 2, sent: { id: 'i1', quantity: 2, price: 90, notes: '' } }]
+  const changed = changeUnit(saved, 'i1', { sin: [], extras: [], note: 'bien cocida' }, ids())
+  assert.deepEqual(diffLines(saved, changed).remove.map((r) => [r.item_id, r.quantity]), [['i1', 1]])
+  assert.equal(diffLines(saved, changed).add.length, 1)
+  const back = changeUnit(changed, 'i1', { sin: [], extras: [], note: '' }, ids())
+  assert.equal(hasChanges(diffLines(saved, back)), false)
+  const one = changeUnit([{ ...saved[0], quantity: 1, sent: { ...saved[0].sent, quantity: 1 } }], 'i1', { sin: [], extras: [], note: 'x' }, ids())
+  assert.equal(one[0].sent?.id, 'i1', 'con una sola solo cambia la nota')
+})
+
+test('«−» quita primero la unidad sin cambios', () => {
+  const id = ids()
+  let lines = addUnit(addUnit([], grande, id), grande, id)
+  lines = changeUnit(lines, lines[0].lineId, { sin: [], extras: [{ id: 'e', name: 'Tocino', price: 15 }], note: '' }, id)
+  lines = removeOne(lines, grande.id)
+  assert.deepEqual(lines.map((l) => [l.quantity, l.extras?.length ?? 0]), [[1, 1]])
+  assert.equal(removeOne(lines, grande.id).length, 0)
 })
 
 test('las notas guardadas vuelven a «quitar» solo con ingredientes configurados', () => {

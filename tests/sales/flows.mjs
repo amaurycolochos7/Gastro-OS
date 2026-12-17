@@ -33,11 +33,12 @@ async function tab(page, name) {
     const b = page.locator('.pv-switch').getByRole('button', { name: new RegExp(`^${name}`) })
     if (await b.isVisible()) await b.click()
 }
-/** Tocar un producto abre su hoja (cuántas, quitar, extras, nota); ahí se agrega. */
+/** Tocar un producto agrega uno «con todo», sin ventanas. */
 async function product(page, name) {
     await page.getByRole('button', { name: new RegExp(`^Agregar ${name},`) }).click()
-    await dialog(page).getByRole('button', { name: /^Agregar 1 ·/ }).click()
+    await sleep(300) // dos toques seguidos al mismo producto se toman como rebote
 }
+const units = (page) => page.locator('.pv-menu .pv-units')
 const ticket = (page) => page.locator('.pv-ticket')
 const card = (page, name) => page.locator('.pv-order', { has: page.locator('.pv-order__text b', { hasText: new RegExp(`^${name}$`) }) })
 const dialog = (page) => page.getByRole('dialog').last()
@@ -76,9 +77,10 @@ async function modify(page, name) {
     await card(page, name).locator('.pv-order__info').click()
     await ticket(page).getByRole('heading', { name: new RegExp(`Pedido .*${name}`) }).waitFor()
 }
+const line = (page, p) => ticket(page).getByRole('button', { name: `Cambiar ${p}`, exact: true })
 const removeLine = async (page, p) => {
-    await ticket(page).getByRole('button', { name: `Cambiar ${p}`, exact: true }).click()
-    await dialog(page).getByRole('button', { name: 'Quitar del pedido' }).click()
+    await line(page, p).click()
+    await ticket(page).getByRole('button', { name: 'Quitar del pedido' }).click()
 }
 
 const cases = []
@@ -176,9 +178,9 @@ it('cambiar notas y cantidad de lo ya pedido conserva el precio aunque suba la c
     try {
         await page.reload({ waitUntil: 'networkidle' })
         await modify(page, 'Precio')
-        await ticket(page).getByRole('button', { name: 'Cambiar Nachos', exact: true }).click()
-        await dialog(page).getByLabel('Notas para cocina').fill('sin jalapeño')
-        await dialog(page).getByRole('button', { name: /^Guardar 1 ·/ }).click()
+        await line(page, 'Nachos').click()
+        await ticket(page).getByLabel('Notas para cocina').pressSequentially('sin jalapeño')
+        await ticket(page).getByRole('button', { name: 'Listo', exact: true }).click()
         await ticket(page).getByRole('button', { name: 'Guardar cambios' }).click()
         await until(() => q(`select notes from order_items where order_id='${id}'`) === 'sin jalapeño', 'nota guardada')
         assert.equal(total(id), 80)
@@ -249,22 +251,66 @@ it('entregado por error: «Ver entregados» → «Regresar», sin tocar el diner
     await card(page, 'Regresado').getByRole('button', { name: 'Entregar', exact: true }).waitFor()
 })
 
-it('varias iguales: cambiar solo «la 2» (quitar un ingrediente) sin tocar las otras', async (page) => {
+it('varias iguales: cambiar solo una (quitar un ingrediente) sin tocar las otras', async (page) => {
     psql(`insert into wa_settings(business_id, enabled, bot_ingredients, bot_ingredient_category_ids)
           select '${A()}', false, 'Cebolla, Tomate', array[category_id] from products where business_id='${A()}' and name='Clásica' and deleted_at is null
           on conflict (business_id) do update set bot_ingredients=excluded.bot_ingredients, bot_ingredient_category_ids=excluded.bot_ingredient_category_ids`)
     await page.reload({ waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: /^Agregar Clásica,/ }).click()
-    await dialog(page).getByRole('button', { name: 'Sumar una' }).click()
-    await dialog(page).getByRole('button', { name: 'Sumar una' }).click()
-    await dialog(page).getByRole('button', { name: 'La 2', exact: true }).click()
-    await dialog(page).getByRole('button', { name: 'Sin cebolla', exact: true }).click()
-    await dialog(page).getByRole('button', { name: /^Agregar 3 ·/ }).click()
+    await product(page, 'Clásica'); await product(page, 'Clásica'); await product(page, 'Clásica')
+    assert.equal(await page.getByRole('dialog').count(), 0, 'agregar no abre ventanas')
+    await units(page).getByRole('button', { name: 'Cambiar una' }).click()
+    await units(page).getByRole('button', { name: 'Cebolla', exact: true }).click()
+    await units(page).getByRole('button', { name: 'Listo' }).click()
+    await units(page).locator('.pv-unit', { hasText: 'sin cebolla' }).waitFor()
+    await units(page).locator('.pv-unit', { hasText: 'con todo' }).getByText('2', { exact: true }).waitFor()
     await nameInput(page).fill('La Dos')
     await payNow(page).click()
     await charge(page); await closeDone(page)
     await until(() => orderByName('La Dos') !== '' && paid(orderByName('La Dos')) === 285, 'venta')
     assert.equal(q(`select string_agg(quantity||':'||coalesce(notes,'-'), ', ' order by quantity desc) from order_items where order_id='${orderByName('La Dos')}'`), '2:-, 1:Sin cebolla')
+})
+
+it('cambiar y deshacer deja un solo renglón; «−» quita primero la que no tiene cambios; la nota no pierde el foco', async (page) => {
+    await product(page, 'Clásica'); await product(page, 'Clásica')
+    await units(page).getByRole('button', { name: 'Cambiar una' }).click()
+    assert.equal(await ticket(page).locator('.pv-line').count(), 1, 'abrir no parte el renglón')
+    const note = units(page).getByLabel('Notas para cocina')
+    await note.pressSequentially('bien cocida', { delay: 20 })
+    assert.equal(await note.inputValue(), 'bien cocida')
+    assert.equal(await ticket(page).locator('.pv-line').count(), 2)
+    await note.fill('')
+    assert.equal(await ticket(page).locator('.pv-line').count(), 1, 'vuelve a juntarse')
+    await note.fill('para llevar aparte')
+    await units(page).getByRole('button', { name: 'Listo' }).click()
+    await page.getByRole('button', { name: 'Quitar una Clásica' }).click()
+    assert.equal(await ticket(page).locator('.pv-line').count(), 1)
+    await ticket(page).locator('.pv-line', { hasText: 'para llevar aparte' }).waitFor()
+    await page.getByRole('button', { name: 'Quitar una Clásica' }).click()
+    assert.equal(await ticket(page).locator('.pv-line').count(), 0)
+})
+
+it('pedido pagado de dos: cambiar una desde la cuenta cobra la diferencia y se puede volver a poner', async (page) => {
+    psql(`insert into product_extras(business_id,category_id,name,price) select '${A()}', category_id, 'Queso de prueba', 15 from products where business_id='${A()}' and name='Clásica' and deleted_at is null`)
+    try {
+        await page.reload({ waitUntil: 'networkidle' })
+        const id = await sell(page, 'Una De Dos', ['Clásica', 'Clásica'])
+        await modify(page, 'Una De Dos')
+        await line(page, 'Clásica').click()
+        await ticket(page).getByRole('button', { name: /^Queso de prueba/ }).click()
+        await ticket(page).getByRole('button', { name: 'Listo', exact: true }).click()
+        await ticket(page).getByText('Falta cobrar $15.00').waitFor()
+        await ticket(page).getByRole('button', { name: 'Volver a poner' }).click()
+        assert.equal(await ticket(page).locator('.pv-line__qty').allTextContents().then((t) => t.reduce((a, b) => a + Number(b), 0)), 3, 'lo guardado vuelve completo y lo cambiado queda como nuevo')
+        await ticket(page).getByRole('button', { name: 'Salir sin guardar' }).click()
+        await modify(page, 'Una De Dos')
+        await line(page, 'Clásica').click()
+        await ticket(page).getByRole('button', { name: /^Queso de prueba/ }).click()
+        await ticket(page).getByRole('button', { name: /^Cobrar \$15\.00/ }).click()
+        await dialog(page).getByRole('button', { name: 'Guardar cambio' }).click()
+        await charge(page); await closeDone(page)
+        await until(() => paid(id) === 205 && total(id) === 205, 'cobrada la diferencia')
+        assert.equal(q(`select string_agg(quantity||':'||coalesce(notes,'-'), ', ' order by coalesce(notes,'')) from order_items where order_id='${id}'`), '1:-, 1:+ Queso de prueba')
+    } finally { psql(`delete from product_extras where business_id='${A()}' and name='Queso de prueba'`) }
 })
 
 it('dos equipos: el segundo recibe aviso y no pisa', async (page, browser) => {
@@ -417,10 +463,11 @@ it('a domicilio con extra, nota por unidad y descuento; reimprime el ticket comp
     try {
         await page.reload({ waitUntil: 'networkidle' })
         await page.getByRole('button', { name: 'Dictar' }).waitFor()
-        await page.getByRole('button', { name: /^Agregar Clásica,/ }).click()
-        await dialog(page).getByRole('button', { name: /^Tocino extra/ }).click()
-        await dialog(page).getByLabel('Notas para cocina').fill('bien cocida')
-        await dialog(page).getByRole('button', { name: /^Agregar 1 ·/ }).click()
+        await product(page, 'Clásica')
+        await units(page).getByRole('button', { name: 'Cambiar' }).click()
+        await units(page).getByRole('button', { name: /^Tocino extra/ }).click()
+        await units(page).getByLabel('Notas para cocina').fill('bien cocida')
+        await units(page).getByRole('button', { name: 'Listo' }).click()
         await ticket(page).getByText('Domicilio', { exact: true }).click()
         await nameInput(page).fill('Casa Azul')
         assert.ok(await payNow(page).isDisabled(), 'sin dirección no continúa')

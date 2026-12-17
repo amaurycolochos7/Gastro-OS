@@ -14,7 +14,6 @@ import { usePosController } from './usePosController'
 import { QueuePanel } from './QueuePanel'
 import { MenuPanel } from './MenuPanel'
 import { TicketPanel } from './TicketPanel'
-import { ItemSheet } from './ItemSheet'
 import { OrderSheet } from './OrderSheet'
 import { PaymentSheet } from './PaymentSheet'
 import { SaleDone } from './SaleDone'
@@ -93,7 +92,6 @@ export default function POSPage() {
                         : 'Toca un producto'}
                 </button>
             </div>
-            <ItemSheet pos={pos} />
             <OrderSheet pos={pos} id={moreId} onClose={() => setMoreId(null)} />
             <PaymentSheet pos={pos} />
             <SaleDone pos={pos} />

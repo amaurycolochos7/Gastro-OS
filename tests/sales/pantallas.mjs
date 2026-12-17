@@ -33,15 +33,16 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
         const t = page.locator('.pv-ticket')
         const sellTab = async (n) => { const b = page.locator('.pv-switch').getByRole('button', { name: new RegExp(`^${n}`) }); if (await b.isVisible()) await b.click() }
         await step('vender', async () => {})
+        const add = async (name) => { await page.getByRole('button', { name: new RegExp(`^Agregar ${name},`) }).click(); await sleep(300) }
+        const units = page.locator('.pv-menu .pv-units')
         await step('producto', async () => {
-            await page.getByRole('button', { name: /^Agregar Grande,/ }).click()
-            await dialog.getByRole('button', { name: 'Sumar una' }).click()
-            await dialog.getByRole('button', { name: 'La 2', exact: true }).click()
-            await dialog.getByRole('button', { name: 'Sin cebolla' }).click()
-            await dialog.getByRole('button', { name: /^Tocino/ }).click()
+            await add('Grande'); await add('Grande')
+            await units.getByRole('button', { name: 'Cambiar una' }).click()
+            await units.getByRole('button', { name: 'Cebolla', exact: true }).click()
+            await units.getByRole('button', { name: /^Tocino/ }).click()
         })
         await step('cuenta', async () => {
-            await dialog.getByRole('button', { name: /^Agregar 2 ·/ }).click()
+            await units.getByRole('button', { name: 'Listo' }).click()
             if (width < 700) await page.getByRole('button', { name: /^Ver pedido/ }).click()
             await page.getByLabel('Mesa o nombre').fill('Mari')
         })

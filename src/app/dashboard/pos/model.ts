@@ -69,32 +69,56 @@ export const noteOf = (u: UnitChoice): string | undefined =>
 
 const sameLine = (a: OrderItem, b: OrderItem) => a.product.id === b.product.id && Math.abs(unitPrice(a) - unitPrice(b)) < 0.005 && (composeNotes(a) || '') === (composeNotes(b) || '')
 
+/** Lo de una unidad, leído de su renglón. */
+export function unitOf(line: OrderItem, ingredients: string[]): UnitChoice {
+    const parsed = parseNotes(line.notes, ingredients)
+    return { sin: parsed.sin, extras: line.extras || [], note: parsed.note }
+}
+
+const isPlain = (l: OrderItem) => !l.notes && !(l.extras && l.extras.length)
+
+/** Suma una «con todo». No toca los renglones ya guardados: lo nuevo va aparte y se cobra como nuevo. */
+export function addUnit(lines: OrderItem[], product: Product, newLineId: () => string): OrderItem[] {
+    const line: OrderItem = { lineId: '', product, quantity: 1 }
+    const at = lines.findIndex((l) => !l.sent && sameLine(l, line))
+    if (at < 0) return lines.concat({ ...line, lineId: newLineId() })
+    return lines.map((l, i) => (i === at ? { ...l, quantity: l.quantity + 1 } : l))
+}
+
+/** «−»: quita primero una unidad sin cambios (de lo recién agregado antes que de lo ya guardado). */
+export function removeOne(lines: OrderItem[], productId: string): OrderItem[] {
+    const mine = lines.filter((l) => l.product.id === productId).reverse()
+    const target = mine.find((l) => !l.sent && isPlain(l)) || mine.find(isPlain) || mine[0]
+    return target ? dropUnit(lines, target.lineId) : lines
+}
+
+export function dropUnit(lines: OrderItem[], lineId: string): OrderItem[] {
+    return lines.map((l) => (l.lineId === lineId ? { ...l, quantity: l.quantity - 1 } : l)).filter((l) => l.quantity > 0)
+}
+
 /**
- * Aplica lo elegido por unidad. Las unidades iguales quedan en un renglón. Al cambiar un renglón, el grupo que
- * quedó como estaba conserva su identidad (y lo ya guardado), para no quitar y volver a pedir sin necesidad.
+ * Cambia UNA unidad de un renglón. Si el renglón tiene varias, la cambiada sale a un renglón propio; si queda igual
+ * que otro, se juntan. Así abrir sin tocar (o deshacer el cambio) nunca mueve lo guardado ni parte el ticket.
+ * La unidad que se cambia conserva siempre el mismo `lineId` (el editor no pierde el foco al escribir la nota).
  */
-export function applyUnits(lines: OrderItem[], product: Product, lineId: string | null, units: UnitChoice[], newLineId: () => string): OrderItem[] {
+export function changeUnit(lines: OrderItem[], lineId: string, unit: UnitChoice, newLineId: () => string): OrderItem[] {
     const at = lines.findIndex((l) => l.lineId === lineId)
-    const old = at < 0 ? null : lines[at]
-    const groups: OrderItem[] = []
-    for (const u of units) {
-        const one: OrderItem = { lineId: '', product: old ? old.product : product, quantity: 1, notes: noteOf(u), extras: u.extras.length ? u.extras : undefined }
-        const same = groups.find((g) => sameLine(g, one))
-        if (same) same.quantity += 1
-        else groups.push(one)
-    }
-    const keep = old ? groups.find((g) => sameLine(g, old)) || groups.find((g) => Math.abs(unitPrice(g) - unitPrice(old)) < 0.005) || groups[0] : null
-    const made = groups.map((g) => (old && g === keep ? { ...g, lineId: old.lineId, sent: old.sent } : { ...g, lineId: newLineId() }))
+    if (at < 0) return lines
+    const line = lines[at]
+    const changed: OrderItem = { ...line, notes: noteOf(unit), extras: unit.extras.length ? unit.extras : undefined }
+    if ((composeNotes(changed) || '') === (composeNotes(line) || '') && Math.abs(unitPrice(changed) - unitPrice(line)) < 0.005) return lines
     const next = lines.slice()
-    if (old) next.splice(at, 1, ...made)
-    else {
-        for (const g of made) {
-            const i = next.findIndex((l) => !l.sent && sameLine(l, g))
-            if (i < 0) next.push(g)
-            else next[i] = { ...next[i], quantity: next[i].quantity + g.quantity }
-        }
-    }
-    return next
+    let mine = changed
+    if (line.quantity > 1) {
+        mine = { ...changed, quantity: 1, sent: undefined }
+        next.splice(at, 1, { ...line, lineId: newLineId(), quantity: line.quantity - 1 }, mine)
+    } else next[at] = mine
+    // Juntar con un renglón igual: primero el guardado al que le falta esa unidad, luego uno nuevo.
+    const twins = next.filter((l) => l.lineId !== lineId && sameLine(l, mine))
+    const twin = twins.find((l) => l.sent && l.quantity < l.sent.quantity) || twins.find((l) => !l.sent) || twins[0]
+    if (!twin || (mine.sent && twin.sent)) return next
+    const merged = { ...(mine.sent ? mine : twin), lineId, quantity: mine.quantity + twin.quantity }
+    return next.filter((l) => l !== twin).map((l) => (l === mine ? merged : l))
 }
 
 export type LineDiff = {
