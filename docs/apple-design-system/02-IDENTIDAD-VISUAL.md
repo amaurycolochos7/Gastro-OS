@@ -27,25 +27,8 @@
 | Impresión (`@media print`, `lib/print/*`) | Contrato de impresión: no se tocó. |
 
 
-## Tipografía, geometría y texto (norma desde diciembre de 2026)
-- Letra propia autoalojada (`src/styles/fonts.css`): **Atkinson Hyperlegible Next** para texto (`--font-system`)
-  y **Archivo semicondensada** para números de pedido e importes (`--font-num`, clase `.num`). Sin CDN.
-  No usar Inter, Space Grotesk ni similares. El ticket impreso conserva su propia letra.
-- Radios cortos (`--radius-xs` a `--radius-xl`: 3 a 10 px). Sin píldoras salvo el interruptor (`--radius-switch`).
-- Listas con reglas finas antes que tarjetas; jerarquía por tamaño y peso; sin sombras ni adornos.
-- Sin rótulos en mayúsculas espaciadas, sin separadores punteados decorativos, sin el mismo icono repetido
-  en cada producto.
-- Textos cortos y llanos, como habla alguien en el puesto («Debe $95», «Cambio entregado»). Sin eslóganes.
-
-## Ventas: Vender · Pedidos · Caja (`html[data-sales]`)
-Una sola experiencia para mostrador, restaurante y food truck. Lo que cambia por negocio (mesas, cocina
-aparte, una persona) es configuración, nunca otra interfaz. No existe una pantalla propia del food truck.
-- Paleta por tokens en `src/styles/modules/sales.css` (`sv-*`): fondo claro, tinta casi negra, **verde solo
-  para el siguiente paso**, óxido para deudas y avisos; lo seleccionado es neutro.
-- `SalesTabs` arriba en tablet y escritorio, abajo en teléfono. Desde Caja se vuelve sin perder el borrador.
-- Pocas cosas por pantalla. La tarjeta de pedido enseña todo lo que lleva, si está pagado o cuánto debe y
-  **un botón grande** con el siguiente paso («Ya está listo», «Cobrar», «Entregar»); lo demás, en enlaces.
-- Modificar un pedido usa la misma pantalla de Vender: marca «Nuevo», tacha «Ya no:» y el botón dice
-  «Guardar y cobrar $X» o «Guardar y devolver $X». Los totales se calculan, nunca se escriben.
-- Las sugerencias de cliente empujan el contenido: no tapan renglones.
-- Sin turno, el cobro ofrece abrirlo ahí mismo y regresa al mismo importe.
+## Norma vigente (diciembre de 2026)
+Sustituye lo anterior sobre color y letra. La norma completa está en
+`.claude/skills/gastroos-apple-design/SKILL.md`: letra del equipo (sin fuentes descargadas), tema claro de
+alto contraste, verde = dinero, azul = listo, ámbar = preparando, rojo = deuda/tarde/cancelar, negro y
+grises = navegación; botones ≥ 48 px, texto ≥ 16 px, radios cortos y sin sombras.

@@ -10,15 +10,15 @@ nuevo usa los nombres nuevos.
 | Fondos | `--bg`, `--surface`, `--surface-2`, `--surface-3`, `--surface-elevated`, `--surface-inverse` | página, tarjetas, agrupados, relleno de controles, capas, bloques oscuros (Cocina) |
 | Líneas | `--line`, `--line-strong`, `--line-focus`, `--hairline` (sombra de 1 px) | separadores, bordes de campos, foco |
 | Texto | `--ink`, `--ink-2`, `--ink-3`, `--ink-inverse` | principal, secundario, placeholder/deshabilitado |
-| Acento | `--accent`, `--accent-hover`, `--accent-pressed`, `--accent-soft`, `--accent-soft-hover`, `--accent-ink`, `--on-accent` | único color de marca |
-| Estados | `--success|warning|danger|info` (texto), `-fill` (puntos/rellenos), `-soft` (fondos), `--danger-hover`, `--success-hover`, `--danger-soft-hover`, `--warning-fill-hover` | solo comunican estado |
+| Acento | `--accent`, `--accent-hover`, `--accent-pressed`, `--accent-soft`, `--accent-soft-hover`, `--accent-ink`, `--on-accent` | navegación, selección y acciones generales (negro) |
+| Estados | `--success|warning|danger|info` (texto), `-fill` (puntos/rellenos), `-soft` (fondos), `--danger-hover`, `--success-hover`, `--danger-soft-hover`, `--warning-fill-hover` | un significado cada uno: success dinero, info listo, warning preparando, danger deuda/tarde/cancelar |
 | Sobre oscuro | `--accent-on-dark`, `--success-on-dark`, `--info-on-dark`, `--danger-on-dark`, `--warning-on-dark` | toast y panel oscuro de acceso |
 
-Contraste verificado: `--ink` 16.8:1, `--ink-2` 6.0:1, `--accent` 6.3:1, estados ≥ 5.1:1 sobre blanco.
+Contraste verificado: `--ink-2` 7:1, `--success` 5.4:1, `--danger` 5.9:1, `--info` 6.6:1, `--warning` 7:1 sobre blanco.
 
 ## Tipografía
-`--font-system` (GOS Text = Atkinson Hyperlegible Next; `--font-num` para importes). Escala:
-`--text-2xs` 11 · `xs` 12 · `sm` 13 · `base` 15 · `md` 17 · `lg` 20 · `xl` 24 · `2xl` 28 · `3xl` 32 · `4xl` 40.
+`--font-system` (letra del equipo: -apple-system, Segoe UI, Roboto; `--font-num` igual). Escala:
+`--text-2xs` 11 · `xs` 12 · `sm` 14 · `base` 16 · `md` 17 · `lg` 20 · `xl` 24 · `2xl` 28 · `3xl` 32 · `4xl` 40.
 Pesos: 400 texto, 600 títulos/botones, 700 solo cifras grandes, 500 solo controles compactos.
 `--tracking-tight` desde 17 px; `--tracking-display` en títulos grandes. Cifras: clase `.tabular`.
 

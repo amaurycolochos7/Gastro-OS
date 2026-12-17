@@ -7,12 +7,13 @@ Cálculos de totales/descuentos/cambio, folios, estados de orden, RPCs, RLS, pro
 inventario, pagos, caja, suscripciones, impresión (contrato ESC/POS, agente, endpoints,
 `#ticket-root`, `#closing-ticket-root`, `@media print`, `lib/print/ticket.ts`), WhatsApp, Realtime.
 
-## Ventas (`src/app/dashboard/pos` + Caja)
-- Vender · Pedidos · Caja (`SalesTabs`); estilos `sv-*` en `modules/sales.css`. Ver `SKILL.md`.
-- Vender: catálogo y pedido; bajo 800 px, primero productos y la barra «Ver pedido».
-- Pedidos: grupos Por preparar · Listos · Entregados por cobrar; un botón grande por tarjeta.
-- Modificar un pedido usa Vender con diferencia («cobrar»/«devolver») calculada; quitar pide motivo.
-- Protección de doble toque en el alta rápida y en la hoja de cobro (450 ms); `loading` al cobrar.
+## Ventas (`src/app/dashboard/pos`)
+- Una sola pantalla: pedidos, carta y cuenta (`pv-*` en `modules/sales.css`). Ver `SKILL.md`.
+- 700 a 999 px: pedidos arriba; bajo 700 px: Vender / Pedidos y la barra «Ver pedido».
+- Pedidos: Listos · Preparando · Entregados por cobrar; un botón con el siguiente paso y «Más».
+- Modificar un pedido usa la misma pantalla con la diferencia («cobrar»/«devolver») calculada; quitar pide motivo.
+- Protección de doble toque al agregar y en la hoja de cobro; `loading` al cobrar.
+- Caja se abre con el botón «Caja» de la barra; «‹ Vender» regresa sin perder el borrador.
 - Cancelar pedido: `Modal` crítico con motivo obligatorio y qué pasa con lo pagado.
 
 ## Cocina (`src/app/dashboard/kitchen`)

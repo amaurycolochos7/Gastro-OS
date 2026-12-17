@@ -14,32 +14,50 @@ awesome-design-md, **no** es un recurso oficial de Apple), adaptado a un punto d
 Documentación completa: `docs/apple-design-system/`.
 
 ## Identidad en una línea
-Fondo claro, superficies blancas planas con filo de 1 px, **un solo acento**
-(`--accent`), jerarquía por tamaño y peso, áreas táctiles ≥ 44 px, sin
-degradados ni sombras decorativas, iconos lineales de 1.75 px.
+Tema claro de alto contraste, letra del equipo, listas con reglas finas, **un significado por color**,
+botones grandes, sin sombras, sin tarjetas decorativas y con radios cortos.
 
-## Tipografía, geometría y texto (norma desde diciembre de 2026)
-- Letra propia autoalojada (`src/styles/fonts.css`): **Atkinson Hyperlegible Next** para texto (`--font-system`)
-  y **Archivo semicondensada** para números de pedido e importes (`--font-num`, clase `.num`). Sin CDN.
-  No usar Inter, Space Grotesk ni similares. El ticket impreso conserva su propia letra.
-- Radios cortos (`--radius-xs` a `--radius-xl`: 3 a 10 px). Sin píldoras salvo el interruptor (`--radius-switch`).
-- Listas con reglas finas antes que tarjetas; jerarquía por tamaño y peso; sin sombras ni adornos.
-- Sin rótulos en mayúsculas espaciadas, sin separadores punteados decorativos, sin el mismo icono repetido
-  en cada producto.
-- Textos cortos y llanos, como habla alguien en el puesto («Debe $95», «Cambio entregado»). Sin eslóganes.
+## Color: un significado por color (norma desde diciembre de 2026)
+| Color | Significa | Tokens |
+|---|---|---|
+| Verde | dinero, cobrar | `--success` (botón `success`) |
+| Azul `#1656c4` | listo, entregar | `--info` |
+| Ámbar | preparando | `--prep` (fondo), `--warning` (texto), `--warning-fill` |
+| Rojo | deuda, atrasado, cancelar o borrar de verdad | `--danger` |
+| Negro y grises | navegación y selección | `--accent`, `--ink`, `--ink-2`, `--line` |
 
-## Ventas: Vender · Pedidos · Caja (`html[data-sales]`)
-Una sola experiencia para mostrador, restaurante y food truck. Lo que cambia por negocio (mesas, cocina
-aparte, una persona) es configuración, nunca otra interfaz. No existe una pantalla propia del food truck.
-- Paleta por tokens en `src/styles/modules/sales.css` (`sv-*`): fondo claro, tinta casi negra, **verde solo
-  para el siguiente paso**, óxido para deudas y avisos; lo seleccionado es neutro.
-- `SalesTabs` arriba en tablet y escritorio, abajo en teléfono. Desde Caja se vuelve sin perder el borrador.
-- Pocas cosas por pantalla. La tarjeta de pedido enseña todo lo que lleva, si está pagado o cuánto debe y
-  **un botón grande** con el siguiente paso («Ya está listo», «Cobrar», «Entregar»); lo demás, en enlaces.
-- Modificar un pedido usa la misma pantalla de Vender: marca «Nuevo», tacha «Ya no:» y el botón dice
-  «Guardar y cobrar $X» o «Guardar y devolver $X». Los totales se calculan, nunca se escriben.
-- Las sugerencias de cliente empujan el contenido: no tapan renglones.
+El color siempre va acompañado de la palabra (WCAG 1.4.1). Texto con contraste ≥ 4.5:1 e indicadores ≥ 3:1.
+No uses un color de estado como adorno. Cerrar un turno o salir sin guardar no es rojo.
+
+## Tipografía, geometría y texto
+- Letra del equipo (`--font-system` y `--font-num`: -apple-system, Segoe UI, Roboto). Sin fuentes
+  descargadas ni CDN. Importes y números de pedido con la clase `.num` (cifras tabulares).
+- Texto de operación ≥ 16 px. Objetivos táctiles ≥ 48 px con 8 px de separación.
+- Radios cortos (`--radius-xs` a `--radius-xl`). Sin píldoras salvo el interruptor.
+- Listas compactas con reglas finas; sin tarjetas de producto, sin rótulos espaciados en mayúsculas,
+  sin el mismo icono repetido en cada producto.
+- Textos cortos y llanos («Debe $95», «Cobrar ahora · y preparar», «Preparar · paga al entregar»).
+  Nunca «mandar a cocina» ni «a cuenta».
+
+## Punto de venta (`/dashboard/pos`, estilos `pv-*` en `src/styles/modules/sales.css`)
+Una sola pantalla para mostrador, restaurante y food truck; lo que cambia es configuración.
+- Disposición: ≥ 1000 px pedidos | carta | cuenta; 700 a 999 px pedidos arriba; teléfono Vender / Pedidos.
+- Barra superior con botones **con texto**: «Caja» (abrir turno, entradas y salidas, arqueo, cierre) y «Menú».
+  Desde Caja se vuelve con «‹ Vender» sin perder el borrador. No hay pestaña de caja dentro de la venta.
+- Carta en lista por categoría. Tocar un producto abre su hoja: cuántas, «Sin …» (solo ingredientes
+  configurados; no inventar), extras con precio, nota, y «A todas / La 1 / La 2». «Agregar» siempre visible.
+- Solo los tipos de servicio que el negocio tiene activos; Domicilio pide dirección.
+- Cada pedido muestra lo que lleva, lo que debe, el tiempo («tarde» en rojo desde 15 min), **un botón**
+  con el siguiente paso (Listo · Ya salió · Cobrar · Entregar) y «Más».
+- **Sin avisos con «Deshacer».** Solo una línea breve abajo (2 s) que no tapa ni bloquea; para corregir:
+  «Regresar» en «Más» y en «Ver entregados».
+- «Salir sin guardar» (enlace) y «Cancelar pedido» (botón rojo dentro de «Más», con motivo) nunca se parecen.
+- Modificar un pedido usa la misma pantalla: «Nuevo», «Ya no:» y «Cobrar $X» o «Guardar y devolver $X».
 - Sin turno, el cobro ofrece abrirlo ahí mismo y regresa al mismo importe.
+
+## Navegación por rol
+Cajero: Vender, Pedidos, Caja e Historial (más lo que sus permisos abran). Dueño: además Inicio, carta,
+inventario, reportes, equipo y configuración. Se define solo en `src/lib/navigation.ts`.
 
 ## Antes de tocar código
 1. Lee la referencia que aplique (abajo) y `src/styles/tokens.css`.
@@ -68,9 +86,9 @@ aparte, una persona) es configuración, nunca otra interfaz. No existe una panta
 
 ## Reglas no negociables
 - Colores, tamaños, radios, sombras y espacios **solo** con tokens (`var(--…)`).
-- Un acento. Los colores de estado (success/warning/danger/info) solo comunican estado.
+- Cada color significa una cosa (tabla de arriba).
 - Texto informativo con `--ink` o `--ink-2`; `--ink-3` solo para placeholders/deshabilitado.
-- Controles táctiles ≥ 44 px; inputs de 16 px en táctil (evita el zoom de iOS).
+- Controles táctiles ≥ 48 px; inputs de 16 px en táctil (evita el zoom de iOS).
 - Toda acción destructiva pide confirmación con `useDialog` o `AlertDialog`.
 - Todo error de guardado se muestra (toast o `InlineAlert`); nunca solo `console.error`.
 - Textos en español de México, tono claro y directo; plural correcto ("1 producto").
