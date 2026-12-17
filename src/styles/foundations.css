@@ -122,3 +122,6 @@ input[type="radio"]:focus {
     scroll-behavior: auto !important;
   }
 }
+
+/* Cifras protagonistas: importes, cambio y número de pedido. */
+.num, .ui-stat__value, .stat-value { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }

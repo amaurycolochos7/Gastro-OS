@@ -1,172 +1,187 @@
 /* =========================================================================
- * Ventas (Vender · Pedidos · Caja): pocas cosas por pantalla, fondo claro,
- * verde solo para el siguiente paso. Misma interfaz en mostrador, restaurante
- * y food truck. Safari 12: sin gap en flex (márgenes) ni min()/max().
+ * Punto de venta (pv-*): pedidos, carta y cuenta en una sola pantalla.
+ * Colores con un solo significado (tokens): verde = dinero, azul = listo o
+ * entregar, ámbar = preparando, rojo = deuda, tarde o cancelar, negro =
+ * navegación y selección. Siempre acompañados de su palabra.
+ * Safari 12: sin gap en flex (márgenes) ni min()/max().
  * ====================================================================== */
-html[data-sales] {
-  --bg: #f3f3f1;
-  --surface: #ffffff;
-  --surface-2: #ececea;
-  --surface-3: #e2e2df;
-  --line: #dcdcd8;
-  --line-strong: #b9b9b4;
-  --line-focus: #17181a;
-  --ink: #17181a;
-  --ink-2: #51545a;          /* 7.6:1 sobre blanco */
-  --ink-3: #7a7d82;
-  --accent: #0b6b3a;         /* solo la acción principal */
-  --accent-hover: #095a31;
-  --accent-pressed: #074a28;
-  --accent-soft: #e4e4e1;    /* seleccionado: neutro, no verde */
-  --accent-soft-hover: #d9d9d5;
-  --accent-ink: #17181a;
-  --warning: #9a3412;        /* debe / notas: 7.3:1 */
-  --warning-soft: #fdeee3;
-}
+.pv { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--surface); color: var(--ink); font-size: var(--text-md); line-height: 1.3; }
+.pv button { font-family: inherit; }
 
-.sv { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--ink); font-size: 1.0625rem; }
+/* ── Barra superior ──────────────────────────────────────────────────── */
+.pv-top { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; min-height: 64px; padding: var(--safe-top) 8px 0; background: var(--surface-inverse); color: var(--ink-inverse); }
+.pv-top > b { flex: 1 1 0; min-width: 0; margin-right: 8px; overflow: hidden; font-size: 1.125rem; white-space: nowrap; text-overflow: ellipsis; }
+.pv-top > * + * { margin-left: 8px; }
+.pv-top-btn { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; padding: 0 12px; border: 1px solid #6b6f76; border-radius: 6px; background: transparent; color: var(--ink-inverse); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.pv-top-btn > * + * { margin-left: 6px; }
+.pv-switch { display: none; flex: 0 0 auto; padding: 3px; border-radius: 8px; background: #2b2e34; }
+.pv-switch button { min-height: 48px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: #c9ccd2; font-weight: 700; cursor: pointer; }
+.pv-switch button[aria-current] { background: #fff; color: #14161a; }
 
-/* ── Vender · Pedidos · Caja ─────────────────────────────────────────── */
-.sv-tabs { display: flex; flex: 0 0 auto; background: var(--surface); border-bottom: 1px solid var(--line); }
-.sv-tabs__item {
-  display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-height: 56px; padding: 0 8px;
-  border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2);
-  font: inherit; font-weight: 700; text-decoration: none; cursor: pointer;
-}
-.sv-tabs__item > * + * { margin-left: 8px; }
-.sv-tabs__item.is-active { color: var(--ink); border-bottom-color: var(--ink); }
-.sv-tabs__count { min-width: 24px; padding: 2px 7px; border-radius: 12px; background: #c2410c; color: #fff; font-size: 0.875rem; text-align: center; }
-/* Teléfono: abajo, al alcance del pulgar */
-@media (max-width: 799px) {
-  .sv > .sv-tabs { order: 9; border-bottom: 0; border-top: 1px solid var(--line); padding-bottom: var(--safe-bottom); }
-  .sv-tabs__item { border-bottom: 0; border-top: 3px solid transparent; }
-  .sv-tabs__item.is-active { border-top-color: var(--ink); }
-}
+.pv > .wa-inbox { flex: 0 0 auto; position: static; margin: 8px 8px 0; }
+.pv-back { flex: 0 0 auto; min-height: 48px; padding: 14px 16px; background: var(--warning-soft); color: var(--warning); font-weight: 700; }
 
-/* Caja: las mismas pestañas sobre una página normal */
-.sv-tabs--page { margin-bottom: 20px; }
-@media (max-width: 799px) {
-  .sv-tabs.sv-tabs--page { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; border-bottom: 0; border-top: 1px solid var(--line); padding-bottom: var(--safe-bottom); }
-  .sv-tabs--page ~ * { margin-bottom: 0; }
-  .sv-tabs--page ~ *:last-child { padding-bottom: 72px; }
-  /* Menos alto en el pedido: el cliente se ve sin desplazar */
-  .sv-ticket .sv-line { padding-top: 6px; padding-bottom: 6px; }
-  .sv .sv-ticket__foot .sv-go { min-height: 52px; }
-}
+/* ── Columnas ────────────────────────────────────────────────────────── */
+.pv-cols { display: flex; flex: 1 1 0; min-height: 0; }
+.pv-queue, .pv-menu, .pv-ticket { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pv-queue { flex: 0 0 320px; border-right: 1px solid var(--line-strong); }
+.pv-menu { flex: 1 1 0; }
+.pv-ticket { flex: 0 0 320px; border-left: 1px solid var(--line-strong); }
+.pv-scroll, .pv-lines { flex: 1 1 0; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.pv-tools { display: flex; flex: 0 0 auto; align-items: center; padding: 8px; border-bottom: 1px solid var(--line); }
+.pv-tools > * + * { margin-left: 8px; }
+.pv-tools .ui-search { flex: 1 1 0; min-width: 0; }
+.pv-filters { flex: 0 0 auto; padding: 8px 8px 0 8px; border-bottom: 1px solid var(--line); }
+.pv-filters .ui-chips { display: flex; flex-wrap: wrap; }
+.pv-filters .ui-chips > * { flex: 0 0 auto; margin: 0 8px 8px 0; }
+.pv-empty { margin: 0; padding: 16px 12px; color: var(--ink-2); }
+.pv-link { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.pv-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--warning); border-radius: 4px; background: var(--warning-soft); color: var(--warning); font-size: 0.875rem; font-weight: 700; }
 
-/* La franja de WhatsApp ocupa su renglón: nunca tapa el pedido */
-.sv > .wa-inbox { flex: 0 0 auto; position: static; margin: 8px 12px 0; }
+/* ── Fila de pedidos ─────────────────────────────────────────────────── */
+.pv-qh { display: flex; justify-content: space-between; margin: 0; padding: 8px 10px; font-size: 1rem; font-weight: 700; }
+.pv-qh--ready { background: var(--info); color: #fff; }
+.pv-qh--prep { background: var(--prep); color: var(--ink); }
+.pv-qh--owed { background: var(--danger); color: #fff; }
+.pv-order { display: flex; border-bottom: 1px solid var(--line-strong); }
+.pv-order.is-selected { background: var(--surface-3); box-shadow: inset 4px 0 0 var(--ink); }
+.pv-order__info { display: flex; flex: 1 1 0; align-items: flex-start; min-width: 0; padding: 8px 4px 8px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pv-order__num { flex: 0 0 auto; min-width: 38px; margin-right: 8px; font-size: 1.875rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.pv-order__text { flex: 1 1 0; min-width: 0; font-size: 1rem; overflow-wrap: break-word; word-wrap: break-word; }
+.pv-order__text > span { display: block; }
+.pv-order__text em { color: var(--warning); font-style: normal; font-weight: 600; }
+.pv-late, .pv-debt, .pv-gone { color: var(--danger); font-weight: 700; }
+.pv-gone { text-decoration: line-through; }
+.pv-paid { color: var(--ink-2); font-weight: 600; }
+.pv-order__acts { display: flex; flex: 0 0 auto; flex-direction: column; width: 96px; margin: 8px 8px 8px 0; }
+.pv-order__acts > * + * { margin-top: 8px; }
+.pv-act { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; min-height: 48px; padding: 4px; border: 1px solid transparent; border-radius: 6px; font: inherit; font-size: 1rem; font-weight: 700; text-align: center; cursor: pointer; }
+.pv-act--money { background: var(--success); color: #fff; }
+.pv-act--ready { background: var(--info); color: #fff; }
+.pv-act--prep { background: var(--prep); color: var(--ink); }
+.pv-act--more { flex: 0 0 auto; border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
+.pv-act--wait { border-color: var(--line-strong); color: var(--ink-2); cursor: default; }
+.pv-act:disabled { opacity: 0.5; }
+.pv-row-link { display: block; width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.pv-done { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.pv-done > span { flex: 1 1 0; min-width: 0; }
+.pv-done > * + * { margin-left: 12px; }
 
-.sv-link {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink);
-  font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer;
-}
-.sv-danger { color: var(--danger); }
-.sv-muted { color: var(--ink-2); font-size: 0.9375rem; }
+/* ── Carta ───────────────────────────────────────────────────────────── */
+.pv-group { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 12px; background: var(--surface-3); font-size: 1rem; font-weight: 700; }
+.pv-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.pv-item { display: flex; align-items: center; min-height: 56px; padding: 6px 12px; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pv-item.is-in { background: var(--surface-2); box-shadow: inset 4px 0 0 var(--ink); }
+.pv-item > * + * { margin-left: 10px; }
+.pv-item__qty { flex: 0 0 auto; min-width: 34px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 1.1875rem; font-weight: 700; line-height: 34px; text-align: center; }
+.pv-item__name { flex: 1 1 0; min-width: 0; font-weight: 600; }
+.pv-item__price { flex: 0 0 auto; font-size: 1.1875rem; font-variant-numeric: tabular-nums; }
+.pv-item svg { flex: 0 0 auto; color: var(--ink-2); }
+
+/* ── Cuenta ──────────────────────────────────────────────────────────── */
+.pv-head2 { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 12px; border-bottom: 2px solid var(--ink); }
+.pv-head2 h2 { margin: 0; font-size: 1.1875rem; }
+.pv-add { display: none; flex: 0 0 auto; width: 100%; min-height: 52px; border: 0; border-bottom: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); font-size: 1.0625rem; font-weight: 700; cursor: pointer; }
+.pv-lines { min-height: 112px; }
+.pv-lines ul { margin: 0; padding: 0; list-style: none; }
+.pv-lines li { border-bottom: 1px solid var(--line); }
+.pv-line { display: flex; align-items: flex-start; width: 100%; min-height: 52px; padding: 10px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pv-line > * + * { margin-left: 10px; }
+.pv-line__qty { flex: 0 0 auto; min-width: 26px; font-size: 1.1875rem; font-weight: 700; }
+.pv-line__name { flex: 1 1 0; min-width: 0; font-weight: 600; }
+.pv-line__name em { display: block; color: var(--warning); font-size: 1rem; font-style: normal; }
+.pv-line__price { flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pv-removed { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; color: var(--danger); font-weight: 600; }
+.pv-more { padding: 8px 12px; }
+.pv-foot { flex: 0 1 auto; max-height: 72%; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 12px 10px; border-top: 1px solid var(--line-strong); }
+.pv-foot > * + * { margin-top: 8px; }
+.pv-foot .till-customer { padding: 0; border-bottom: 0; }
+.pv-fields { display: flex; }
+.pv-fields > * { flex: 1 1 0; min-width: 0; }
+.pv-fields > * + * { margin-left: 8px; }
+.pv-hint { margin: 0; color: var(--info); font-size: 1rem; font-weight: 600; }
+/* Las sugerencias de cliente empujan lo de abajo: no tapan renglones */
+.pv .pos-cust-suggest { position: static; max-height: none; box-shadow: none; }
+.pv-total { display: flex; align-items: baseline; justify-content: space-between; }
+.pv-total strong { font-size: 2.125rem; font-variant-numeric: tabular-nums; }
+.pv-balance { margin: 0; color: var(--danger); font-weight: 700; }
+.pv-cta { display: flex; }
+.pv-cta > * { flex: 1 1 0; }
+.pv-cta > * + * { margin-left: 8px; }
+.pv-big { display: block; width: 100%; min-height: 64px; padding: 6px; border: 1px solid transparent; border-radius: 8px; font-size: 1.125rem; font-weight: 700; text-align: center; cursor: pointer; }
+.pv-big small { display: block; font-size: 0.875rem; font-weight: 600; }
+.pv-big--money { background: var(--success); color: #fff; }
+.pv-big--prep { background: var(--prep); color: var(--ink); }
+.pv-big--dark { background: var(--ink); color: #fff; }
+.pv-big:disabled { background: var(--surface-3); color: var(--ink-2); cursor: default; }
+.pv-bar { display: none; flex: 0 0 auto; padding: 8px 10px calc(8px + var(--safe-bottom)); border-top: 1px solid var(--line-strong); }
+
+/* Confirmación de 2 s: no tapa ni recibe toques */
+.pv-said { position: fixed; bottom: 8px; left: 50%; z-index: var(--z-toast); max-width: 92%; margin: 0; padding: 6px 12px; border-radius: 6px; background: var(--surface-inverse); color: #fff; font-size: 1rem; transform: translateX(-50%); white-space: nowrap; pointer-events: none; visibility: hidden; }
+.pv-said.is-on { visibility: visible; }
+
+/* ── Ventanas: configurar un producto y «Más» ────────────────────────── */
+.pv-lab { display: block; margin: 0 0 8px; color: var(--ink-2); font-size: 1rem; font-weight: 700; }
+.pv-wrap { display: flex; flex-wrap: wrap; margin: 0 -8px -8px 0; }
+.pv-wrap > * { margin: 0 8px 8px 0; }
+.pv-chip { min-width: 48px; min-height: 48px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 1rem; font-weight: 600; cursor: pointer; }
+.pv-chip.is-on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.pv-chip--no.is-on { border-color: var(--danger); background: var(--danger); }
+.pv-chip--extra.is-on { border-color: var(--success); background: var(--success); }
+.pv-step { display: flex; align-items: center; }
+.pv-step .pv-lab { margin: 0 auto 0 0; }
+.pv-step strong { min-width: 48px; font-size: 1.75rem; text-align: center; }
+.pv-step .ui-btn { min-width: 56px; font-size: 1.5rem; }
+.pv-units { margin: 0; padding: 0; list-style: none; }
+.pv-units li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.pv-units li > * + * { margin-left: 12px; text-align: right; }
+.pv-sheet-act { display: block; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
+.pv-sheet-act small { display: block; color: var(--ink-2); font-size: 0.9375rem; font-weight: 400; }
+.pv-sheet .pv-lab { margin: 16px 0 0; }
+.pv-cancel { display: block; width: 100%; min-height: 56px; margin-top: 16px; border: 2px solid var(--danger); border-radius: 8px; background: var(--surface); color: var(--danger); font-size: 1.0625rem; font-weight: 700; cursor: pointer; }
+
+/* Cobro, cambio y confirmaciones */
+.sv-muted { color: var(--ink-2); font-size: 1rem; }
 .sv-chips { display: flex; flex-wrap: wrap; margin-right: -8px; }
 .sv-chips > * { flex: 1 0 auto; margin: 0 8px 8px 0; }
-.sv-pair { display: flex; margin-top: 8px; }
-.sv-pair > * { flex: 1 1 0; min-width: 0; }
-.sv-pair > * + * { margin-left: 8px; }
-.sv .sv-go, .sv-go.ui-btn { min-height: 58px; font-size: 1.25rem; font-weight: 700; }
+.sv-change { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 16px; border-radius: 8px; background: var(--surface-2); }
+.sv-change strong { color: var(--success); font-size: 2.5rem; font-variant-numeric: tabular-nums; }
+.sv-change.is-short { background: var(--danger-soft); color: var(--danger); }
+.sv-change.is-short strong { color: var(--danger); }
+.sv-removed { margin: 0; padding: 0; color: var(--danger); list-style: none; }
+.sv-balance { margin: 0; color: var(--danger); font-weight: 700; }
+.sv-go.ui-btn { min-height: 60px; font-size: 1.25rem; font-weight: 700; }
 
-/* ── Vender ──────────────────────────────────────────────────────────── */
-.sv-sell { display: flex; flex: 1 1 0; min-height: 0; }
-.sv-catalog, .sv-ticket { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.sv-catalog { flex: 1 1 0; }
-.sv-catalog__head { flex: 0 0 auto; padding: 12px 12px 4px; }
-.sv-search { display: flex; margin-bottom: 8px; }
-.sv-search > :first-child { flex: 1 1 0; min-width: 0; }
-.sv-search > * + * { margin-left: 8px; }
-.sv-catalog__head .ui-chips { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.sv-catalog__head .ui-chips > * { flex: 0 0 auto; }
-.sv-catalog__head .ui-chip.is-active, .sv-catalog__head .ui-chips [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.sv-catalog__scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 12px 16px; }
-.sv-products { display: grid; grid-template-columns: 1fr 1fr; grid-gap: 10px; }
-.sv-product { position: relative; display: flex; min-height: 92px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface); }
-.sv-product.is-in-order { border-color: var(--ink); }
-.sv-product__main {
-  display: flex; flex: 1 1 0; flex-direction: column; justify-content: space-between; align-items: flex-start; min-width: 0;
-  padding: 12px 44px 10px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+/* ── Disposición ─────────────────────────────────────────────────────── */
+/* El punto de venta usa toda la pantalla; el menú lateral sale encima al tocar «Menú». */
+html[data-pos] .app-topbar, html[data-pos] .app-rail-btn { display: none; }
+html[data-pos] .app-main { margin-left: 0; padding: 0; }
+html[data-pos] .app-shell .app-sidebar { z-index: var(--z-drawer); width: 300px; max-width: 86vw; visibility: hidden; transform: translateX(-100%); }
+html[data-pos] .app-shell.is-drawer-open .app-sidebar { visibility: visible; transform: none; }
+html[data-pos] .app-shell.is-drawer-open .app-drawer-backdrop { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: calc(var(--z-drawer) - 1); background: rgba(0, 0, 0, 0.35); }
+.pv-return { margin-bottom: 16px; }
+
+/* Tablet vertical: pedidos arriba; carta y cuenta abajo */
+@media (min-width: 700px) and (max-width: 999px) {
+  .pv-cols { display: grid; grid-template-columns: 1fr 340px; grid-template-rows: minmax(0, 34%) minmax(0, 66%); }
+  .pv-queue { grid-column: 1 / -1; border-right: 0; border-bottom: 3px solid var(--ink); }
+  /* Buscar y filtros en un solo renglón: la altura es para los pedidos. */
+  .pv-queue { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
+  .pv-queue .pv-scroll { grid-column: 1 / -1; }
+  .pv-queue .pv-filters { align-self: stretch; padding-bottom: 0; }
+  .pv-queue .pv-scroll { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; align-content: start; }
+  .pv-queue .pv-scroll > * { min-width: 0; }
 }
-.sv-product__name { font-weight: 700; line-height: 1.25; }
-.sv-product__price { margin-top: 6px; font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.sv-product__qty { position: absolute; top: 6px; right: 6px; min-width: 28px; padding: 3px 8px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; text-align: center; pointer-events: none; }
-.sv-product__more { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; background: none; color: var(--ink-2); cursor: pointer; }
-.sv-cartbar { display: none; flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--surface); }
-.sv-cartbar .ui-btn > span > span + span { margin-left: 8px; }
-
-/* Pedido */
-.sv-ticket { flex: 0 0 400px; background: var(--surface); border-left: 1px solid var(--line); }
-.sv-ticket__head { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 4px 16px; border-bottom: 1px solid var(--line); }
-.sv-ticket__head h2 { margin: 8px 8px 8px 0; font-size: 1.25rem; }
-.sv-ticket .sv-ticket__back { display: none; width: 100%; }
-.sv-ticket__scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 12px; }
-.sv-lines, .sv-removed, .sv-card__items { list-style: none; margin: 0; padding: 0; }
-.sv-line { display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-.sv-line__info { flex: 1 1 0; min-width: 0; }
-.sv-line__side { flex: 0 0 auto; margin-left: 12px; text-align: right; }
-.sv-line__name { display: block; font-weight: 700; line-height: 1.3; }
-.sv-line__notes { display: block; color: var(--warning); font-size: 0.9375rem; }
-.sv-line__price { display: block; margin-bottom: 6px; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 700; }
-.sv-line__edit { min-height: 36px; font-size: 0.9375rem; font-weight: 600; }
-.sv-removed li { display: flex; justify-content: space-between; align-items: center; padding: 2px 16px; color: var(--danger); }
-.sv-ticket .till-customer { padding-top: 12px; border-bottom: 0; }
-/* Las sugerencias de cliente empujan lo de abajo: no tapan renglones */
-.sv .pos-cust-suggest { position: static; max-height: none; box-shadow: none; }
-.sv-ticket__foot { flex: 0 0 auto; padding: 10px 16px 12px; border-top: 2px solid var(--line); }
-.sv-ticket__foot > * + * { margin-top: 8px; }
-.sv-total { display: flex; justify-content: space-between; align-items: baseline; }
-.sv-total strong { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 1.875rem; }
-.sv-balance { margin: 0; font-weight: 700; }
-.sv-balance.is-owed, .sv-balance.is-return { color: var(--warning); }
-.sv-tag { display: inline-flex; align-items: center; margin: 0 6px 4px 0; padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 0.8125rem; font-weight: 700; }
-.sv-tag > * + * { margin-left: 4px; }
-.sv-tag--new { margin-left: 6px; border-color: var(--warning); background: var(--warning-soft); color: var(--warning); }
-button.sv-tag { min-height: 40px; cursor: pointer; }
-
-/* Teléfono y tablet vertical: primero productos, luego el pedido */
-@media (max-width: 799px) {
-  .sv-sell .sv-ticket { flex: 1 1 0; border-left: 0; }
-  .sv-sell--catalog .sv-ticket, .sv-sell--builder .sv-catalog { display: none; }
-  .sv-ticket .sv-ticket__back { display: inline-flex; }
-  .sv-cartbar { display: block; }
+/* Teléfono: Vender o Pedidos, una columna a la vez */
+@media (max-width: 699px) {
+  .pv-top > b { display: none; }
+  .pv-switch { display: flex; margin-right: auto; }
+  .pv-top-btn { padding: 0 8px; }
+  .pv-top-btn svg { display: none; }
+  .pv-top-btn > * + * { margin-left: 0; }
+  .pv-cols > * { flex: 1 1 0; border: 0; }
+  .pv--orders .pv-menu, .pv--orders .pv-ticket, .pv--menu .pv-queue, .pv--menu .pv-ticket, .pv--ticket .pv-queue, .pv--ticket .pv-menu { display: none; }
+  .pv--menu .pv-bar { display: block; }
+  .pv-add { display: block; }
+  .pv-items { grid-template-columns: 1fr; }
 }
-@media (min-width: 560px) {
-  .sv-products { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
-}
-@media (min-width: 800px) and (max-width: 999px) {
-  .sv-ticket { flex-basis: 340px; }
-}
-
-/* ── Cobro ───────────────────────────────────────────────────────────── */
-.sv-change { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 16px; border-radius: 8px; background: var(--surface-2); }
-.sv-change strong { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 2.5rem; }
-.sv-change.is-short { background: var(--warning-soft); color: var(--warning); }
-
-/* ── Pedidos ─────────────────────────────────────────────────────────── */
-.sv-board { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
-.sv-board__head { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; padding: 8px 12px 0; }
-.sv-board__head > * { margin: 0 12px 8px 0; }
-.sv-board__body { flex: 1 1 0; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 12px 24px; }
-.sv-group h2 { margin: 12px 0 8px; font-size: 1.125rem; }
-.sv-cards { display: grid; grid-template-columns: 1fr; grid-gap: 12px; align-items: start; }
-@media (min-width: 700px) { .sv-cards { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } }
-.sv-card { padding: 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
-.sv-card > * + * { margin-top: 8px; }
-.sv-card.is-ready { border-left: 8px solid var(--success, #0b6b3a); }
-.sv-card.is-changed { border-color: var(--warning); }
-.sv-card header { display: flex; align-items: flex-start; }
-.sv-card__num { font-family: var(--font-num); font-size: 2.625rem; font-weight: 800; line-height: 1; }
-.sv-card__who { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; margin: 0 8px 0 12px; }
-.sv-card__who strong { font-size: 1.1875rem; overflow-wrap: break-word; word-wrap: break-word; }
-.sv-paid { flex: 0 0 auto; font-weight: 700; color: var(--ink-2); }
-.sv-paid.is-owed { color: var(--warning); }
-.sv-card__tags:empty { display: none; }
-.sv-card__items { border-top: 1px solid var(--line); }
-.sv-card__items li { padding: 6px 0; border-bottom: 1px solid var(--line); font-weight: 600; }
-.sv-card__items li.is-removed { color: var(--danger); text-decoration: line-through; font-weight: 400; }
-.sv-card__total { margin-bottom: 0; text-align: right; font-weight: 700; }
-.sv-card__links { display: flex; flex-wrap: wrap; justify-content: space-between; }
-
-.sv-back { flex: 0 0 auto; min-height: 44px; padding: 10px 16px; background: var(--warning-soft); color: var(--warning); font-weight: 700; }

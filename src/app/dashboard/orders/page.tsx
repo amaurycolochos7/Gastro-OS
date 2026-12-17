@@ -351,7 +351,7 @@ export default function OrdersPage() {
         DELIVERED: 'Entregada', CLOSED: 'Cerrada', CANCELLED: 'Cancelada',
     }
     const STATUS_TONE: Record<string, BadgeTone> = {
-        OPEN: 'info', IN_PREP: 'warning', READY: 'success', PAID: 'success',
+        OPEN: 'warning', IN_PREP: 'warning', READY: 'info', PAID: 'success',
         DELIVERED: 'neutral', CLOSED: 'neutral', CANCELLED: 'danger',
     }
     const SERVICE_LABEL: Record<string, string> = { dine_in: 'En local', takeaway: 'Para llevar', delivery: 'Domicilio' }

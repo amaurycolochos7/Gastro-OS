@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 // Sistema de diseño (orden importa: tokens → fundamentos → componentes → layouts → módulos).
-import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/foundations.css";
 import "../styles/components/controls.css";
@@ -19,7 +18,6 @@ import "../styles/modules/wa-inbox.css";
 import "../styles/modules/sales.css";
 import { SessionKeeper } from "@/components/layout/SessionKeeper";
 
-// Fuentes propias autoalojadas en styles/fonts.css (sin CDN).
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -27,7 +25,7 @@ export const viewport: Viewport = {
   // El zoom del usuario ya no se bloquea (accesibilidad). El zoom accidental por
   // doble toque se evita con `touch-action: manipulation` en los controles.
   viewportFit: "cover",
-  themeColor: "#f5f5f7",
+  themeColor: "#14161a",
 };
 
 export const metadata: Metadata = {
