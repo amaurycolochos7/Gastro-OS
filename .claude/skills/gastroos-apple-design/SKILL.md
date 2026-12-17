@@ -44,8 +44,13 @@ Una sola pantalla para mostrador, restaurante y food truck; lo que cambia es con
 - Disposición: ≥ 1000 px pedidos | carta | cuenta; 700 a 999 px pedidos arriba; teléfono Vender / Pedidos.
 - Barra superior con botones **con texto**: «Caja» (abrir turno, entradas y salidas, arqueo, cierre) y «Menú».
   Desde Caja se vuelve con «‹ Vender» sin perder el borrador. No hay pestaña de caja dentro de la venta.
-- Carta en lista por categoría. Tocar un producto abre su hoja: cuántas, «Sin …» (solo ingredientes
-  configurados; no inventar), extras con precio, nota, y «A todas / La 1 / La 2». «Agregar» siempre visible.
+- Carta en lista por categoría. **Tocar un producto agrega 1 «con todo», sin ventana.** La fila se despliega
+  ahí mismo con las unidades agrupadas («3 con todo · Cambiar una», «1 sin cebolla · Cambiar»).
+- Editor en línea (`UnitEditor`): «Toca lo que NO lleva» (rejilla; lo tocado queda tachado en rojo), extras con
+  precio, nota y «Listo». Solo ingredientes configurados. Sin paso «¿Cuántas?» ni «La 1…La 5».
+- «−» quita primero una unidad sin cambios. Sin ingredientes ni extras: solo cantidad (la nota se pone desde la cuenta).
+- Desde la cuenta, tocar un renglón abre el mismo editor debajo, con «Quitar».
+- Lo impreso y lo guardado sale de `composeNotes`; el texto en pantalla («sin…», «con…») no cambia ese formato.
 - Solo los tipos de servicio que el negocio tiene activos; Domicilio pide dirección.
 - Cada pedido muestra lo que lleva, lo que debe, el tiempo («tarde» en rojo desde 15 min), **un botón**
   con el siguiente paso (Listo · Ya salió · Cobrar · Entregar) y «Más».

@@ -15,7 +15,7 @@ Funciona en local con datos ficticios. **No está listo para producción** hasta
 
 ## Qué quedó
 - Una pantalla: pedidos | carta | cuenta. Tablet vertical: pedidos arriba. Teléfono: Vender / Pedidos.
-- Carta en lista; al tocar un producto: cuántas, «Sin …», extras, nota y cambiar solo «la 2».
+- Carta en lista; tocar un producto agrega 1 «con todo» y despliega sus unidades; «Cambiar una» abre el editor ahí mismo (séptimo encargo).
 - «Caja» y «Menú» con texto en la barra. Caja: turno, entradas y salidas, «Arqueo y cerrar turno», con «‹ Vender».
 - Un color por significado, letra del equipo, controles de 48 px, en todo el sistema desde los tokens.
 - Guía `gastroos-apple-design` actualizada: es la norma para lo que se haga después.
@@ -59,7 +59,8 @@ Capturas de todas las pantallas: `node tests/sales/pantallas.mjs` (con la demo).
 | Cancelar con motivo: devolver o conservar (con permiso) | Aprobada | Flujo, base |
 | Listo / Ya salió / Cobrar / Entregar, sin avisos con «Deshacer» | Aprobada (el envío al tocar «Ya salió» es externo, sin probar) | Flujo |
 | Regresar un paso: listo, entregado y «Ver entregados» | Aprobada; regresar «ya salió» **sin prueba propia** | Flujo, base |
-| Cuántas, quitar ingredientes configurados, extras, nota y cambiar solo «la 2» | Aprobada | Flujo, unitaria |
+| Agregar de un toque; «−»; quitar ingredientes, extras y nota por unidad, sin ventana | Aprobada | Flujo, unitaria |
+| Cambiar una unidad de un pedido pagado desde la cuenta (cobra la diferencia, «Volver a poner») | Aprobada | Flujo |
 | Botones «Caja» y «Menú» con texto; «‹ Vender» regresa sin perder el borrador | Aprobada | Flujo, capturas |
 | Navegación por rol (cajero: Vender, Pedidos, Caja, Historial, Cocina) | Aprobada en captura | Capturas |
 | El pedido a medias sobrevive ir a Caja, modificar otro, recargar y sin red | Aprobada | Flujo |
@@ -99,11 +100,37 @@ No se midió con cajeros reales si es más rápido o con menos errores.
 - Se corrigió un error previo: al anular un pago el efectivo esperado quedaba corto por ese importe.
 - Los productos desactivados ya no se ofrecen en el Punto de venta.
 
-## Resultados
-tsc sin errores · QA de diseño sin bloqueantes · Safari 12: 0 problemas (108 JS, 9 CSS) · unitarias en verde
-(venta 13/13) · base 57/57 · recorridos 22/22 · lint: en venta queda 1 error que ya venía de antes (`TicketPreview`);
-en el resto del proyecto, los 7 errores previos. Capturas de todas las pantallas como dueño y cajero a 390×844,
-768×1024, 1024×768 y 1440×900, sin desbordes a lo ancho ni errores de página.
+## Resultados (con el editor en línea, 2026-12-17)
+tsc sin errores · QA de diseño sin bloqueantes · Safari 12: 0 problemas (108 JS, 9 CSS) · unitarias en verde (venta 14/14) ·
+base 57/57 · recorridos 24/24 · lint de ventas: 1 error que ya venía de antes (`TicketPreview`).
+
+## Ticket y WhatsApp
+El formato de notas y nombres de línea no cambió: `composeNotes` es idéntico al de `origin/main` («+ Tocino · nota»),
+y «Sin cebolla» se escribe en las notas como en la sexta entrega. No se tocó `lib/print`, `lib/whatsapp`, `api/print*`,
+`api/whatsapp`, `services/` ni `TicketPreview` en este cambio.
+**Ojo:** esta rama sí difiere de producción en `WaOrderInbox.tsx` (reconexión en tiempo real con sesión) y en
+`api/public/menu/order` (cómo se obtiene la IP para el límite de envíos), de la fase de endurecimiento. No cambian
+los mensajes ni lo que se imprime. Si quieres la bandeja exactamente como hoy, hay que revertirlos antes de publicar.
+
+## Ventas sin internet pendientes al publicar (`tests/db/prod-outbox.mjs`)
+Se ejecutó el código de subida de `origin/main`, sin cambios, contra la base local con `hardening`, `food-truck`,
+`order-edits` y `order-steps`. **Respuesta: la venta normal sí sube; no en todos los casos.**
+
+Sube bien: apertura de turno, 50 ventas cobradas (mostrador y cocina), reenvíos, pedido sin cobrar → agregar → cobrar →
+finalizar, agregar a una cuenta pagada, precio cambiado hace menos de 48 h, producto desactivado, venta con descuento
+con permiso, entradas de efectivo y corte.
+
+| Caso que falla | Por qué | Qué queda | Qué hacer |
+|---|---|---|---|
+| Venta con descuento de un cajero | Regla nueva en la base: descuento solo dueño/administrador; la app publicada se lo dejaba poner al cajero | Nada; queda pendiente en el equipo | **Antes de publicar:** Negocio → Permisos del cajero → «Aplicar descuentos» (o el dato `permission_overrides`) si los cajeros descuentan |
+| Precio de un producto subió (antes de migrar, o hace más de 48 h) y la venta trae el anterior | Regla nueva: precio menor solo 48 h después del cambio, y al migrar no hay fecha de cambio | Con la app publicada: orden con cobro y **sin productos**; la venta queda pendiente | Sincronizar todos los equipos antes de migrar. Si ya pasó: poner `price_changed_at = now()` en esos productos y «Reintentar» (probado) |
+| Venta que llega con su turno ya cerrado | Regla que **ya existe** en producción | Orden sin cobro, pendiente | Cerrar turno solo con todo sincronizado |
+| Agregar teléfono a un pedido cuyo nombre ya era cliente sin teléfono | Error **previo** en `customers.sql` (la fusión de clientes toca la misma fila): pasa hoy en producción, con o sin internet | El teléfono no se guarda | Corregir la función en un cambio aparte (no se tocó el esquema) |
+
+La app de esta rama subiendo esas mismas operaciones antiguas (equipos que se actualizan con ventas pendientes) da los
+mismos casos, con una mejora: en el de precio no queda nada a medias, porque la venta entra en una sola transacción.
+No se probó en un iPad real ni con la cola guardada en IndexedDB de un equipo; se probó el código de subida.
+Recomendación: antes de migrar, que cada equipo muestre «sin ventas pendientes».
 
 ## Incompleto o sin probar
 - Sin iPad, teléfono ni impresora físicos; Safari 12 solo por análisis de la compilación.
@@ -111,6 +138,7 @@ en el resto del proyecto, los 7 errores previos. Capturas de todas las pantallas
 - Las pantallas de administración de la plataforma, acceso, registro y bloqueo de cuenta toman los colores y la letra
   nuevos, pero no se capturaron en esta entrega.
 - «Borrar» vacía los productos, pero conserva nombre, teléfono y dirección escritos.
+- Un producto sin ingredientes ni extras no despliega nada en la carta; su nota se escribe tocando el renglón en la cuenta.
 - `tests/e2e`, `tests/visual` y `tests/perf` apuntan a interfaces anteriores: no se actualizaron ni ejecutaron.
 - Sin medición de rendimiento ni imagen Docker de la app.
 

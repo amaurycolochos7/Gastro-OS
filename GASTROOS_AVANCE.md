@@ -73,3 +73,8 @@ Especificación: GastroOS_FoodTruck.md (6 fases). Sin push ni despliegue.
 - **TERMINADO** en local. Informe: `GASTROOS_ENTREGA_FINAL.md`, parte A. Sin push ni despliegue.
 - Migración nueva: `supabase/order-steps.sql`. Demo: `node tests/sales/local.mjs demo`.
 - Siguiente paso: que el propietario confirme ingredientes, apruebe reglas y pruebe en equipos físicos.
+
+## Séptimo encargo (2026-12-17): editor en línea y cola sin internet de producción
+- **TERMINADO** en local. Tocar agrega 1; editor en la misma fila (referencia `.git/proto-seleccion.html`).
+- Cola sin internet de `origin/main` contra la base migrada: `node tests/db/prod-outbox.mjs` (casos que fallan en la entrega).
+- Antes de publicar: sincronizar todos los equipos y decidir el permiso de descuento del cajero.
