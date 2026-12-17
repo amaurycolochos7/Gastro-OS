@@ -211,3 +211,16 @@ test('un cliente no puede escribir pagos negativos ni tocar el historial', async
     const other = await as('cajerob')
     assert.ok((await edit(other, id, { add: [horchata(id)] })).error)
 })
+
+test('regresar un entregado: vuelve a «listo» sin tocar el dinero, y repetirlo no cambia nada', async () => {
+    const id = await sell({ qty: 1 })
+    await one(cashier.from('orders').update({ status: 'READY' }).eq('id', id))
+    await one(cashier.from('orders').update({ status: 'DELIVERED' }).eq('id', id))
+    assert.equal((await order(id)).status, 'CLOSED')
+    await one(cashier.rpc('pos_reopen_order', { p_order: id }))
+    await one(cashier.rpc('pos_reopen_order', { p_order: id }))
+    const o = await order(id)
+    assert.equal(o.status, 'READY')
+    assert.equal(Number(o.paid_total), 30)
+    assert.equal((await pays(id)).length, 1)
+})
