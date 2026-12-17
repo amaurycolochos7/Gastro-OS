@@ -1,6 +1,5 @@
 'use client'
 
-import { SalesTabs } from '@/components/layout/SalesTabs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { CashRegister, CashMovement, CashRegisterSummary } from '@/lib/types'
@@ -12,7 +11,7 @@ import { money, computeCardFee } from '@/lib/cash/report'
 import { useToast } from '@/components/ui/Toast'
 import { useDialog } from '@/lib/context/DialogContext'
 import { Modal } from '@/components/ui/Overlay'
-import { Button } from '@/components/ui/Button'
+import { Button, ButtonLink } from '@/components/ui/Button'
 import { Card, Chips, KeyValue, ListGroup, ListRow, StatCard } from '@/components/ui/Data'
 import { CurrencyInput, FormField, Input } from '@/components/ui/Field'
 import { EmptyState, InlineAlert, LoadingState } from '@/components/ui/Feedback'
@@ -324,7 +323,7 @@ export default function CashPage() {
     if (!register) {
         return (
             <Page width="narrow">
-                <SalesTabs active="cash" />
+                <div className="pv-return"><ButtonLink href="/dashboard/pos" variant="secondary" size="lg" leadingIcon="chevronLeft">Vender</ButtonLink></div>
                 <PageHeader title="Caja" subtitle="Abre tu turno para empezar a cobrar." />
                 <Card padLg>
                     <form className="ui-form" onSubmit={(e) => { e.preventDefault(); handleOpenCash() }}>
@@ -348,12 +347,12 @@ export default function CashPage() {
 
     return (
         <Page>
-            <SalesTabs active="cash" />
+            <div className="pv-return"><ButtonLink href="/dashboard/pos" variant="secondary" size="lg" leadingIcon="chevronLeft">Vender</ButtonLink></div>
             <PageHeader
                 title="Caja"
                 subtitle={`Turno abierto desde las ${hm(register.opened_at)}`}
                 actions={<>
-                    <Button variant="danger-tinted" leadingIcon="lock" onClick={() => setShowClose(true)}>Cerrar turno</Button>
+                    <Button variant="secondary" size="lg" leadingIcon="lock" onClick={() => setShowClose(true)}>Arqueo y cerrar turno</Button>
                 </>}
             />
 

@@ -48,6 +48,55 @@ export function linesFromOrder(o: OpenOrder, products: Product[], extrasFor: (p:
     })
 }
 
+/** Una unidad al configurarla: qué se le quita, qué extras lleva y la nota escrita. */
+export interface UnitChoice { sin: string[]; extras: ItemExtra[]; note: string }
+export const emptyUnit = (): UnitChoice => ({ sin: [], extras: [], note: '' })
+
+/** «Sin cebolla, tomate · bien cocida» → lo que se quita y la nota. Solo cuenta lo que está configurado. */
+export function parseNotes(notes: string | undefined, ingredients: string[]): { sin: string[]; note: string } {
+    const sin: string[] = []
+    const rest: string[] = []
+    for (const part of (notes || '').split(' · ').filter(Boolean)) {
+        const names = part.indexOf('Sin ') === 0 ? part.slice(4).split(', ') : []
+        const hit = names.map((n) => ingredients.find((i) => i.toLowerCase() === n.toLowerCase()))
+        if (names.length && hit.every(Boolean)) sin.push(...(hit as string[]))
+        else rest.push(part)
+    }
+    return { sin, note: rest.join(' · ') }
+}
+export const noteOf = (u: UnitChoice): string | undefined =>
+    [u.sin.length ? `Sin ${u.sin.join(', ').toLowerCase()}` : '', u.note.trim()].filter(Boolean).join(' · ') || undefined
+
+const sameLine = (a: OrderItem, b: OrderItem) => a.product.id === b.product.id && Math.abs(unitPrice(a) - unitPrice(b)) < 0.005 && (composeNotes(a) || '') === (composeNotes(b) || '')
+
+/**
+ * Aplica lo elegido por unidad. Las unidades iguales quedan en un renglón. Al cambiar un renglón, el grupo que
+ * quedó como estaba conserva su identidad (y lo ya guardado), para no quitar y volver a pedir sin necesidad.
+ */
+export function applyUnits(lines: OrderItem[], product: Product, lineId: string | null, units: UnitChoice[], newLineId: () => string): OrderItem[] {
+    const at = lines.findIndex((l) => l.lineId === lineId)
+    const old = at < 0 ? null : lines[at]
+    const groups: OrderItem[] = []
+    for (const u of units) {
+        const one: OrderItem = { lineId: '', product: old ? old.product : product, quantity: 1, notes: noteOf(u), extras: u.extras.length ? u.extras : undefined }
+        const same = groups.find((g) => sameLine(g, one))
+        if (same) same.quantity += 1
+        else groups.push(one)
+    }
+    const keep = old ? groups.find((g) => sameLine(g, old)) || groups.find((g) => Math.abs(unitPrice(g) - unitPrice(old)) < 0.005) || groups[0] : null
+    const made = groups.map((g) => (old && g === keep ? { ...g, lineId: old.lineId, sent: old.sent } : { ...g, lineId: newLineId() }))
+    const next = lines.slice()
+    if (old) next.splice(at, 1, ...made)
+    else {
+        for (const g of made) {
+            const i = next.findIndex((l) => !l.sent && sameLine(l, g))
+            if (i < 0) next.push(g)
+            else next[i] = { ...next[i], quantity: next[i].quantity + g.quantity }
+        }
+    }
+    return next
+}
+
 export type LineDiff = {
     /** Líneas nuevas (o renglones que cambiaron de precio): se agregan completas. */
     add: OrderItem[]
@@ -186,6 +235,7 @@ export type BaseData = {
     agent: boolean
     /** Impresión encendida (interruptor "Imprimir" del POS) */
     printEnabled?: boolean
+    ingredients?: { list: string[]; categories: string[] }
 }
 
 export type ServerOrder = Omit<OpenOrder, 'items' | 'paid' | 'paymentIds' | 'payments'> & {

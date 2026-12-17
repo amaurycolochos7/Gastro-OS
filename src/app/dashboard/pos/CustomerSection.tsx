@@ -1,8 +1,6 @@
 'use client'
 
-import { useState } from 'react'
 import { Icon } from '@/components/ui/Icon'
-import { Button } from '@/components/ui/Button'
 import { Input, CurrencyInput, SegmentedControl, PHONE_KEYPAD_PROPS, phoneDigits } from '@/components/ui/Field'
 import { InlineAlert } from '@/components/ui/Feedback'
 import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
@@ -13,11 +11,6 @@ import type { PosController } from './usePosController'
 export function CustomerSection({ pos }: { pos: PosController }) {
     const c = pos.customer
     const { serviceType, editingOrderId, dineInEnabled } = pos
-    const [open, setOpen] = useState(false)
-    const summary = [c.tableNumber.trim(), c.customerPhone.trim() && formatPhone(c.customerPhone)].filter(Boolean).join(' · ')
-    // A domicilio o al modificar un pedido los datos importan: se muestran sin pedirlo.
-    const forced = serviceType === 'delivery' || !!editingOrderId
-    const expanded = open || forced
     const badPhone = !!c.customerPhone.trim() && !normalizePhone(c.customerPhone)
     const addresses = recentAddresses(c.selectedCustomer)
 
@@ -30,28 +23,23 @@ export function CustomerSection({ pos }: { pos: PosController }) {
         <div className="till-customer">
             <SegmentedControl<ServiceType> label="Tipo de servicio" value={serviceType} onChange={pos.setServiceType}
                 options={[...(dineInEnabled ? [{ value: 'dine_in' as const, label: 'Aquí' }] : []), { value: 'takeaway', label: 'Llevar' }, { value: 'delivery', label: 'Domicilio' }]} />
-            <div className="till-customer__fields">
-                    <Input aria-label="Mesa o nombre" placeholder={dineInEnabled ? 'Mesa o nombre (opcional)' : 'Nombre (opcional)'} autoComplete="off" value={c.tableNumber}
-                        onChange={(e) => {
-                            c.setTableNumber(e.target.value); c.setCustSearchFor('name')
-                            if (c.selectedCustomer && e.target.value !== (c.selectedCustomer.name ?? '')) c.setSelectedCustomer(null)
-                        }}
-                        onFocus={() => c.setCustSearchFor('name')}
-                        onBlur={() => setTimeout(() => c.setCustSearchFor((s) => (s === 'name' ? null : s)), 250)} />
-                    {expanded && <Input {...PHONE_KEYPAD_PROPS} maxLength={15} autoComplete="off" placeholder="WhatsApp (opcional)" invalid={badPhone}
-                        aria-label="Teléfono del cliente para WhatsApp (opcional)" value={c.customerPhone}
-                        onFocus={() => c.setCustSearchFor('phone')}
-                        onBlur={() => setTimeout(() => c.setCustSearchFor((s) => (s === 'phone' ? null : s)), 250)}
-                        onChange={(e) => {
-                            const digits = phoneDigits(e.target.value)
-                            c.setCustomerPhone(digits); c.setCustSearchFor('phone')
-                            if (c.selectedCustomer && normalizePhone(digits) !== c.selectedCustomer.phone) c.setSelectedCustomer(null)
-                        }} />}
-                    {!forced && (
-                        <Button variant="plain" size="sm" className="till-customer__toggle" aria-expanded={expanded} onClick={() => setOpen(!open)}>
-                            {expanded ? 'Ocultar teléfono' : c.customerPhone.trim() ? summary : 'Buscar o agregar teléfono'}
-                        </Button>
-                    )}
+            <div className="pv-fields">
+                <Input aria-label="Mesa o nombre" placeholder={dineInEnabled ? 'Mesa o nombre' : 'Nombre'} autoComplete="off" value={c.tableNumber}
+                    onChange={(e) => {
+                        c.setTableNumber(e.target.value); c.setCustSearchFor('name')
+                        if (c.selectedCustomer && e.target.value !== (c.selectedCustomer.name ?? '')) c.setSelectedCustomer(null)
+                    }}
+                    onFocus={() => c.setCustSearchFor('name')}
+                    onBlur={() => setTimeout(() => c.setCustSearchFor((s) => (s === 'name' ? null : s)), 250)} />
+                <Input {...PHONE_KEYPAD_PROPS} maxLength={15} autoComplete="off" placeholder="WhatsApp" invalid={badPhone}
+                    aria-label="Teléfono del cliente para WhatsApp (opcional)" value={c.customerPhone}
+                    onFocus={() => c.setCustSearchFor('phone')}
+                    onBlur={() => setTimeout(() => c.setCustSearchFor((s) => (s === 'phone' ? null : s)), 250)}
+                    onChange={(e) => {
+                        const digits = phoneDigits(e.target.value)
+                        c.setCustomerPhone(digits); c.setCustSearchFor('phone')
+                        if (c.selectedCustomer && normalizePhone(digits) !== c.selectedCustomer.phone) c.setSelectedCustomer(null)
+                    }} />
             </div>
             {c.custSearchFor && c.custHits.length > 0 && (
                 <div className="pos-cust-suggest" role="listbox" aria-label="Clientes que coinciden">
@@ -67,6 +55,9 @@ export function CustomerSection({ pos }: { pos: PosController }) {
                         )
                     })}
                 </div>
+            )}
+            {!pos.editing && !c.selectedCustomer && c.tableNumber.trim().length >= 2 && !!c.customerPhone.trim() && !badPhone && c.custHits.length === 0 && (
+                <p className="pv-hint">Cliente nuevo: se guarda con el pedido</p>
             )}
             {c.selectedCustomer && (
                 <div className="pos-wa-hint ok"><span><Icon name="user" size={16} className="pos-inline-icon" /> Cliente frecuente · {c.selectedCustomer.orders_count} {c.selectedCustomer.orders_count === 1 ? 'pedido anterior' : 'pedidos anteriores'}</span></div>
@@ -108,7 +99,7 @@ export function CustomerSection({ pos }: { pos: PosController }) {
                     )}
                     {(addresses.length === 0 || c.addrChoice === 'new') && (
                         <>
-                            <Input placeholder="Dirección de entrega (opcional)" aria-label="Dirección de entrega" autoComplete="off" value={c.deliveryAddress} onChange={(e) => c.setDeliveryAddress(e.target.value)} />
+                            <Input placeholder="Dirección" aria-label="Dirección de entrega" autoComplete="off" value={c.deliveryAddress} onChange={(e) => c.setDeliveryAddress(e.target.value)} />
                             <Input placeholder="Referencia: portón negro… (opcional)" aria-label="Referencia para el repartidor" autoComplete="off" value={c.deliveryReference} onChange={(e) => c.setDeliveryReference(e.target.value)} />
                         </>
                     )}
@@ -116,7 +107,7 @@ export function CustomerSection({ pos }: { pos: PosController }) {
                         <label htmlFor="pos-pay-with">Paga con</label>
                         <CurrencyInput id="pos-pay-with" placeholder="500" value={c.payWith} onChange={(e) => c.setPayWith(e.target.value)} />
                         <span className={`pos-delivery-change ${hasPay ? (change >= 0 ? 'ok' : 'short') : ''}`}>
-                            {!hasPay ? 'Para llevar cambio' : payBase <= 0 ? 'Agrega productos' : change >= 0 ? `Cambio: $${change.toFixed(2)}` : `Faltan: $${Math.abs(change).toFixed(2)}`}
+                            {!hasPay ? '' : payBase <= 0 ? 'Agrega productos' : change >= 0 ? `Cambio: $${change.toFixed(2)}` : `Faltan: $${Math.abs(change).toFixed(2)}`}
                         </span>
                     </div>
                 </div>

@@ -32,7 +32,7 @@ function OpenShift({ pos }: { pos: PosController }) {
         <Modal open onClose={pos.closePayment} size="sm" title="Abre tu turno para cobrar"
             description="Tu pedido se queda como está. Al abrir el turno sigues con el cobro." footerStretch
             footer={(
-                <Button variant="primary" size="xl" block loading={busy} disabled={!armed || busy || amount === ''}
+                <Button variant="success" size="xl" block loading={busy} disabled={!armed || busy || amount === ''}
                     onClick={() => { setBusy(true); void pos.openShift(num(amount)) }}>
                     Abrir turno y seguir
                 </Button>
@@ -74,7 +74,7 @@ function Sheet({ pos }: { pos: PosController }) {
             description={payingOrder ? `${whoOf(payingOrder)}${paid > 0 ? ` · ya pagó ${money(paid)}` : ''}` : `${pos.itemCount} ${pos.itemCount === 1 ? 'producto' : 'productos'}`}
             footerStretch
             footer={(
-                <Button variant="primary" size="xl" block className="sv-go pay-confirm" loading={processing}
+                <Button variant="success" size="xl" block className="sv-go pay-confirm" loading={processing}
                     disabled={!armed || processing || !validAmount || !enough}
                     onClick={() => void pos.handlePayment(method, amount, method === 'cash' ? received : null, method === 'cash' ? '' : reference, due)}>
                     {method === 'cash' ? `Cobrar ${money(amount)}` : `Sí, ya pagó ${money(amount)}`}

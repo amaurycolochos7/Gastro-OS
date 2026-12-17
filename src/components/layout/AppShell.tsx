@@ -94,13 +94,18 @@ export function AppShell({
         return () => clearInterval(interval)
     }, [])
 
-    // Ventas y Caja usan la paleta de ventas (también en sus ventanas emergentes).
-    const sales = pathname === '/dashboard/pos' || pathname === '/dashboard/cash'
+    // El punto de venta usa toda la pantalla: trae su propia barra y el menú se abre desde «Menú».
+    const pos = pathname === '/dashboard/pos'
     useEffect(() => {
-        if (!sales) return
-        document.documentElement.setAttribute('data-sales', '')
-        return () => document.documentElement.removeAttribute('data-sales')
-    }, [sales])
+        if (!pos) return
+        document.documentElement.setAttribute('data-pos', '')
+        return () => document.documentElement.removeAttribute('data-pos')
+    }, [pos])
+    useEffect(() => {
+        const open = () => setDrawerOpen(true)
+        window.addEventListener('gos:open-menu', open)
+        return () => window.removeEventListener('gos:open-menu', open)
+    }, [])
 
     // El cajón móvil se cierra al navegar.
     useEffect(() => {
@@ -163,6 +168,14 @@ export function AppShell({
                 className={['app-nav__item', active && 'is-active'].filter(Boolean).join(' ')}
                 aria-current={active ? 'page' : undefined}
                 title={item.label}
+                onClick={(e) => {
+                    setDrawerOpen(false)
+                    // Ya en el punto de venta: Vender y Pedidos solo cambian de vista.
+                    if (pos && (item.href === '/dashboard/pos' || item.href === '/dashboard/pos?view=orders')) {
+                        e.preventDefault()
+                        window.dispatchEvent(new Event(item.href === '/dashboard/pos' ? 'gos:view-sell' : 'gos:view-orders'))
+                    }
+                }}
             >
                 <span className="app-nav__icon"><Icon name={item.icon} size={20} /></span>
                 <span className="app-nav__label">{item.label}</span>

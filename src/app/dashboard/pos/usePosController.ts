@@ -26,8 +26,8 @@ import { useWaUpdateChime } from './WaOrderInbox'
 import { useOpenOrders, ORDER_COLUMNS } from './useOpenOrders'
 import { useCustomer } from './useCustomer'
 import {
-    unitPrice, composeNotes, sameExtras, round2, orderEditPatch, baseOf, linesFromOrder, diffLines, hasChanges, toLocalOrder,
-    type BaseData, type CompletedOrder, type ItemExtra, type OpenOrder, type OrderItem, type ServiceType, type ServerOrder,
+    unitPrice, composeNotes, round2, applyUnits, orderEditPatch, baseOf, linesFromOrder, diffLines, hasChanges, toLocalOrder,
+    type BaseData, type CompletedOrder, type OpenOrder, type OrderItem, type ServiceType, type ServerOrder, type UnitChoice,
 } from './model'
 
 /** La orden que se está armando, tal como se guarda en el equipo. */
@@ -91,6 +91,17 @@ export function usePosController() {
         deliveryReference, setDeliveryReference, payWith, setPayWith, clearSuggestions, resetDeliveryFields,
     } = customer
     const [showVoice, setShowVoice] = useState(false)
+    const [ingredients, setIngredients] = useState<{ list: string[]; categories: string[] }>({ list: [], categories: [] })
+    /** Producto que se está configurando (`lineId`: cambiar un renglón que ya está en el pedido). */
+    const [config, setConfig] = useState<{ product: Product; lineId: string | null } | null>(null)
+    /** Línea pequeña abajo, 2 s: confirma sin tapar ni bloquear. */
+    const [said, setSaid] = useState('')
+    const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const say = useCallback((text: string) => {
+        if (sayTimer.current) clearTimeout(sayTimer.current)
+        setSaid(text)
+        sayTimer.current = setTimeout(() => setSaid(''), 2000)
+    }, [])
     const [waMenuOrder, setWaMenuOrder] = useState<OpenOrder | null>(null)
 
     // Cobro
@@ -103,12 +114,6 @@ export function usePosController() {
     const [showDiscountSection, setShowDiscountSection] = useState(false)
     const [showConfirmation, setShowConfirmation] = useState(false)
     const [completedOrder, setCompletedOrder] = useState<CompletedOrder | null>(null)
-    // Customize product modal
-    const [showCustomizeModal, setShowCustomizeModal] = useState(false)
-    const [customizingProduct, setCustomizingProduct] = useState<Product | null>(null)
-    const [customQuantity, setCustomQuantity] = useState(1)
-    const [customNotes, setCustomNotes] = useState('')
-
     // Cancel order
     const [cancellingOrder, setCancellingOrder] = useState<OpenOrder | null>(null)
     const [cancelReason, setCancelReason] = useState('')
@@ -243,6 +248,7 @@ export function usePosController() {
             setCategories(d.cats || [])
             setProducts(d.prods || [])
             setExtras(d.extras || [])
+            setIngredients(d.ingredients || { list: [], categories: [] })
             // Lo agotado (desactivado) sale también del pedido a medias; lo ya guardado en un pedido se queda.
             if (d.prods?.length) {
                 const ids = new Set(d.prods.filter((p) => p.active !== false).map((p) => p.id))
@@ -354,54 +360,6 @@ export function usePosController() {
         const t = setTimeout(() => setPrintArmed(true), 900)
         return () => clearTimeout(t)
     }, [printArmed])
-    const [customExtraIds, setCustomExtraIds] = useState<string[]>([])
-    const openCustomizeModal = useCallback((product: Product) => {
-        setCustomizingProduct(product)
-        setCustomQuantity(1)
-        setCustomNotes('')
-        setCustomExtraIds([])
-        setShowCustomizeModal(true)
-    }, [])
-
-    const confirmAddProduct = () => {
-        if (!customizingProduct) return
-        const chosen = extrasFor(customizingProduct).filter(e => customExtraIds.includes(e.id))
-            .map(e => ({ id: e.id, name: e.name, price: e.price }))
-        const newItem: OrderItem = {
-            lineId: newId(), product: customizingProduct, quantity: customQuantity,
-            notes: customNotes.trim() || undefined,
-            extras: chosen.length ? chosen : undefined,
-        }
-        setOrderItems(prev => {
-            if (!newItem.notes && !newItem.extras) {
-                const existing = prev.find(i => i.product.id === customizingProduct.id && !i.notes && sameExtras(i.extras, undefined))
-                if (existing) {
-                    return prev.map(i => i === existing
-                        ? { ...i, quantity: i.quantity + customQuantity } : i)
-                }
-            }
-            return [...prev, newItem]
-        })
-        setShowCustomizeModal(false)
-    }
-
-    /**
-     * Agregar al primer toque (sin notas): misma regla que confirmAddProduct —
-     * suma a la línea existente sin notas o crea una nueva con cantidad 1.
-     * Ignora el doble disparo de un mismo toque (< 120 ms) para no duplicar.
-     */
-    const lastQuickAdd = useRef<{ id: string; t: number }>({ id: '', t: 0 })
-    const quickAddProduct = useCallback((product: Product) => {
-        const now = Date.now()
-        if (lastQuickAdd.current.id === product.id && now - lastQuickAdd.current.t < 120) return
-        lastQuickAdd.current = { id: product.id, t: now }
-        setOrderItems(prev => {
-            const existing = prev.find(i => i.product.id === product.id && !i.notes && sameExtras(i.extras, undefined))
-            if (existing) return prev.map(i => i === existing ? { ...i, quantity: i.quantity + 1 } : i)
-            return [...prev, { lineId: newId(), product, quantity: 1 }]
-        })
-    }, [])
-
     // ── Atajos de teclado (documentados en docs/apple-design-system/11-PRUEBAS-FUNCIONALES.md) ──
     // `/` o Ctrl/⌘+K: buscar producto · F2: abrir el cobro de la orden nueva (no confirma nada).
     // No se activan mientras se escribe en un campo ni con un diálogo abierto.
@@ -430,52 +388,6 @@ export function usePosController() {
         setOrderItems(prev => prev
             .map(item => item.lineId === lineId ? { ...item, quantity: item.quantity + delta } : item)
             .filter(item => item.quantity > 0))
-    }
-
-    // ── Edición de una línea (hoja inferior en teléfono) ──
-    // Solo líneas nuevas (aún sin enviar). Cada línea conserva su identidad: cambiar las notas de una
-    // no toca a las demás aunque sean del mismo producto.
-    const [lineEdit, setLineEdit] = useState<{ lineId: string; quantity: number; notes: string; extraIds: string[] } | null>(null)
-    const lineBeingEdited = lineEdit ? orderItems.find(i => i.lineId === lineEdit.lineId) ?? null : null
-
-    const openLineEditor = (item: OrderItem) => setLineEdit({ lineId: item.lineId, quantity: item.quantity, notes: item.notes ?? '', extraIds: (item.extras || []).map(e => e.id) })
-
-    const saveLineEdit = () => {
-        if (!lineEdit) return
-        const notes = lineEdit.notes.trim()
-        setOrderItems(prev => prev.map(i => {
-            if (i.lineId !== lineEdit.lineId) return i
-            // Extras elegidos: del catálogo vigente o, si ya no está, el que la línea ya traía
-            const chosen: ItemExtra[] = lineEdit.extraIds.flatMap(id => {
-                const cur = extrasFor(i.product).find(e => e.id === id)
-                if (cur) return [{ id: cur.id, name: cur.name, price: cur.price }]
-                const old = (i.extras || []).find(e => e.id === id)
-                return old ? [old] : []
-            })
-            return { ...i, quantity: Math.max(1, lineEdit.quantity), notes: notes || undefined, extras: chosen.length ? chosen : undefined }
-        }))
-        setLineEdit(null)
-    }
-
-    /** Saca UNA unidad a su propia línea (mismo producto, mismas notas) para poder modificarla sola. */
-    const splitLineEdit = () => {
-        if (!lineEdit || !lineBeingEdited || lineBeingEdited.quantity < 2) return
-        const created: OrderItem = { lineId: newId(), product: lineBeingEdited.product, quantity: 1, notes: lineBeingEdited.notes, extras: lineBeingEdited.extras }
-        setOrderItems(prev => {
-            const at = prev.findIndex(i => i.lineId === lineEdit.lineId)
-            if (at < 0) return prev
-            const next = prev.slice()
-            next[at] = { ...prev[at], quantity: prev[at].quantity - 1 }
-            next.splice(at + 1, 0, created)
-            return next
-        })
-        setLineEdit({ lineId: created.lineId, quantity: 1, notes: created.notes ?? '', extraIds: (created.extras || []).map(e => e.id) })
-    }
-
-    const removeLineEdit = () => {
-        if (!lineEdit) return
-        setOrderItems(prev => prev.filter(i => i.lineId !== lineEdit.lineId))
-        setLineEdit(null)
     }
 
     const formatNotesForDB = (item: OrderItem): string | undefined => composeNotes(item)
@@ -953,9 +865,56 @@ export function usePosController() {
         commit({ kind: 'status', orderId: o.id, from, to, at: new Date().toISOString(), dispatch: to === 'DELIVERED' && o.service_type === 'delivery' })
     const markReady = (o: OpenOrder) => once(async () => {
         await setStatus(o, ['OPEN', 'IN_PREP', 'PAID'], 'READY')
-        toastApi.show(`${whoOf(o)} listo`, { tone: 'info', duration: 5000, action: { label: 'Deshacer', onClick: () => void once(async () => { await setStatus(o, ['READY'], 'OPEN') }) } })
+        say(`${whoOf(o)} listo`)
     })
-    const deliver = (o: OpenOrder) => once(async () => { await setStatus(o, ['READY', 'DELIVERED'], 'DELIVERED') })
+    const deliver = (o: OpenOrder) => once(async () => { await setStatus(o, ['READY', 'DELIVERED'], 'DELIVERED'); say(`Entregado ${whoOf(o)}`) })
+
+    /** Regresar un paso: «ya salió» → sin salir; listo → preparando; entregado → listo. */
+    const stepBack = (o: OpenOrder) => once(async () => {
+        if (o.status === 'READY' && o.dispatched_at) {
+            if (!isOnline() || o.pending) { showToast('Para regresar la salida necesitas internet', 'error'); return }
+            const { error } = await supabase.from('orders').update({ dispatched_at: null }).eq('id', o.id)
+            if (error) { showToast(error.message, 'error'); return }
+        } else if (o.status === 'READY') await setStatus(o, ['READY'], 'OPEN')
+        else if (o.status === 'DELIVERED') await setStatus(o, ['DELIVERED'], 'READY')
+        else if (o.status === 'CLOSED') {
+            if (!isOnline()) { showToast('Para regresar un entregado necesitas internet', 'error'); return }
+            const { error } = await supabase.rpc('pos_reopen_order', { p_order: o.id })
+            if (error) { showToast(error.message, 'error'); return }
+        }
+        say(`Regresado ${whoOf(o)}`)
+    })
+
+    /** Entregados de las últimas 18 horas (se piden al abrir la lista). */
+    const loadDelivered = useCallback(async (): Promise<OpenOrder[] | null> => {
+        if (!isOnline() || !businessId) return null
+        const { data, error } = await supabase.from('orders').select(ORDER_COLUMNS)
+            .eq('business_id', businessId).eq('branch_id', branchId ?? '').eq('status', 'CLOSED')
+            .gte('updated_at', new Date(Date.now() - 18 * 3600_000).toISOString())
+            .is('deleted_at', null).order('updated_at', { ascending: false }).limit(30)
+        return error || !data ? null : (data as unknown as ServerOrder[]).map(toLocalOrder)
+    }, [supabase, businessId, branchId])
+
+    // ── Configurar un producto (cuántas, sin qué, extras, nota; por unidad) ──
+    const lastPick = useRef(0)
+    const pickProduct = useCallback((product: Product) => {
+        // Doble toque de tableta lenta: no abre dos veces.
+        if (Date.now() - lastPick.current < 300) return
+        lastPick.current = Date.now()
+        setConfig({ product, lineId: null })
+    }, [])
+    const openLine = (item: OrderItem) => setConfig({ product: item.product, lineId: item.lineId })
+    const ingredientsFor = (p: Product): string[] => (p.category_id && ingredients.categories.indexOf(p.category_id) >= 0 ? ingredients.list : [])
+    const applyConfig = (units: UnitChoice[]) => {
+        if (!config) return
+        setOrderItems((prev) => applyUnits(prev, config.product, config.lineId, units, newId))
+        setConfig(null)
+    }
+    const removeConfigLine = () => {
+        if (!config?.lineId) return
+        setOrderItems((prev) => prev.filter((i) => i.lineId !== config.lineId))
+        setConfig(null)
+    }
     const moveFirst = (o: OpenOrder, first: OpenOrder) => once(async () => {
         await commit({ kind: 'queue_swap', orderId: o.id, at: arrivedAt(o), otherId: first.id, otherAt: arrivedAt(first) })
     })
@@ -1091,9 +1050,7 @@ export function usePosController() {
         editing, editingOrderId: editing?.id ?? null, editingOrderLabel: editing?.label ?? '', editingOrder, editStale, diff, itemsChanged,
         editingDetailsChanged, paidSoFar, toReturn, toCharge, prepared, editBlocked, startEdit, editById, cancelEditingOrder, submitEdit,
         confirmEdit, setConfirmEdit, returned, setReturned,
-        quickAddProduct, openCustomizeModal, confirmAddProduct, showCustomizeModal, setShowCustomizeModal, customizingProduct,
-        customQuantity, setCustomQuantity, customNotes, setCustomNotes, customExtraIds, setCustomExtraIds,
-        updateQuantity, lineEdit, setLineEdit, lineBeingEdited, openLineEditor, saveLineEdit, splitLineEdit, removeLineEdit,
+        updateQuantity,
         showVoice, setShowVoice, applyVoiceOrder, waMenuOrder, setWaMenuOrder, handleResendSummary,
         handleSendToKitchen, openPayment, openPaymentFor, closePayment, payTarget, openShift,
         paymentMethod, setPaymentMethod, processing, serviceType, setServiceType,
@@ -1105,6 +1062,7 @@ export function usePosController() {
         cancellingOrder, setCancellingOrder, cancelReason, setCancelReason, openCancel, handleCancelOrder,
         pickupPoints, pickupOrder, setPickupOrder, pickupSending, sendPickup,
         limitInfo, showLimitModal, setShowLimitModal, view, setView, mobileTab, setMobileTab,
+        config, setConfig, pickProduct, openLine, applyConfig, removeConfigLine, ingredientsFor, said, say, stepBack, loadDelivered,
     }
 }
 

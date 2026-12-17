@@ -29,15 +29,16 @@ export type NavGroup = { id: string; label: string; items: NavItem[] }
 export const NAV_GROUPS: NavGroup[] = [
     {
         id: 'general', label: 'General', items: [
-            { href: '/dashboard', label: 'Inicio', icon: 'home', rule: { kind: 'all' } },
+            { href: '/dashboard', label: 'Inicio', icon: 'home', rule: { kind: 'all' }, navRoles: ['OWNER', 'ADMIN'] },
         ],
     },
     {
         id: 'operacion', label: 'Operación', items: [
-            { href: '/dashboard/pos', label: 'Punto de venta', short: 'Vender', icon: 'pos', rule: { kind: 'permission', permission: 'order:create' } },
-            { href: '/dashboard/orders', label: 'Órdenes', icon: 'receipt', rule: { kind: 'permission', permission: 'order:create' } },
-            { href: '/dashboard/kitchen', label: 'Cocina', icon: 'flame', rule: { kind: 'permission', permission: 'order:change_status' }, kitchenOnly: true },
+            { href: '/dashboard/pos', label: 'Vender', icon: 'pos', rule: { kind: 'permission', permission: 'order:create' } },
+            { href: '/dashboard/pos?view=orders', label: 'Pedidos', icon: 'bag', rule: { kind: 'permission', permission: 'order:create' } },
             { href: '/dashboard/cash', label: 'Caja', icon: 'banknote', rule: { kind: 'permission', permission: 'cash_register:open' } },
+            { href: '/dashboard/orders', label: 'Historial', icon: 'receipt', rule: { kind: 'permission', permission: 'order:create' } },
+            { href: '/dashboard/kitchen', label: 'Cocina', icon: 'flame', rule: { kind: 'permission', permission: 'order:change_status' }, kitchenOnly: true },
         ],
     },
     {
