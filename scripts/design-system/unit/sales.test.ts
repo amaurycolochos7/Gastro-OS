@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { balanceOf, buildQueue, callNumber, cashSuggestions, cents, keypad, money, nextAction, nextCallNumber, repeatedNumbers } from '../../../src/lib/pos/queue.ts'
 import { applyOpLocal, type LocalOrder, type PosOp } from '../../../src/lib/offline/pos-ops.ts'
-import { diffLines, hasChanges, linesFromOrder, unitPrice } from '../../../src/app/dashboard/pos/model.ts'
+import { applyUnits, diffLines, emptyUnit, hasChanges, linesFromOrder, noteOf, parseNotes, unitPrice } from '../../../src/app/dashboard/pos/model.ts'
 import type { Product, ProductExtra } from '../../../src/lib/types.ts'
 
 // El total sale de los renglones: por omisión, uno del importe de `total_snapshot` (100).
@@ -112,4 +112,29 @@ test('cambio local con devolución: una sola vez aunque se repita', () => {
     assert.equal(o.payments?.length, 2)
     assert.equal(o.edits?.[0].removed[0].quantity, 1)
   }
+})
+
+const grande = { id: 'b', name: 'Grande', price: 90 } as Product
+const ids = () => { let n = 0; return () => `n${++n}` }
+
+test('cambiar solo «la 2»: las iguales quedan juntas y la distinta en su renglón', () => {
+  const units = [emptyUnit(), { ...emptyUnit(), sin: ['Cebolla'] }, emptyUnit()]
+  const lines = applyUnits([], grande, null, units, ids())
+  assert.deepEqual(lines.map((l) => [l.quantity, l.notes]), [[2, undefined], [1, 'Sin cebolla']])
+})
+
+test('cambiar una de un renglón ya guardado conserva el renglón que no se tocó', () => {
+  const saved = [{ lineId: 'a', product: grande, quantity: 2, sent: { id: 'i1', quantity: 2, price: 90, notes: '' } }]
+  const lines = applyUnits(saved, grande, 'a', [emptyUnit(), { ...emptyUnit(), note: 'bien cocida' }], ids())
+  assert.equal(lines[0].lineId, 'a')
+  assert.equal(lines[0].quantity, 1)
+  assert.equal(lines[0].sent?.id, 'i1')
+  assert.equal(lines[1].sent, undefined)
+})
+
+test('las notas guardadas vuelven a «quitar» solo con ingredientes configurados', () => {
+  const list = ['Cebolla', 'Tomate']
+  assert.deepEqual(parseNotes('Sin cebolla, tomate · bien cocida', list), { sin: ['Cebolla', 'Tomate'], note: 'bien cocida' })
+  assert.deepEqual(parseNotes('Sin prisa', list), { sin: [], note: 'Sin prisa' })
+  assert.equal(noteOf({ sin: ['Cebolla'], extras: [], note: ' doradita ' }), 'Sin cebolla · doradita')
 })

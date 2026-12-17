@@ -22,7 +22,7 @@ async function session(browser, { who = 'cajero', viewport = { width: 1024, heig
     await page.fill('input[type="password"]', 'Demo1234!')
     await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30000 }), page.click('button[type="submit"]')])
     await page.goto(BASE + path, { waitUntil: 'networkidle', timeout: 30000 })
-    if (path === '/dashboard/pos') await page.locator('.sv').waitFor()
+    if (path === '/dashboard/pos') await page.locator('.pv').waitFor()
     return { ctx, page }
 }
 

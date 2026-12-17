@@ -25,46 +25,59 @@ async function until(fn, what, ms = 12000) {
     throw new Error(`No se cumplió: ${what} (${last})`)
 }
 
-const tab = (page, name) => page.locator('.sv-tabs').getByText(name, { exact: true }).click()
-const product = (page, name) => page.getByRole('button', { name: new RegExp(`^Agregar ${name},`) }).click()
-const ticket = (page) => page.locator('.sv-ticket')
-const card = (page, name) => page.locator('.sv-card', { has: page.locator('.sv-card__who strong', { hasText: new RegExp(`^${name}$`) }) })
+/** En pantallas anchas pedidos y carta están a la vista; solo el teléfono tiene selector. Caja es otra pantalla. */
+async function tab(page, name) {
+    const sell = page.url().includes('/dashboard/pos')
+    if (name === 'Caja') return page.locator('.pv-top').getByRole('link', { name: 'Caja' }).click()
+    if (name === 'Vender' && !sell) return page.locator('.pv-return a').click()
+    const b = page.locator('.pv-switch').getByRole('button', { name: new RegExp(`^${name}`) })
+    if (await b.isVisible()) await b.click()
+}
+/** Tocar un producto abre su hoja (cuántas, quitar, extras, nota); ahí se agrega. */
+async function product(page, name) {
+    await page.getByRole('button', { name: new RegExp(`^Agregar ${name},`) }).click()
+    await dialog(page).getByRole('button', { name: /^Agregar 1 ·/ }).click()
+}
+const ticket = (page) => page.locator('.pv-ticket')
+const card = (page, name) => page.locator('.pv-order', { has: page.locator('.pv-order__text b', { hasText: new RegExp(`^${name}$`) }) })
 const dialog = (page) => page.getByRole('dialog').last()
 const nameInput = (page) => page.getByLabel('Mesa o nombre')
-const phoneToggle = (page) => ticket(page).getByRole('button', { name: /teléfono|^\(?\d/ }).first()
 const phoneInput = (page) => page.getByLabel('Teléfono del cliente para WhatsApp (opcional)')
+const payNow = (page) => ticket(page).getByRole('button', { name: /^Cobrar ahora/ })
+const saveLater = (page) => ticket(page).getByRole('button', { name: /^Guardar\s*paga al entregar/ })
 
 /** Cobra lo que esté en la hoja de cobro. */
-async function charge(page) {
+async function charge(page, method) {
     const d = dialog(page)
     await d.locator('.pay-confirm, input').first().waitFor()
     if (await d.getByText('Abre tu turno para cobrar').count()) {
         await d.getByRole('button', { name: '$500' }).click()
         await d.getByRole('button', { name: 'Abrir turno y seguir' }).click()
     }
+    if (method) await d.getByText(method, { exact: true }).click()
     await d.locator('.pay-confirm:not([disabled])').click()
 }
 async function closeDone(page) {
     const b = page.getByRole('dialog').getByRole('button', { name: /^Listo/ })
     await b.first().click({ timeout: 8000 })
 }
-async function sell(page, name, products, { method = 'Cobrar en efectivo' } = {}) {
+async function sell(page, name, products, { method } = {}) {
     await tab(page, 'Vender')
     for (const p of products) await product(page, p)
     await nameInput(page).fill(name)
-    await ticket(page).getByRole('button', { name: method }).click()
-    await charge(page)
+    await payNow(page).click()
+    await charge(page, method)
     await closeDone(page)
     await until(() => orderByName(name) !== '' && paid(orderByName(name)) > 0, `venta ${name}`)
     return orderByName(name)
 }
 async function modify(page, name) {
     await tab(page, 'Pedidos')
-    await card(page, name).getByRole('button', { name: 'Modificar' }).click()
-    await ticket(page).getByRole('heading', { name: new RegExp(`Modificar .*${name}`) }).waitFor()
+    await card(page, name).locator('.pv-order__info').click()
+    await ticket(page).getByRole('heading', { name: new RegExp(`Pedido .*${name}`) }).waitFor()
 }
 const removeLine = async (page, p) => {
-    await ticket(page).getByRole('button', { name: `Cambiar ${p}: nota, extras o quitar` }).click()
+    await ticket(page).getByRole('button', { name: `Cambiar ${p}`, exact: true }).click()
     await dialog(page).getByRole('button', { name: 'Quitar del pedido' }).click()
 }
 
@@ -89,15 +102,14 @@ it('el pedido a medio capturar sobrevive ir a Caja, modificar otro pedido y reca
     await tab(page, 'Pedidos'); await tab(page, 'Vender')
     await ticket(page).getByText('Limonada mineral').waitFor()
     await page.context().setOffline(false)
-    await ticket(page).getByRole('button', { name: 'Borrar pedido' }).click()
+    await ticket(page).getByRole('button', { name: 'Borrar', exact: true }).click()
 })
 
 it('cliente: se registra solo y después se encuentra por teléfono y por las primeras letras', async (page) => {
     await product(page, 'Clásica')
     await nameInput(page).fill('Rigoberta Paz')
-    await phoneToggle(page).click()
     await phoneInput(page).fill('5512340001')
-    await ticket(page).getByRole('button', { name: 'Cobrar en efectivo' }).click()
+    await payNow(page).click()
     await charge(page); await closeDone(page)
     await until(() => num(`select count(*) from customers where phone='5512340001' and name='Rigoberta Paz'`) === 1, 'alta automática')
     await product(page, 'Clásica')
@@ -108,10 +120,10 @@ it('cliente: se registra solo y después se encuentra por teléfono y por las pr
     await phoneInput(page).fill('5512340')
     await ticket(page).getByRole('option', { name: /Rigoberta Paz/ }).waitFor()
     // Las sugerencias no tapan los renglones.
-    const line = await ticket(page).locator('.sv-line').first().boundingBox()
+    const line = await ticket(page).locator('.pv-line').first().boundingBox()
     const list = await ticket(page).locator('.pos-cust-suggest').boundingBox()
     assert.ok(list.y >= line.y + line.height - 1, 'las sugerencias quedan debajo')
-    await ticket(page).getByRole('button', { name: 'Borrar pedido' }).click()
+    await ticket(page).getByRole('button', { name: 'Borrar', exact: true }).click()
     assert.equal(num(`select count(*) from customers where phone='5512340001'`), 1, 'sin duplicados')
 })
 
@@ -121,7 +133,7 @@ it('ya pagó una hamburguesa y quiere otra cosa más cara: cobra solo la diferen
     await removeLine(page, 'Clásica')
     await product(page, 'BBQ con tocino')
     await ticket(page).getByText('Falta cobrar $40.00').waitFor()
-    await ticket(page).getByRole('button', { name: 'Guardar y cobrar $40.00' }).click()
+    await ticket(page).getByRole('button', { name: /^Cobrar \$40\.00/ }).click()
     await dialog(page).getByRole('button', { name: 'Guardar cambio' }).click()
     await dialog(page).getByRole('button', { name: 'Cobrar $40.00' }).waitFor()
     await charge(page); await closeDone(page)
@@ -164,9 +176,9 @@ it('cambiar notas y cantidad de lo ya pedido conserva el precio aunque suba la c
     try {
         await page.reload({ waitUntil: 'networkidle' })
         await modify(page, 'Precio')
-        await ticket(page).getByRole('button', { name: 'Cambiar Nachos: nota, extras o quitar' }).click()
+        await ticket(page).getByRole('button', { name: 'Cambiar Nachos', exact: true }).click()
         await dialog(page).getByLabel('Notas para cocina').fill('sin jalapeño')
-        await dialog(page).getByRole('button', { name: 'Listo' }).click()
+        await dialog(page).getByRole('button', { name: /^Guardar 1 ·/ }).click()
         await ticket(page).getByRole('button', { name: 'Guardar cambios' }).click()
         await until(() => q(`select notes from order_items where order_id='${id}'`) === 'sin jalapeño', 'nota guardada')
         assert.equal(total(id), 80)
@@ -178,12 +190,13 @@ it('cambiar notas y cantidad de lo ya pedido conserva el precio aunque suba la c
 it('pago dividido: una parte en efectivo y lo demás con tarjeta', async (page) => {
     await product(page, 'Doble queso')
     await nameInput(page).fill('Dividido')
-    await ticket(page).getByRole('button', { name: 'Cobrar en efectivo' }).click()
+    await payNow(page).click()
     await dialog(page).getByText('Cobrar solo una parte').click()
     await dialog(page).getByLabel('Cuánto se cobra ahora').fill('50')
     await charge(page); await closeDone(page)
     await tab(page, 'Pedidos')
-    await card(page, 'Dividido').getByRole('button', { name: 'Cobrar ahora $75.00' }).click()
+    await card(page, 'Dividido').getByRole('button', { name: 'Más' }).click()
+    await dialog(page).getByRole('button', { name: 'Cobrar ahora $75.00' }).click()
     await dialog(page).getByText('Tarjeta', { exact: true }).click()
     await charge(page); await closeDone(page)
     const id = orderByName('Dividido')
@@ -194,7 +207,7 @@ it('pago dividido: una parte en efectivo y lo demás con tarjeta', async (page) 
 it('sin turno: ofrece abrirlo y regresa al mismo cobro', async (page) => {
     await product(page, 'Clásica')
     await nameInput(page).fill('Sin Turno')
-    await ticket(page).getByRole('button', { name: 'Cobrar en efectivo' }).click()
+    await payNow(page).click()
     await dialog(page).getByText('Abre tu turno para cobrar').waitFor()
     await dialog(page).getByRole('button', { name: '$500' }).click()
     await dialog(page).getByRole('button', { name: 'Abrir turno y seguir' }).click()
@@ -203,21 +216,55 @@ it('sin turno: ofrece abrirlo y regresa al mismo cobro', async (page) => {
     await until(() => paid(orderByName('Sin Turno')) === 95, 'cobrado')
 }, { who: 'cajero2' })
 
-it('listo con «Deshacer», entregar, y lo nuevo en un pedido listo vuelve a Por preparar', async (page) => {
+it('listo, regresar un paso, y lo nuevo en un pedido listo vuelve a Preparando', async (page) => {
     const id = await sell(page, 'Listo', ['Clásica'])
-    await tab(page, 'Pedidos')
-    await card(page, 'Listo').getByRole('button', { name: 'Ya está listo' }).click()
-    await until(() => q(`select status from orders where id='${id}'`) === 'READY', 'listo')
-    await page.getByRole('button', { name: 'Deshacer' }).click()
-    await until(() => q(`select status from orders where id='${id}'`) === 'OPEN', 'deshecho')
-    await card(page, 'Listo').getByRole('button', { name: 'Ya está listo' }).click()
-    await until(() => q(`select status from orders where id='${id}'`) === 'READY', 'listo otra vez')
+    const status = () => q(`select status from orders where id='${id}'`)
+    const ready = () => card(page, 'Listo').getByRole('button', { name: 'Listo', exact: true }).click()
+    await ready()
+    await until(() => status() === 'READY', 'listo')
+    await page.locator('.pv-said', { hasText: 'listo' }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Deshacer' }).count(), 0, 'sin avisos con Deshacer')
+    await card(page, 'Listo').getByRole('button', { name: 'Más' }).click()
+    await dialog(page).getByRole('button', { name: 'Regresar a Preparando' }).click()
+    await until(() => status() === 'OPEN', 'regresado')
+    await ready()
+    await until(() => status() === 'READY', 'listo otra vez')
     await modify(page, 'Listo')
     await product(page, 'Nachos')
-    await ticket(page).getByRole('button', { name: 'Guardar y cobrar después' }).click()
-    await until(() => q(`select status from orders where id='${id}'`) === 'OPEN', 'vuelve a preparar')
-    await tab(page, 'Pedidos')
-    await card(page, 'Listo').locator('li', { hasText: 'Nachos' }).getByText('Nuevo').waitFor()
+    await saveLater(page).click()
+    await until(() => status() === 'OPEN', 'vuelve a preparar')
+    await card(page, 'Listo').locator('.pv-order__text > span', { hasText: 'Nachos' }).getByText('Nuevo').waitFor()
+})
+
+it('entregado por error: «Ver entregados» → «Regresar», sin tocar el dinero', async (page) => {
+    const id = await sell(page, 'Regresado', ['Clásica'])
+    const status = () => q(`select status from orders where id='${id}'`)
+    await card(page, 'Regresado').getByRole('button', { name: 'Listo', exact: true }).click()
+    await card(page, 'Regresado').getByRole('button', { name: 'Entregar', exact: true }).click()
+    await until(() => status() === 'CLOSED', 'entregado')
+    await page.getByRole('button', { name: 'Ver entregados' }).click()
+    await page.locator('.pv-done', { hasText: 'Regresado' }).getByRole('button', { name: 'Regresar' }).click()
+    await until(() => status() === 'READY', 'regresó a Listos')
+    assert.equal(paid(id), 95)
+    await card(page, 'Regresado').getByRole('button', { name: 'Entregar', exact: true }).waitFor()
+})
+
+it('varias iguales: cambiar solo «la 2» (quitar un ingrediente) sin tocar las otras', async (page) => {
+    psql(`insert into wa_settings(business_id, enabled, bot_ingredients, bot_ingredient_category_ids)
+          select '${A()}', false, 'Cebolla, Tomate', array[category_id] from products where business_id='${A()}' and name='Clásica' and deleted_at is null
+          on conflict (business_id) do update set bot_ingredients=excluded.bot_ingredients, bot_ingredient_category_ids=excluded.bot_ingredient_category_ids`)
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: /^Agregar Clásica,/ }).click()
+    await dialog(page).getByRole('button', { name: 'Sumar una' }).click()
+    await dialog(page).getByRole('button', { name: 'Sumar una' }).click()
+    await dialog(page).getByRole('button', { name: 'La 2', exact: true }).click()
+    await dialog(page).getByRole('button', { name: 'Sin cebolla', exact: true }).click()
+    await dialog(page).getByRole('button', { name: /^Agregar 3 ·/ }).click()
+    await nameInput(page).fill('La Dos')
+    await payNow(page).click()
+    await charge(page); await closeDone(page)
+    await until(() => orderByName('La Dos') !== '' && paid(orderByName('La Dos')) === 285, 'venta')
+    assert.equal(q(`select string_agg(quantity||':'||coalesce(notes,'-'), ', ' order by quantity desc) from order_items where order_id='${orderByName('La Dos')}'`), '2:-, 1:Sin cebolla')
 })
 
 it('dos equipos: el segundo recibe aviso y no pisa', async (page, browser) => {
@@ -228,7 +275,7 @@ it('dos equipos: el segundo recibe aviso y no pisa', async (page, browser) => {
         await removeLine(page, 'Nachos')
         await modify(other.page, 'Dos Equipos')
         await product(other.page, 'Limonada mineral')
-        await ticket(other.page).getByRole('button', { name: 'Guardar y cobrar después' }).click()
+        await saveLater(other.page).click()
         await until(() => /Limonada/.test(items(id)), 'primer cambio')
         await ticket(page).getByText('Otro equipo cambió este pedido.').waitFor({ timeout: 25000 })
         assert.ok(await ticket(page).getByRole('button', { name: /Guardar/ }).first().isDisabled())
@@ -244,7 +291,7 @@ it('sin internet: cambiar un pedido se guarda aquí y sube al volver', async (pa
     await page.context().setOffline(true)
     await modify(page, 'Sin Red')
     await product(page, 'Nachos')
-    await ticket(page).getByRole('button', { name: 'Guardar y cobrar después' }).click()
+    await saveLater(page).click()
     await card(page, 'Sin Red').getByText('Por subir').waitFor()
     await card(page, 'Sin Red').getByText('Debe $80.00').waitFor()
     await page.context().setOffline(false)
@@ -280,13 +327,13 @@ it('un pedido de WhatsApp que entra a media venta avisa sin tapar ni borrar', as
         const head = await ticket(page).boundingBox()
         assert.ok(strip.y + strip.height <= head.y + 1, 'la franja no tapa el pedido')
         assert.equal(await nameInput(page).inputValue(), 'A media venta')
-        await ticket(page).getByRole('button', { name: 'Borrar pedido' }).click()
+        await ticket(page).getByRole('button', { name: 'Borrar', exact: true }).click()
     } finally { psql(`delete from wa_orders where customer_name='Wapp'`) }
 })
 
 it('cierre de turno: muestra pendientes con enlace y regresa al arqueo', async (page) => {
     await tab(page, 'Caja')
-    await page.getByRole('button', { name: 'Cerrar turno' }).click()
+    await page.getByRole('button', { name: 'Arqueo y cerrar turno' }).click()
     await page.locator('.shift-pending a').first().click()
     await page.getByRole('link', { name: '‹ Volver al arqueo' }).click()
     await page.locator('.shift-pending').waitFor()
@@ -295,14 +342,14 @@ it('cierre de turno: muestra pendientes con enlace y regresa al arqueo', async (
 it('desde el historial se modifica un entregado del turno', async (page) => {
     const id = await sell(page, 'Entregado', ['Clásica'])
     await tab(page, 'Pedidos')
-    await card(page, 'Entregado').getByRole('button', { name: 'Ya está listo' }).click()
-    await card(page, 'Entregado').getByRole('button', { name: 'Entregar' }).click()
+    await card(page, 'Entregado').getByRole('button', { name: 'Listo', exact: true }).click()
+    await card(page, 'Entregado').getByRole('button', { name: 'Entregar', exact: true }).click()
     await until(() => q(`select status from orders where id='${id}'`) === 'CLOSED', 'entregado')
     await page.goto(`${BASE}/dashboard/orders?open=${id}`, { waitUntil: 'networkidle' })
     await page.getByRole('link', { name: 'Modificar pedido' }).click()
-    await ticket(page).getByRole('heading', { name: /Modificar .*Entregado/ }).waitFor()
+    await ticket(page).getByRole('heading', { name: /Pedido .*Entregado/ }).waitFor()
     await product(page, 'Nachos')
-    await ticket(page).getByRole('button', { name: 'Guardar y cobrar $80.00' }).click()
+    await ticket(page).getByRole('button', { name: /^Cobrar \$80\.00/ }).click()
     await dialog(page).getByRole('button', { name: 'Cobrar $80.00' }).waitFor()
     await charge(page); await closeDone(page)
     await until(() => paid(id) === 175 && total(id) === 175, 'cobrado')
@@ -311,9 +358,8 @@ it('desde el historial se modifica un entregado del turno', async (page) => {
 it('teléfono mal escrito: avisa y no pierde el pedido; teléfono repetido no duplica al cliente', async (page) => {
     await product(page, 'Clásica')
     await nameInput(page).fill('Mal Numero')
-    await phoneToggle(page).click()
     await phoneInput(page).fill('55123')
-    await ticket(page).getByRole('button', { name: 'Cobrar en efectivo' }).click()
+    await payNow(page).click()
     await charge(page)
     await page.getByText('El teléfono debe tener 10 dígitos').first().waitFor()
     assert.equal(orderByName('Mal Numero'), '', 'no se guardó con un número malo')
@@ -321,7 +367,7 @@ it('teléfono mal escrito: avisa y no pierde el pedido; teléfono repetido no du
     assert.equal(await nameInput(page).inputValue(), 'Mal Numero')
     await phoneInput(page).fill('5512340001')
     await nameInput(page).fill('Otra Persona')
-    await ticket(page).getByRole('button', { name: 'Cobrar en efectivo' }).click()
+    await payNow(page).click()
     await charge(page); await closeDone(page)
     await until(() => orderByName('Otra Persona') !== '', 'venta')
     assert.equal(num(`select count(*) from customers where phone='5512340001'`), 1)
@@ -335,7 +381,7 @@ it('producto agotado (desactivado) sale de la carta y del pedido a medias, con a
         await page.getByText(/ya no está|ya no se vende|no disponible/i).first().waitFor()
         assert.equal(await page.getByRole('button', { name: /^Agregar Nachos,/ }).count(), 0)
         await ticket(page).getByText('Clásica').first().waitFor()
-        await ticket(page).getByRole('button', { name: 'Borrar pedido' }).click()
+        await ticket(page).getByRole('button', { name: 'Borrar', exact: true }).click()
     } finally { psql(`update products set active=true where business_id='${A()}' and name='Nachos'`) }
 })
 
@@ -343,7 +389,7 @@ it('si la impresora falla, la venta queda registrada', async (page) => {
     await page.evaluate(() => { window.print = () => { throw new Error('sin impresora') } })
     await product(page, 'Clásica')
     await nameInput(page).fill('Sin Impresora')
-    await ticket(page).getByRole('button', { name: 'Cobrar en efectivo' }).click()
+    await payNow(page).click()
     await charge(page)
     await until(() => orderByName('Sin Impresora') !== '' && paid(orderByName('Sin Impresora')) === 95, 'venta guardada')
     page.errors.length = 0 // el error lo provoca esta prueba
@@ -358,7 +404,7 @@ it('la comanda de cocina muestra lo que se agregó y lo que ya no', async (page,
         await modify(page, 'Comanda')
         await removeLine(page, 'Nachos')
         await product(page, 'Hawaiana')
-        await ticket(page).getByRole('button', { name: /^Guardar y cobrar después/ }).click()
+        await saveLater(page).click()
         await dialog(page).getByRole('button', { name: 'Guardar cambio' }).click()
         await ticketK.getByText('Ya no:').waitFor({ timeout: 30000 })
         await ticketK.locator('li', { hasText: 'Hawaiana' }).getByText('Nuevo').waitFor()
@@ -371,15 +417,16 @@ it('a domicilio con extra, nota por unidad y descuento; reimprime el ticket comp
     try {
         await page.reload({ waitUntil: 'networkidle' })
         await page.getByRole('button', { name: 'Dictar' }).waitFor()
-        await page.getByRole('button', { name: 'Cantidad y notas para Clásica' }).click()
-        await dialog(page).getByText('Tocino extra').click()
+        await page.getByRole('button', { name: /^Agregar Clásica,/ }).click()
+        await dialog(page).getByRole('button', { name: /^Tocino extra/ }).click()
         await dialog(page).getByLabel('Notas para cocina').fill('bien cocida')
-        await dialog(page).getByRole('button', { name: /^Agregar ·/ }).click()
+        await dialog(page).getByRole('button', { name: /^Agregar 1 ·/ }).click()
         await ticket(page).getByText('Domicilio', { exact: true }).click()
         await nameInput(page).fill('Casa Azul')
+        assert.ok(await payNow(page).isDisabled(), 'sin dirección no continúa')
         await ticket(page).getByLabel('Dirección de entrega').fill('Calle Uno 10')
         await ticket(page).getByLabel('Referencia para el repartidor').fill('portón negro')
-        await ticket(page).getByRole('button', { name: 'Cobrar en efectivo' }).click()
+        await payNow(page).click()
         await dialog(page).getByRole('button', { name: 'Agregar descuento' }).click()
         await dialog(page).getByLabel('Descuento', { exact: true }).fill('10')
         await dialog(page).getByLabel('Motivo del descuento').fill('cliente frecuente')
@@ -392,7 +439,7 @@ it('a domicilio con extra, nota por unidad y descuento; reimprime el ticket comp
         await page.evaluate(() => { window.__prints = 0; window.print = () => { window.__prints++ } })
         await tab(page, 'Pedidos')
         await card(page, 'Casa Azul').getByRole('button', { name: 'Más' }).click()
-        await dialog(page).getByRole('button', { name: 'Reimprimir ticket completo' }).click()
+        await dialog(page).getByRole('button', { name: 'Reimprimir ticket' }).click()
         await page.getByRole('button', { name: 'Imprimir', exact: true }).click()
         await page.waitForFunction(() => window.__prints === 1)
     } finally { psql(`delete from product_extras where business_id='${A()}' and name='Tocino extra'`) }
