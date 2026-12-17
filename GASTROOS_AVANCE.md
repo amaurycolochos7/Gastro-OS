@@ -68,3 +68,8 @@ Especificación: GastroOS_FoodTruck.md (6 fases). Sin push ni despliegue.
 - Se eliminó la pantalla aparte del food truck. Migración nueva: `supabase/order-edits.sql` (+ reversa).
 - Probar: `node tests/sales/local.mjs datos`, `node tests/sales/local.mjs`, `node tests/sales/flows.mjs`.
 - Siguiente paso: aprobación del propietario y pruebas en equipos físicos.
+
+## Sexto encargo (2026-12-16): punto de venta en una pantalla y colores en todo el sistema
+- **TERMINADO** en local. Informe: `GASTROOS_ENTREGA_FINAL.md`, parte A. Sin push ni despliegue.
+- Migración nueva: `supabase/order-steps.sql`. Demo: `node tests/sales/local.mjs demo`.
+- Siguiente paso: que el propietario confirme ingredientes, apruebe reglas y pruebe en equipos físicos.

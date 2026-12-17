@@ -4,22 +4,33 @@
 
 Este informe tiene dos partes: **A. Modo «Food truck · Una persona»** (lo nuevo) y **B. Endurecimiento y rediseño anterior**, que sigue vigente.
 
-# A. Ventas unificadas: Vender · Pedidos · Caja (quinto encargo)
+# A. Punto de venta en una sola pantalla y diseño para todo el sistema (sexto encargo)
 
-Rama `hardening/candidato-local`. **Sin push, despliegue ni producción.** La pantalla aparte del food truck ya no existe:
-mostrador, restaurante y food truck usan el mismo Punto de venta. Las partes B y C describen entregas anteriores; lo que
-digan de la pantalla «Mi fila» quedó reemplazado.
+Rama `hardening/candidato-local`. **Sin push, despliegue ni producción.** Sustituye a la quinta entrega (Vender · Pedidos ·
+Caja en pestañas). Las partes B y C describen entregas anteriores.
 
 ## Veredicto
-Funciona en local con datos ficticios. **No está listo para producción** hasta: aplicar `supabase/order-edits.sql` antes
-de publicar el código (ensayada ida y vuelta solo en local), probar en el iPad físico y que apruebes los cambios de reglas de abajo.
+Funciona en local con datos ficticios. **No está listo para producción** hasta: aplicar `supabase/order-edits.sql` y
+`supabase/order-steps.sql` antes de publicar el código, probar en el iPad físico y que apruebes los cambios de reglas.
 
-## Cómo probarlo
+## Qué quedó
+- Una pantalla: pedidos | carta | cuenta. Tablet vertical: pedidos arriba. Teléfono: Vender / Pedidos.
+- Carta en lista; al tocar un producto: cuántas, «Sin …», extras, nota y cambiar solo «la 2».
+- «Caja» y «Menú» con texto en la barra. Caja: turno, entradas y salidas, «Arqueo y cerrar turno», con «‹ Vender».
+- Un color por significado, letra del equipo, controles de 48 px, en todo el sistema desde los tokens.
+- Guía `gastroos-apple-design` actualizada: es la norma para lo que se haga después.
+
+## Cómo verlo (demo Burger Club)
 ```
-node tests/sales/local.mjs datos   # base local nueva con un turno lleno
-node tests/sales/local.mjs         # http://127.0.0.1:3200  (cajero@demo.test / Demo1234!)
-NODE_PATH=<carpeta con playwright-core>/node_modules node tests/sales/flows.mjs
+node tests/sales/local.mjs demo    # borra SOLO la base local y la siembra
+node tests/sales/local.mjs         # http://127.0.0.1:3200
 ```
+Dueño `owner@demo.test`, cajero `cajero@demo.test` (turno ya abierto), contraseña `Demo1234!`. Menú en línea: `/m/burgerclub`.
+**Los ingredientes para quitar (cebolla, tomate, lechuga, chile, mayonesa, catsup, mostaza) son supuestos: confírmalos.**
+En el sistema real se configuran en WhatsApp → Bot conversacional.
+
+Pruebas: `node tests/sales/local.mjs datos`, servir, y `NODE_PATH=<playwright-core>/node_modules node tests/sales/flows.mjs`.
+Capturas de todas las pantallas: `node tests/sales/pantallas.mjs` (con la demo).
 
 ## Funciones (criterio de aceptación)
 «Flujo» = `tests/sales/flows.mjs`; «base» = `tests/db`.
@@ -29,7 +40,7 @@ NODE_PATH=<carpeta con playwright-core>/node_modules node tests/sales/flows.mjs
 | Cliente: búsqueda por teléfono y primeras letras, alta automática, sin tapar renglones | Aprobada | Flujo |
 | Teléfono mal escrito / repetido | Aprobada | Flujo |
 | Nota y extras por producto | Aprobada | Flujo, unitaria |
-| Aquí / Llevar / Domicilio con dirección y referencia | Aprobada (domicilio por flujo; Aquí es el normal) | Flujo |
+| Llevar / Domicilio (y Aquí solo si el negocio lo usa); domicilio pide dirección | Aprobada (domicilio por flujo; negocio sin «Aquí» visto en captura) | Flujo, capturas |
 | Descuento con motivo y permiso | Aprobada | Flujo, base |
 | Efectivo con cambio, tarjeta, transferencia | Aprobada | Flujo |
 | Pago dividido / parcial | Aprobada | Flujo |
@@ -46,8 +57,12 @@ NODE_PATH=<carpeta con playwright-core>/node_modules node tests/sales/flows.mjs
 | Modificar un entregado del turno desde Historial | Aprobada | Flujo |
 | Dos equipos sobre el mismo pedido: avisa y no pisa | Aprobada | Flujo, base |
 | Cancelar con motivo: devolver o conservar (con permiso) | Aprobada | Flujo, base |
-| Ya está listo / Deshacer / Entregar | Aprobada | Flujo |
-| Borrador sobrevive ir a Caja, modificar otro, recargar y sin red | Aprobada | Flujo |
+| Listo / Ya salió / Cobrar / Entregar, sin avisos con «Deshacer» | Aprobada (el envío al tocar «Ya salió» es externo, sin probar) | Flujo |
+| Regresar un paso: listo, entregado y «Ver entregados» | Aprobada; regresar «ya salió» **sin prueba propia** | Flujo, base |
+| Cuántas, quitar ingredientes configurados, extras, nota y cambiar solo «la 2» | Aprobada | Flujo, unitaria |
+| Botones «Caja» y «Menú» con texto; «‹ Vender» regresa sin perder el borrador | Aprobada | Flujo, capturas |
+| Navegación por rol (cajero: Vender, Pedidos, Caja, Historial, Cocina) | Aprobada en captura | Capturas |
+| El pedido a medias sobrevive ir a Caja, modificar otro, recargar y sin red | Aprobada | Flujo |
 | Cambiar un pedido sin internet y subirlo después | Aprobada (agregar) | Flujo |
 | Devolver dinero sin internet | **Sin probar** | — |
 | Producto desactivado (agotado): sale de la carta y del pedido a medias | Aprobada (antes se seguía ofreciendo) | Flujo |
@@ -57,37 +72,54 @@ NODE_PATH=<carpeta con playwright-core>/node_modules node tests/sales/flows.mjs
 | Reimprimir ticket completo | Aprobada (navegador) | Flujo |
 | Reimprimir solo los cambios en papel | **Pendiente**: no hay comanda impresa y requiere tocar el contrato de impresión | — |
 | Impresora física / agente de impresión | **Sin probar** (contrato sin cambios) | — |
-| Dictado | El botón sigue en Vender (no aparece al modificar); **sin probar** (servicio externo) | — |
+| Dictado | El botón sigue en la carta (no aparece al modificar); **sin probar** (servicio externo) | — |
 | Avisos y envíos por WhatsApp desde «Más» | Presentes; **sin probar** (externo) | — |
 | Sucursales | Sin cambios de reglas; **sin recorrido propio** en la interfaz nueva | Base |
-| Gastos, consumo del personal, arqueo | Pantalla de Caja sin cambios de reglas; solo enlace de pendientes probado | Flujo |
+| Gastos, consumo del personal, arqueo | Pantalla de Caja sin cambios de reglas; solo pendientes del cierre probados; arqueo completo sin recorrido automático | Flujo |
 | Costo de envío y propina | No existen en el sistema; no se agregaron | — |
 | Comisión de tarjeta | Se calcula sobre los pagos; la devolución negativa la reduce. **Sin prueba propia** | — |
+| Enviar el ticket por WhatsApp | **No existe**: la API solo manda resumen, avisos y pregunta de cambio | — |
+
+## Fuentes: qué es evidencia y qué es criterio
+| Decisión | Apoyo |
+|---|---|
+| Botones según el hábito; «Cancelar pedido» distinto de «Salir»; estructura simple | Evidencia: estudio de kioscos ([AHFE](https://openaccess-api.cms-conferences.org/articles/download/978-1-958651-86-5_31)). Es de autoservicio, no de cajeros |
+| Lista en teléfono | Práctica de un producto comercial ([Loyverse](https://help.loyverse.com/help/home-sale-screen-layouts)); usan cuadrícula en tablet, aquí se dejó lista por elección tuya |
+| Objetivos de 48 px con 8 px | Guía de plataforma ([Android](https://support.google.com/accessibility/android/answer/7101858)) |
+| Color siempre con palabra; contrastes 4.5:1 y 3:1 | Norma ([WCAG 1.4.1](https://www.w3.org/WAI/WCAG21/Understanding/use-of-color.html), [1.4.11](https://www.w3.org/WAI/WCAG21/Understanding/non-text-contrast)) |
+| Color por tiempo de espera | Práctica de pantallas de cocina ([ejemplo](https://merchanthelp.bankofamerica.com/Kitchen-Display-Order-Management)) |
+| Qué significa cada color, «tarde» desde 15 min, letra del equipo, radios cortos | **Criterio y preferencia tuya**, no evidencia |
+
+No se midió con cajeros reales si es más rápido o con menos errores.
 
 ## Cambios de reglas que debes aprobar
+- Regresar un entregado a «listo» (nueva función `pos_reopen_order`): dueño, administrador o cajero, solo en el turno abierto, queda en bitácora, no toca dinero ni inventario.
 - Una devolución es un pago negativo ligado al pedido; no cancela la orden.
-- Cajero sin permiso de reembolso o cancelación no puede devolver ni cancelar: el dueño puede concederlo en Equipo.
-- Se corrigió un error que ya existía: al anular un pago el efectivo esperado quedaba corto por ese importe.
+- Cajero sin permiso de reembolso o cancelación no puede devolver ni cancelar.
+- Se corrigió un error previo: al anular un pago el efectivo esperado quedaba corto por ese importe.
 - Los productos desactivados ya no se ofrecen en el Punto de venta.
 
 ## Resultados
-tsc sin errores · QA de diseño sin bloqueantes · compatibilidad Safari 12 sin problemas (108 JS, 8 CSS) ·
-unitarias de venta 10/10 y el resto de unitarias en verde · base 56/56 · recorridos 20/20 ·
-lint 23 avisos (7 errores que ya venían de antes).
+tsc sin errores · QA de diseño sin bloqueantes · Safari 12: 0 problemas (108 JS, 9 CSS) · unitarias en verde
+(venta 13/13) · base 57/57 · recorridos 22/22 · lint: en venta queda 1 error que ya venía de antes (`TicketPreview`);
+en el resto del proyecto, los 7 errores previos. Capturas de todas las pantallas como dueño y cajero a 390×844,
+768×1024, 1024×768 y 1440×900, sin desbordes a lo ancho ni errores de página.
 
 ## Incompleto o sin probar
-- Cocina e Historial conservan el diseño anterior (Cocina sí muestra los cambios).
-- `tests/e2e/flows.cjs`, `tests/visual` y `tests/perf` apuntan a la interfaz anterior y no se actualizaron ni ejecutaron;
-  `tests/e2e/disabled.cjs` tampoco se volvió a ejecutar.
-- Sin medición de rendimiento ni construcción de la imagen Docker en esta entrega.
-- Sin iPad, teléfono ni impresora físicos.
+- Sin iPad, teléfono ni impresora físicos; Safari 12 solo por análisis de la compilación.
+- El menú público `/m/<slug>` conserva su diseño propio (naranja); no usa los colores del sistema.
+- Las pantallas de administración de la plataforma, acceso, registro y bloqueo de cuenta toman los colores y la letra
+  nuevos, pero no se capturaron en esta entrega.
+- «Borrar» vacía los productos, pero conserva nombre, teléfono y dirección escritos.
+- `tests/e2e`, `tests/visual` y `tests/perf` apuntan a interfaces anteriores: no se actualizaron ni ejecutaron.
+- Sin medición de rendimiento ni imagen Docker de la app.
 
-## Migración
-`supabase/order-edits.sql` va **antes** de publicar el código. Reversa: `supabase/order-edits-rollback.sql`
-(las devoluciones ya registradas quedan como pagos negativos: revisar antes de revertir).
+## Migraciones
+1. `supabase/order-edits.sql` (reversa `order-edits-rollback.sql`; las devoluciones registradas quedan como pagos negativos).
+2. `supabase/order-steps.sql` (reversa `order-steps-rollback.sql`).
 
 ## Capturas clave
-`docs/entrega-capturas/ventas/1…8`.
+`docs/entrega-capturas/ventas/`.
 
 ---
 
