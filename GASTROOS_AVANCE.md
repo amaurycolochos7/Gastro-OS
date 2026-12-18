@@ -83,3 +83,6 @@ Especificación: GastroOS_FoodTruck.md (6 fases). Sin push ni despliegue.
 - **TERMINADO** en local, sin push. Informe: `GASTROOS_ENTREGA_FINAL.md`, parte D. Migración aditiva `supabase/customers-admin.sql` (+ reversa).
 - Se despliega solo la app web (main). `services/whatsapp-bot` NO cambia: el motor de la conversación vive en `src/lib/whatsapp/chatbot`.
 - Pruebas: `tests/db/customers.test.mjs`, `tests/bot/address.test.mjs`, `tests/sales/customers.mjs`.
+
+## Octavo encargo, ampliación (2026-12-17): eliminar clientes y direcciones
+- **TERMINADO** en local. Migración nueva `supabase/customers-delete.sql` (+ reversa), después de `customers-admin.sql`. Pedidos intactos; informe en la parte D de `GASTROOS_ENTREGA_FINAL.md`.

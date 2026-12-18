@@ -26,7 +26,10 @@ const saved = () => q("select c.name||'|'||a.address||'|'||coalesce(a.reference,
 const browser = await launch()
 let failed = false
 const step = async (name, fn) => {
-    try { await fn(); console.log('✔', name) } catch (e) { failed = true; console.log('✖', name, '\n ', e.message) }
+    try { await fn(); console.log('✔', name) } catch (e) {
+        failed = true; console.log('✖', name, '\n ', e.message)
+        if (SHOTS) for (const c of browser.contexts()) for (const [i, p] of c.pages().entries()) await p.screenshot({ path: `${SHOTS}/fallo-${Date.now()}-${i}.png` }).catch(() => {})
+    }
 }
 
 await step('el dueño busca, edita datos, escribe la dirección con referencias y ubicación', async () => {
@@ -118,6 +121,50 @@ for (const size of ['escritorio', 'tablet', 'telefono']) {
         } else {
             await ticket.getByRole('button', { name: 'Borrar', exact: true }).click()
         }
+        assert.deepEqual(page.errors, [])
+        await ctx.close()
+    })
+}
+
+for (const [size, who, phone] of [['escritorio', 'Sofía León', '9615550101'], ['telefono', 'Memo Díaz', '9617778899']]) {
+    await step(`eliminar (${size}): confirma con el aviso, quita al cliente y no toca sus pedidos`, async () => {
+        const { ctx, page } = await session(browser, { who: 'owner', viewport: SIZES[size], path: '/dashboard/customers' })
+        const orders = `select string_agg(id||':'||customer_name||':'||status||':'||updated_at, ',' order by id) from orders where customer_phone='${phone}'`
+        // Pedidos ya entregados y cobrados de ese cliente (el demo no les puso teléfono).
+        q(`update orders set customer_phone='${phone}', customer_name='${who}' where table_number='${who}'`)
+        const before = q(orders)
+        assert.ok(before, 'el cliente tiene pedidos')
+        page.on('pageerror', () => {})
+        process.on('exit', () => {})
+        await page.getByRole('searchbox', { name: 'Buscar cliente' }).fill(phone.slice(0, 6))
+        const shown = `${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6)}`
+        await page.getByRole('button', { name: new RegExp(`${who}.*${shown}`) }).click()
+        if (size === 'escritorio') {
+            // Primero una dirección suelta.
+            await dialog(page).getByRole('button', { name: 'Agregar dirección' }).click()
+            await dialog(page).getByLabel(/^Dirección/).fill('Temporal 5')
+            await dialog(page).getByRole('button', { name: 'Guardar dirección' }).click()
+            await until(() => q(`select count(*) from customer_addresses where address='Temporal 5'`) === '1', 'dirección guardada')
+            await dialog(page).getByRole('button', { name: /Temporal 5/ }).click()
+            await dialog(page).getByRole('button', { name: 'Eliminar dirección' }).click()
+            await page.getByRole('alertdialog').getByText(/Los pedidos que ya la usaron no cambian/).waitFor()
+            await shot(page, 'clientes-eliminar-direccion-escritorio')
+            await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar dirección' }).click()
+            await until(() => q(`select count(*) from customer_addresses where address='Temporal 5'`) === '0', 'dirección eliminada')
+        }
+        await dialog(page).getByRole('button', { name: 'Eliminar cliente' }).click()
+        const alert = page.getByRole('alertdialog')
+        await alert.getByText(new RegExp(who)).waitFor()
+        await alert.getByText(/no se borr/).waitFor()
+        await shot(page, `clientes-eliminar-${size}`)
+        await alert.getByRole('button', { name: 'Cancelar' }).click()
+        assert.equal(q(`select count(*) from customers where phone='${phone}'`), '1', 'cancelar no borra')
+        await dialog(page).getByRole('button', { name: 'Eliminar cliente' }).click()
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar cliente' }).click()
+        await until(() => q(`select count(*) from customers where phone='${phone}'`) === '0', 'cliente eliminado')
+        const after = q(orders.replace('||updated_at', '||updated_at')).replace(/ /g, ' ')
+        assert.equal(after, before, 'los pedidos quedan igual')
+        assert.equal(q(`select count(*) from orders where customer_phone='${phone}' and customer_id is null`), q(`select count(*) from orders where customer_phone='${phone}'`))
         assert.deepEqual(page.errors, [])
         await ctx.close()
     })

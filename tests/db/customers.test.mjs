@@ -1,4 +1,4 @@
-// supabase/customers-admin.sql: apartado «Clientes», lo que escribe el negocio no se pisa y la fusión nombre → teléfono.
+// supabase/customers-admin.sql y customers-delete.sql: apartado «Clientes», lo que escribe el negocio no se pisa y la fusión nombre → teléfono.
 import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { as, one, service, uuid, world, psql, itemRow } from './helpers.mjs'
@@ -104,4 +104,67 @@ test('la app publicada sigue leyendo y vendiendo igual', async () => {
     assert.ok(rows.length > 0)
     await sale({ customer_name: 'Cliente Viejo', customer_phone: '5570000009', delivery_address: 'Uno 1', delivery_reference: 'ref' })
     assert.equal((await cust(await byPhone('5570000009'))).name, 'Cliente Viejo')
+})
+
+// ── Eliminar (supabase/customers-delete.sql) ───────────────────────────────
+const del = (c, id) => one(c.rpc('admin_delete_customer', { p_customer_id: id }))
+const delAddr = (c, id) => one(c.rpc('admin_delete_customer_address', { p_address_id: id }))
+const row = async (id) => (await one(service.from('orders').select('*').eq('id', id).single()))
+const strip = (o) => { const { customer_id, ...rest } = o; return rest }
+
+test('eliminar: solo dueño y administrador, de su negocio', async () => {
+    const c = (await save(owner, null, 'Para Borrar', '5571000001')).id
+    const a = (await saveAddr(owner, c, null, { address: 'Calle Borrar 1', reference: 'x' })).id
+    assert.equal((await del(cashier, c)).code, 'FORBIDDEN')
+    assert.equal((await delAddr(cashier, a)).code, 'FORBIDDEN')
+    assert.equal((await del(ownerB, c)).code, 'FORBIDDEN')
+    assert.equal((await delAddr(ownerB, a)).code, 'FORBIDDEN')
+    assert.equal((await del(owner, uuid())).code, 'NOT_FOUND')
+    const direct = await cashier.from('customers').delete().eq('id', c).select()
+    assert.ok(direct.error || direct.data.length === 0)
+    assert.equal((await delAddr(admin, a)).ok, true)
+    assert.equal((await cust(c)).customer_addresses.length, 0)
+    assert.equal((await del(admin, c)).ok, true)
+    assert.deepEqual(await one(service.from('customers').select('id').eq('id', c)), [])
+})
+
+test('eliminar: los pedidos quedan idénticos (solo pierden customer_id), entregados, listos y con aviso tardío', async () => {
+    const ids = []
+    for (let i = 0; i < 3; i++) ids.push(await sale({ customer_name: 'Con Historia', customer_phone: '5571000002', delivery_address: 'Calle Historia 2', delivery_reference: 'ref' }))
+    psql(`update orders set status='DELIVERED', wa_late_at=now() where id='${ids[0]}';
+          update orders set status='READY', wa_late_at=now() where id='${ids[1]}'`)
+    const cid = await byPhone('5571000002')
+    const before = await Promise.all(ids.map(row))
+    assert.ok(before.every((o) => o.customer_id === cid))
+    assert.equal((await del(owner, cid)).orders, 3)
+    const after = await Promise.all(ids.map(row))
+    for (let i = 0; i < 3; i++) {
+        assert.equal(after[i].customer_id, null)
+        assert.deepEqual(strip(after[i]), strip(before[i]), 'el pedido cambió algo más que customer_id')
+    }
+    assert.equal(after[0].customer_name, 'Con Historia')
+    assert.equal(after[0].delivery_address, 'Calle Historia 2')
+    assert.ok(after[1].wa_late_at, 'el aviso tardío se conserva')
+    assert.equal((await one(service.from('order_items').select('id').in('order_id', ids))).length, 3)
+})
+
+test('si vuelve a pedir se crea como cliente nuevo; la venta sin internet con un customer_id viejo sube sin error', async () => {
+    const old = (await save(owner, null, 'Fantasma', '5571000003')).id
+    await del(owner, old)
+    await sale({ customer_name: 'Fantasma', customer_phone: '5571000003', delivery_address: 'Otra 3' })
+    const fresh = await byPhone('5571000003')
+    assert.notEqual(fresh, old)
+    const c = await cust(fresh)
+    assert.deepEqual([c.name, c.orders_count, c.customer_addresses.length, c.admin_edited_at], ['Fantasma', 1, 1, null])
+    // Venta guardada sin internet que ya traía el id del cliente eliminado.
+    await del(owner, fresh)
+    const id = uuid(), at = new Date().toISOString()
+    const reg = (await one(cashier.from('cash_registers').select('id').eq('business_id', w.A).eq('status', 'open').limit(1).maybeSingle()))?.id
+    const { error } = await cashier.rpc('pos_create_order', {
+        p_order: { id, business_id: w.A, branch_id: w.mainA, status: 'OPEN', service_type: 'delivery', created_by: cashier.userId, created_at: at, customer_id: old, customer_name: 'Fantasma', customer_phone: '5571000003', delivery_address: 'Otra 3' },
+        p_items: [itemRow(id, w.A, w.soda, 1)], p_payment: null,
+    })
+    assert.ifError(error)
+    assert.equal((await row(id)).customer_id !== old, true)
+    void reg
 })

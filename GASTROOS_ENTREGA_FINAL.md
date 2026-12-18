@@ -38,6 +38,16 @@ Poner teléfono a un cliente que existía sin él daba error 27000 (el trigger t
 - Pantallas: `tests/sales/customers.mjs` 5/5 (admin editar y duplicado, POS autocompletado en escritorio/tablet/teléfono, cajero sin acceso) sin desbordes ni errores de página. Capturas: `docs/entrega-capturas/clientes/`.
 - Ventas existentes: `tests/sales/flows.mjs` 24/24.
 
+## Eliminar clientes y direcciones (añadido el mismo día)
+
+- En la ficha de «Clientes» (dueño y administrador): **Eliminar cliente** (confirma con nombre, teléfono, cuántas direcciones y cuántos pedidos tiene) y, dentro de cada dirección, **Eliminar dirección**. El cajero no puede (la función de la base lo rechaza aunque lo intente por fuera).
+- **Pedidos intactos**: `orders.customer_id` ya era `ON DELETE SET NULL`; el pedido conserva su copia de nombre, teléfono y dirección. Hallazgo: ese desvínculo disparaba los triggers de `orders` y movía `updated_at` y borraba `wa_late_at` (aviso tardío). La migración los ajusta para ignorar cambios donde solo cambia `customer_id`. Probado: el pedido queda idéntico campo por campo (entregado, listo, con aviso tardío); reportes y tickets leen esas copias, no al cliente.
+- **Después de eliminar**: si vuelve a pedir (POS o bot) se crea como cliente nuevo (conteo 1, sin lo escrito por el negocio). La copia local del POS sin internet deja de ofrecerlo al renovarse (cada 5 min con internet, reemplaza la lista completa). Una venta guardada sin internet no lleva `customer_id` (lo pone la base), y se probó que una con un id ya eliminado sube sin error.
+- **Bot**: lo trata como cliente nuevo (pregunta dirección y nombre). `wa_orders` y `wa_bot_chats` se identifican por teléfono, no por cliente: no quedan referencias colgadas y no se tocan (una conversación en curso sigue).
+- Migración nueva `supabase/customers-delete.sql` (+ `customers-delete-rollback.sql`), después de `customers-admin.sql` y antes de publicar la app. Con la app nueva y sin la migración, los botones de eliminar muestran el error genérico (no se borra nada). Reversa: quita las funciones y restaura los triggers originales; los clientes ya eliminados no se recuperan.
+- Resultados: tsc limpio, design QA sin bloqueantes, check-compat 0 problemas; base 66/66; bot 6/6; pantallas 7/7; ventas 24/24 (en una de tres corridas completas falló una vez «listo, regresar un paso», un aviso de 2 s; solo y en la corrida siguiente pasa).
+- Pruebas: base `tests/db/customers.test.mjs` (permisos, otro negocio, cajero, pedidos idénticos, cliente que regresa, venta con id viejo); pantalla `tests/sales/customers.mjs` (eliminar dirección y cliente en escritorio y teléfono, cancelar no borra, pedidos iguales).
+
 ## Sin probar
 - Safari 12 / iPad físico (solo `check-compat` estático); bot real con IA y WhatsApp reales; «Aceptar» pedido del bot desde el POS (ruta sin cambios, la orden se simuló con los mismos campos).
 

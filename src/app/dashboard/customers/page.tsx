@@ -14,6 +14,7 @@ import { Badge, EmptyState, InlineAlert, LoadingState } from '@/components/ui/Fe
 import { Icon } from '@/components/ui/Icon'
 import { Modal } from '@/components/ui/Overlay'
 import { useToast } from '@/components/ui/Toast'
+import { useDialog } from '@/lib/context/DialogContext'
 import { formatPhone, normalizePhone } from '@/lib/whatsapp/phone'
 import { ADDRESS_COLUMNS, coordsOf, mapUrlOf, parseMapInput, plainReference, sortAddresses, type SavedAddress } from '@/lib/customers'
 
@@ -50,6 +51,7 @@ export default function CustomersPage() {
     const { businessId, businessName, role } = useBusiness()
     const supabase = useMemo(() => createClient(), [])
     const toast = useToast()
+    const dialog = useDialog()
     const [list, setList] = useState<Customer[]>([])
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState(false)
@@ -152,6 +154,48 @@ export default function CustomersPage() {
         toast.success('Dirección guardada')
     }
 
+    const removeCustomer = async () => {
+        if (!current) return
+        const { count } = await supabase.from('orders').select('id', { count: 'exact', head: true }).eq('customer_id', current.id)
+        const orders = count ?? current.orders_count
+        const addrs = (current.customer_addresses || []).length
+        const who = `${titleOf(current)}${current.name && current.phone ? ` (${formatPhone(current.phone)})` : ''}`
+        const ok = await dialog.confirm({
+            title: '¿Eliminar este cliente?',
+            message: `Vas a eliminar a ${who}: se borran sus datos y ${addrs === 1 ? 'su dirección guardada' : `sus ${addrs} direcciones guardadas`}. `
+                + `${orders === 0 ? 'No tiene pedidos.' : `Sus ${orders} ${orders === 1 ? 'pedido no se borra' : 'pedidos no se borran'}: ${orders === 1 ? 'se queda' : 'se quedan'} en el historial, los reportes y los tickets con el nombre y la dirección que tenían.`} `
+                + 'Si vuelve a pedir, se registra otra vez como cliente nuevo. Esto no se puede deshacer.',
+            confirmText: 'Eliminar cliente', variant: 'danger',
+        })
+        if (!ok) return
+        setSaving(true); setError(null)
+        const { data, error: e } = await supabase.rpc('admin_delete_customer', { p_customer_id: current.id })
+        const r = (e ? null : data) as SaveResult | null
+        setSaving(false)
+        if (!r?.ok) { setError(friendly(r)); return }
+        setOpen(null); setAddress(null)
+        const all = await fetchList()
+        if (all) setList(all)
+        toast.success('Cliente eliminado')
+    }
+
+    const removeAddress = async () => {
+        if (!current || !address?.id) return
+        const ok = await dialog.confirm({
+            title: '¿Eliminar esta dirección?',
+            message: `Se quita «${address.address}» de las direcciones guardadas de ${titleOf(current)}. Los pedidos que ya la usaron no cambian.`,
+            confirmText: 'Eliminar dirección', variant: 'danger',
+        })
+        if (!ok) return
+        setSaving(true); setError(null)
+        const { data, error: e } = await supabase.rpc('admin_delete_customer_address', { p_address_id: address.id })
+        const r = (e ? null : data) as SaveResult | null
+        if (!r?.ok) { setSaving(false); setError(friendly(r)); return }
+        await refresh(current.id)
+        setSaving(false); setAddress(null)
+        toast.success('Dirección eliminada')
+    }
+
     if (!canEdit) {
         return <Page><EmptyState icon="lock" title="No tienes acceso a esta sección" description="Solo el propietario y el administrador editan clientes. Al vender, sus datos aparecen solos." /></Page>
     }
@@ -235,6 +279,7 @@ export default function CustomersPage() {
                                 <Switch id="cu-primary" label="Proponer primero esta dirección" checked={address.primary} onChange={(v) => setAddress({ ...address, primary: v })} />
                             </div>
                         </div>
+                        {address.id && <Button variant="danger-tinted" leadingIcon="trash" onClick={removeAddress} disabled={saving}>Eliminar dirección</Button>}
                         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
                     </form>
                 ) : (
@@ -263,7 +308,8 @@ export default function CustomersPage() {
                                         ))}
                                     </ListGroup>
                                 )}
-                                <Button variant="secondary" leadingIcon="plus" onClick={() => editAddress(null)}>Agregar dirección</Button>
+                                <Button block variant="secondary" leadingIcon="plus" onClick={() => editAddress(null)}>Agregar dirección</Button>
+                                <Button block variant="danger-tinted" leadingIcon="trash" onClick={removeCustomer} disabled={saving}>Eliminar cliente</Button>
                             </>
                         )}
                     </form>
