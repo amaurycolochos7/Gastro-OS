@@ -107,6 +107,10 @@ export type ChatState = {
     items: OrderItem[]
     serviceType: ServiceType
     address: string
+    /** Referencia guardada del cliente (solo cuando confirmó su dirección guardada). */
+    reference: string
+    /** La dirección del pedido es la que ya teníamos guardada (si da otra, se descartan su referencia y su ubicación). */
+    addressSaved: boolean
     location: { lat: number; lng: number; label: string } | null
     customerName: string
     pay: { kind: 'unknown' | 'exact' | 'amount'; amount: number }
@@ -142,7 +146,7 @@ export type ChatState = {
 }
 
 export const emptyState = (): ChatState => ({
-    stage: 'chatting', items: [], serviceType: 'unknown', address: '', location: null, customerName: '',
+    stage: 'chatting', items: [], serviceType: 'unknown', address: '', reference: '', addressSaved: false, location: null, customerName: '',
     pay: { kind: 'unknown', amount: 0 }, upsellAsked: false, ingAsked: false, proposal: '', proposedAddr: false, proposedName: false, sentItems: [], amending: false, waOrderId: '',
     greeted: false, menuAt: '', offtopicStreak: 0,
     summaryHash: '', confirmedAt: null, day: '', dayCalls: 0, closedDay: '', closedNotices: 0, seen: [],
@@ -162,7 +166,10 @@ export type TurnInput = {
 }
 
 /** Cliente que ya está registrado en el negocio (por su teléfono): lo que el bot puede confirmar en vez de preguntar. */
-export type KnownCustomer = { name: string; addresses: string[] }
+export type KnownCustomer = { name: string; addresses: KnownAddress[] }
+
+/** Dirección guardada: la escrita (vacía si solo se conoce su ubicación), la referencia y el punto del mapa. */
+export type KnownAddress = { address: string; reference: string; location: { lat: number; lng: number } | null }
 
 export type ModelMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 export type ModelCall = (messages: ModelMessage[], schema: Record<string, unknown>) => Promise<{ content: string; tokens: number }>

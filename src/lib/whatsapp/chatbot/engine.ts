@@ -8,7 +8,7 @@ import {
     bigOrderMessage, menuAlreadySent, nextQuestion, noDeliveryMessage, noPickupMessage, offTopicMessage, asksEta, asksWhere, etaMessage, openPoints, orderHash, pendingIngredientItems, pendingProposal, pickupAvailable, pointsInfo, proposalQuestion, renderLlevas, orderTotals, totalMessage, renderMenu, renderSummary, updatedMessage, upsellQuestion, welcomeFallback,
 } from './render'
 import { mxDate, scheduleStatus, scheduleSummary, timeLabel } from './schedule'
-import type { BotSettings, ChatState, HistoryMsg, IngredientAnswer, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
+import type { BotSettings, ChatState, HistoryMsg, IngredientAnswer, KnownAddress, Menu, ModelCall, ModelMessage, OrderItem, TurnInput, TurnResult } from './types'
 
 const MAX_HISTORY = 8
 const MAX_LINE_QTY = 30
@@ -20,6 +20,21 @@ export const cleanName = (s: string) =>
     s.replace(/[^\p{L}\s.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30)
 const cleanNotes = (s: string) => s.replace(/[^\p{L}\p{N}\s,.'-]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60)
 const cleanAddress = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 200)
+
+/** ¿La «dirección» que anotó la IA es la guardada repetida? (con o sin su referencia) */
+const isSavedAddress = (text: string, a: KnownAddress | undefined) => {
+    const t = norm(text).replace(/[^a-z0-9]+/g, ' ').trim()
+    const flat = (s: string) => norm(s).replace(/[^a-z0-9]+/g, ' ').trim()
+    return !!a?.address && !!t && (t === flat(a.address) || t === flat(`${a.address} ${a.reference}`) || t === flat(`${a.address} referencia ${a.reference}`))
+}
+
+/** El pedido va a la dirección guardada: con su referencia y su punto del mapa. */
+function applySaved(state: ChatState, a: KnownAddress) {
+    state.address = cleanAddress(a.address)
+    state.reference = a.reference.slice(0, 300)
+    state.location = a.location ? { ...a.location, label: '' } : null
+    state.addressSaved = true
+}
 
 const silent = (state: ChatState, reason: string, extra: Partial<TurnResult> = {}): TurnResult =>
     ({ parts: [], historyParts: [], state, pauseMinutes: 0, reason, tokens: 0, aiCalls: 0, ...extra })
@@ -139,7 +154,7 @@ export async function runTurn(args: {
     const prevItemsHash = orderHash(state)
     // Con el pedido ya en el local solo se pueden AGREGAR productos: lo demás (dirección, nombre, pago) no cambia por aquí.
     const hasSent = state.sentItems.length > 0
-    const frozen = { serviceType: state.serviceType, address: state.address, location: state.location, customerName: state.customerName, pay: { ...state.pay } }
+    const frozen = { serviceType: state.serviceType, address: state.address, reference: state.reference, addressSaved: state.addressSaved, location: state.location, customerName: state.customerName, pay: { ...state.pay } }
     const prevItems: OrderItem[] = JSON.parse(JSON.stringify(state.items))
 
     if (menu.available.length === 0) return silent(state, 'sin_menu', { parts: [noServiceMessage(businessName)], historyParts: [noServiceMessage(businessName)] })
@@ -156,7 +171,11 @@ export async function runTurn(args: {
         return silent(state, 'cerrado', { parts: msgs, historyParts: msgs })
     }
 
-    if (input.location) state.location = input.location
+    if (input.location) {
+        // Manda su ubicación: ya no aplica la dirección guardada (ni su referencia).
+        if (state.addressSaved && state.sentItems.length === 0) { state.address = ''; state.reference = ''; state.addressSaved = false }
+        state.location = input.location
+    }
 
     const userText = [
         input.text,
@@ -271,8 +290,17 @@ export async function runTurn(args: {
     const notice = (service === 'delivery' || askedDelivery) && !settings.delivery ? noDeliveryMessage(settings.pickup)
         : service === 'pickup' && !settings.pickup ? noPickupMessage() : ''
     if ((service === 'delivery' && settings.delivery) || (service === 'pickup' && settings.pickup)) state.serviceType = service
-    const addr = cleanAddress(out.order.address || '')
-    if (addr) state.address = addr
+    let addr = cleanAddress(out.order.address || '')
+    const saved = known?.addresses[0]
+    const echoesSaved = !!saved && isSavedAddress(addr, saved) && (state.proposal === 'address' || state.addressSaved)
+    if (echoesSaved) {
+        if (state.proposal === 'address') applySaved(state, saved)
+        addr = ''
+    } else if (addr) {
+        // Otra dirección: la referencia y el punto del mapa guardados eran de la anterior.
+        if (state.addressSaved) { state.reference = ''; state.location = input.location; state.addressSaved = false }
+        state.address = addr
+    }
     let name = cleanName(out.order.customer_name || '')
     // La IA no puede «adivinar» el nombre guardado del cliente: solo vale si él lo dijo o si aceptó la propuesta.
     if (name && known?.name && norm(name) === norm(known.name) && state.proposal !== 'name' && !norm(input.text).includes(norm(known.name.split(' ')[0] || '#'))) name = ''
@@ -284,13 +312,14 @@ export async function runTurn(args: {
     if (out.asked_anything_else) state.upsellAsked = true
     if (hasSent) {
         state.serviceType = frozen.serviceType; state.address = frozen.address; state.location = frozen.location
+        state.reference = frozen.reference; state.addressSaved = frozen.addressSaved
         state.customerName = frozen.customerName; state.pay = frozen.pay
         state.upsellAsked = true
     }
 
     // Cliente registrado: lo que se le propuso confirmar (su dirección o su nombre guardados).
     if (state.proposal === 'address' && !hasSent) {
-        if (!addr && !input.location && out.accepts_proposal && known?.addresses[0]) state.address = cleanAddress(known.addresses[0])
+        if (!echoesSaved && !addr && !input.location && out.accepts_proposal && saved) applySaved(state, saved)
         state.proposal = ''
     } else if (state.proposal === 'name' && !hasSent) {
         if (!name && out.accepts_proposal && known?.name) state.customerName = cleanName(known.name)
@@ -344,7 +373,7 @@ export async function runTurn(args: {
         state.amending = false
         state.upsellAsked = true
         state.sentItems = JSON.parse(JSON.stringify(state.items))
-        const msg = isUpdate ? updatedMessage() : closingMessage(state.customerName, state.serviceType)
+        const msg = isUpdate ? updatedMessage() : closingMessage(state.customerName, state.serviceType, state)
         return done([msg], [msg], isUpdate ? 'pedido_actualizado' : 'pedido_confirmado', {
             submit: isUpdate ? { kind: 'update', items: added } : { kind: 'create', items: JSON.parse(JSON.stringify(state.items)) },
         })

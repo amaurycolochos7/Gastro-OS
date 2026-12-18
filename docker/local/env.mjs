@@ -44,7 +44,7 @@ export function psql(sql, { quiet = false, user = 'postgres' } = {}) {
 /** Orden de las migraciones anteriores a esta entrega (orden en que se crearon). */
 export const BASE_SQL = ['schema', 'printing', 'realtime', 'whatsapp', 'delivery', 'customers', 'inventory-actor-guard', 'revoke-anon-execute',
     'shift-close', 'chatbot', 'wa-orders', 'bot-pickup', 'card-fee', 'sales-report', 'phone-login', 'product-extras', 'bot-schedule',
-    'offline-late-notices', 'branches', 'branch-service', 'web-menu', 'shift-extras', 'hardening', 'food-truck', 'order-edits', 'order-steps']
+    'offline-late-notices', 'branches', 'branch-service', 'web-menu', 'shift-extras', 'hardening', 'food-truck', 'order-edits', 'order-steps', 'customers-admin']
 
 export function applySql(names) {
     for (const n of names) {

@@ -78,3 +78,8 @@ Especificación: GastroOS_FoodTruck.md (6 fases). Sin push ni despliegue.
 - **TERMINADO** en local. Tocar agrega 1; editor en la misma fila (referencia `.git/proto-seleccion.html`).
 - Cola sin internet de `origin/main` contra la base migrada: `node tests/db/prod-outbox.mjs` (casos que fallan en la entrega).
 - Antes de publicar: sincronizar todos los equipos y decidir el permiso de descuento del cajero.
+
+## Octavo encargo (2026-12-17): apartado «Clientes» con direcciones guardadas (admin, POS y bot)
+- **TERMINADO** en local, sin push. Informe: `GASTROOS_ENTREGA_FINAL.md`, parte D. Migración aditiva `supabase/customers-admin.sql` (+ reversa).
+- Se despliega solo la app web (main). `services/whatsapp-bot` NO cambia: el motor de la conversación vive en `src/lib/whatsapp/chatbot`.
+- Pruebas: `tests/db/customers.test.mjs`, `tests/bot/address.test.mjs`, `tests/sales/customers.mjs`.

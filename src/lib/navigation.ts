@@ -46,6 +46,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { href: '/dashboard/menu', label: 'Menú', icon: 'book', rule: { kind: 'permission', permission: 'product:create' } },
             { href: '/dashboard/menu/recipes', label: 'Recetas', icon: 'flask', rule: { kind: 'permission', permission: 'recipe:edit' } },
             { href: '/dashboard/inventory', label: 'Inventario', icon: 'box', rule: { kind: 'permission', permission: 'inventory:adjust' } },
+            { href: '/dashboard/customers', label: 'Clientes', icon: 'user', rule: { kind: 'roles', roles: ['OWNER', 'ADMIN'] } },
         ],
     },
     {

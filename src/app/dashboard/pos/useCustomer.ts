@@ -2,11 +2,12 @@
 
 // Datos del cliente de la orden: nombre o mesa, teléfono (y si tiene WhatsApp), domicilio y
 // clientes frecuentes.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
 import { isOnline, withTimeout } from '@/lib/offline/net'
 import { searchCustomersLocal } from '@/lib/offline/pos-cache'
+import { ADDRESS_COLUMNS, orderReference } from '@/lib/customers'
 import { recentAddresses, type CustomerHit } from './model'
 
 export function useCustomer({ supabase, businessId, editing }: { supabase: SupabaseClient; businessId: string; editing: boolean }) {
@@ -26,6 +27,8 @@ export function useCustomer({ supabase, businessId, editing }: { supabase: Supab
     const [deliveryReference, setDeliveryReference] = useState('')
     const [payWith, setPayWith] = useState('')
     const [showAllAddresses, setShowAllAddresses] = useState(false)
+    // Lo que se llenó solo al reconocer el teléfono: si cambian el número, se quita (no lo que escribió el cajero).
+    const filled = useRef<{ phone: string; name: string; address: string; reference: string } | null>(null)
 
     // Estado de WhatsApp: al abrir y cada 2 min (si se desconecta, el POS lo avisa).
     useEffect(() => {
@@ -49,7 +52,7 @@ export function useCustomer({ supabase, businessId, editing }: { supabase: Supab
             if (isOnline()) {
                 const safe = raw.replace(/[%,()*\\:."']/g, ' ').trim()
                 let q = supabase.from('customers')
-                    .select('id, name, phone, orders_count, customer_addresses(address, reference, last_used_at)')
+                    .select(`id, name, phone, orders_count, customer_addresses(${ADDRESS_COLUMNS})`)
                     .eq('business_id', businessId)
                     .order('last_order_at', { ascending: false })
                     .limit(6)
@@ -85,18 +88,44 @@ export function useCustomer({ supabase, businessId, editing }: { supabase: Supab
         return () => clearTimeout(t)
     }, [typedPhone, waEnabled])
 
-    const clearSuggestions = () => { setSelectedCustomer(null); setCustHits([]); setCustSearchFor(null); setAddrChoice('new') }
+    // Teléfono completo de un cliente guardado: aparece sin tocar nada (sin pisar lo ya escrito).
+    useEffect(() => {
+        const t = setTimeout(() => {
+            const f = filled.current
+            if (f && f.phone !== typedPhone) {
+                filled.current = null
+                setTableNumber((v) => (v === f.name ? '' : v))
+                setDeliveryAddress((v) => (v === f.address ? '' : v))
+                setDeliveryReference((v) => (v === f.reference ? '' : v))
+                setSelectedCustomer(null); setAddrChoice('new')
+            }
+            if (!typedPhone || editing || selectedCustomer) return
+            const hit = custHits.find((h) => h.phone === typedPhone)
+            if (!hit) return
+            const a = recentAddresses(hit)[0]
+            const useAddress = !!a && !deliveryAddress.trim() && !deliveryReference.trim()
+            const name = !tableNumber.trim() ? hit.name ?? '' : ''
+            filled.current = { phone: typedPhone, name, address: useAddress ? a.address : '', reference: useAddress ? orderReference(a) : '' }
+            setSelectedCustomer(hit); setCustHits([]); setCustSearchFor(null)
+            if (name) setTableNumber(name)
+            if (useAddress) { setAddrChoice(0); setDeliveryAddress(a.address); setDeliveryReference(orderReference(a)) }
+        }, 0)
+        return () => clearTimeout(t)
+    }, [typedPhone, custHits, editing, selectedCustomer, tableNumber, deliveryAddress, deliveryReference])
+
+    const clearSuggestions = () => { filled.current = null; setSelectedCustomer(null); setCustHits([]); setCustSearchFor(null); setAddrChoice('new') }
     const resetDeliveryFields = () => { setDeliveryAddress(''); setDeliveryReference(''); setPayWith(''); clearSuggestions() }
 
     /** Elegir un cliente sugerido: llena nombre, teléfono y su dirección más reciente. */
     const pickCustomer = (c: CustomerHit) => {
+        filled.current = null
         setTableNumber(c.name ?? '')
         setCustomerPhone(c.phone ? formatPhone(c.phone) : '')
         setSelectedCustomer(c)
         setCustHits([]); setCustSearchFor(null)
         const addrs = recentAddresses(c)
         if (addrs.length) {
-            setAddrChoice(0); setDeliveryAddress(addrs[0].address); setDeliveryReference(addrs[0].reference ?? '')
+            setAddrChoice(0); setDeliveryAddress(addrs[0].address); setDeliveryReference(orderReference(addrs[0]))
         } else {
             setAddrChoice('new')
         }
@@ -106,7 +135,7 @@ export function useCustomer({ supabase, businessId, editing }: { supabase: Supab
         setAddrChoice(i)
         if (i === 'new') { setDeliveryAddress(''); setDeliveryReference(''); return }
         const a = recentAddresses(selectedCustomer)[i]
-        if (a) { setDeliveryAddress(a.address); setDeliveryReference(a.reference ?? '') }
+        if (a) { setDeliveryAddress(a.address); setDeliveryReference(orderReference(a)) }
     }
 
     return {

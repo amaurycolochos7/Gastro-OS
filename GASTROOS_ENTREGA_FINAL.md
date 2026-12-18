@@ -4,6 +4,43 @@
 
 Este informe tiene dos partes: **A. Modo «Food truck · Una persona»** (lo nuevo) y **B. Endurecimiento y rediseño anterior**, que sigue vigente.
 
+# D. Apartado «Clientes» con direcciones guardadas (octavo encargo)
+
+Escrito para: el propietario que decide si se publica. Solo local; sin push, producción ni mensajes reales.
+
+## Qué hay
+- **Administración → Catálogo → Clientes** (`/dashboard/customers`, solo dueño y administrador): lista (solo número, o número con nombre), búsqueda por nombre o teléfono, «Nuevo cliente», editar nombre y teléfono, y por cada dirección: dirección escrita, referencias, ubicación (pegar enlace de Google Maps o coordenadas; «Abrir mapa») y «Proponer primero esta dirección». La ubicación GPS que manda el cliente al bot se conserva y se puede abrir.
+- **POS**: al escribir el teléfono completo aparecen solos nombre, dirección y referencias (sin pisar lo ya escrito; si se corrige el número se quitan). Por nombre se ofrece la sugerencia. En Domicilio la dirección y la referencia siempre están visibles y se editan solo para ese pedido.
+- **Bot**: con dirección guardada y servicio a domicilio pregunta «¿Te lo llevamos a *…*? Referencia: … Respóndeme sí, o mándame la otra dirección (o tu ubicación)». Si confirma, resumen, confirmación y pedido llevan dirección, referencia y mapa guardados. Si da otra, se usa la nueva sin la referencia ni el mapa viejos.
+- Ticket e impresión: mismos campos (`delivery_address`, `delivery_reference`); sin cambio de formato.
+
+## Reglas (para que las apruebes)
+- Permisos: dueño y administrador escriben (por funciones de la base); el cajero solo lee para vender; otro negocio no ve ni cambia nada (RLS + función comprueba el rol).
+- **Qué actualiza la dirección guardada**: lo que escribe el negocio no se pisa nunca (nombre, referencia ni mapa); un pedido solo suma uso y, si la dirección no tenía ubicación, completa el GPS. Una dirección distinta se guarda aparte (nunca reemplaza). Lo aprendido de pedidos (no escrito por el negocio) se actualiza como hasta hoy. Se propone primero la «principal»; si no hay, la más reciente.
+- Teléfono repetido al editar: mensaje claro con el nombre del otro cliente; no se fusiona ni borra nada. Nombre repetido sin teléfono: igual.
+- Las referencias escritas por el negocio las ve el cliente cuando el bot le confirma su dirección.
+- No hay botón de borrar direcciones ni clientes (no se pidió).
+
+## Error conocido corregido
+Poner teléfono a un cliente que existía sin él daba error 27000 (el trigger tocaba la orden que se guardaba). La fusión pasó a un trigger AFTER (`merge_customer_after_order`); además conserva lo escrito por el negocio.
+
+## Migración y despliegue
+1. Respaldo, y `supabase/customers-admin.sql` (idempotente; columnas nuevas nulas/falsas, copia lat/lng de referencias existentes sin tocarlas; no altera datos). La app publicada sigue funcionando con la migración aplicada (probado: lecturas y altas con las columnas antiguas).
+2. Después, publicar main (app web). Con la migración sin aplicar, el POS no encuentra clientes (consulta columnas nuevas) y el bot pregunta datos normal: por eso va primero la migración.
+3. **No se despliega `services/whatsapp-bot`** (sin cambios).
+- Reversa: `supabase/customers-admin-rollback.sql` (quita funciones y trigger nuevos, restaura la función anterior; deja columnas y datos; vuelve el error 27000).
+- Dispositivos sin internet: las copias locales viejas siguen sirviendo (campos nuevos opcionales); se actualizan a los 5 min de abrir con internet. Un pedido hecho sin internet no cambia lo escrito por el negocio.
+
+## Resultados (local)
+- tsc limpio; design QA `--strict` sin bloqueantes; `check-compat` 0 problemas (110 JS, 9 CSS); unitarias 6/6 archivos sin fallas; eslint: 1 error previo (TicketPreview) y 1 aviso previo.
+- Base: `tests/db/*.test.mjs` 63/63 (nuevo `customers.test.mjs`: permisos, otro negocio, duplicados, no pisar, fusión sin 27000, compatibilidad con la app publicada); reversa y re-aplicación probadas.
+- Bot: `tests/bot/address.test.mjs` 6/6 con el servicio real y la base local, IA y envío simulados (no salió ningún mensaje): confirmar, dar otra, cambiar tras confirmar, IA que repite la dirección, mandar ubicación, solo GPS guardado.
+- Pantallas: `tests/sales/customers.mjs` 5/5 (admin editar y duplicado, POS autocompletado en escritorio/tablet/teléfono, cajero sin acceso) sin desbordes ni errores de página. Capturas: `docs/entrega-capturas/clientes/`.
+- Ventas existentes: `tests/sales/flows.mjs` 24/24.
+
+## Sin probar
+- Safari 12 / iPad físico (solo `check-compat` estático); bot real con IA y WhatsApp reales; «Aceptar» pedido del bot desde el POS (ruta sin cambios, la orden se simuló con los mismos campos).
+
 # A. Punto de venta en una sola pantalla y diseño para todo el sistema (sexto encargo)
 
 Rama `hardening/candidato-local`. **Sin push, despliegue ni producción.** Sustituye a la quinta entrega (Vender · Pedidos ·

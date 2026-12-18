@@ -91,7 +91,7 @@ export async function handleWebOrder(db: Db, args: { businessId: string; busines
     const items: OrderItem[] = row.items.map(i => ({ productId: i.product_id, quantity: i.quantity, notes: i.notes || '', ing: i.notes ? 'custom' as const : 'all' as const }))
     const state: ChatState = {
         ...emptyState(), stage: 'confirmed', items, sentItems: items, serviceType: row.service_type,
-        address: row.address || '', location: row.location_lat != null && row.location_lng != null ? { lat: Number(row.location_lat), lng: Number(row.location_lng), label: '' } : null,
+        address: row.address || '', reference: row.reference || '', location: row.location_lat != null && row.location_lng != null ? { lat: Number(row.location_lat), lng: Number(row.location_lng), label: '' } : null,
         customerName: row.customer_name, pay: row.pay_with != null ? { kind: 'amount', amount: Number(row.pay_with) } : { kind: 'unknown', amount: 0 },
         greeted: true, waOrderId: req.id as string, confirmedAt: now.toISOString(),
     }

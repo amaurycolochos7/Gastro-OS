@@ -5,6 +5,7 @@ import { Input, CurrencyInput, SegmentedControl, PHONE_KEYPAD_PROPS, phoneDigits
 import { InlineAlert } from '@/components/ui/Feedback'
 import { normalizePhone, formatPhone } from '@/lib/whatsapp/phone'
 import { recentAddresses, VISIBLE_ADDRESSES, type ServiceType } from './model'
+import { plainReference } from '@/lib/customers'
 import type { PosController } from './usePosController'
 
 /** Cliente y servicio. El nombre está siempre a un toque; el teléfono busca y registra solo. */
@@ -83,8 +84,8 @@ export function CustomerSection({ pos }: { pos: PosController }) {
                             {addresses.map((a, i) => ({ a, i })).filter(({ i }) => i < VISIBLE_ADDRESSES || i === c.addrChoice).map(({ a, i }) => (
                                 <button key={`${i}-${a.address}`} type="button" role="radio" aria-checked={c.addrChoice === i}
                                     className={`pos-addr-choice ${c.addrChoice === i ? 'active' : ''}`} onClick={() => c.chooseAddress(i)}>
-                                    <span className="pos-addr-main"><Icon name="pin" size={16} className="pos-inline-icon" /> {a.address}{i === 0 ? ' (última)' : ''}</span>
-                                    {a.reference && <span className="pos-addr-ref">{a.reference}</span>}
+                                    <span className="pos-addr-main"><Icon name="pin" size={16} className="pos-inline-icon" /> {a.address}{a.is_primary ? ' (principal)' : i === 0 ? ' (última)' : ''}</span>
+                                    {plainReference(a.reference) && <span className="pos-addr-ref">{plainReference(a.reference)}</span>}
                                 </button>
                             ))}
                             {addresses.length > VISIBLE_ADDRESSES && (
@@ -97,12 +98,9 @@ export function CustomerSection({ pos }: { pos: PosController }) {
                             </button>
                         </div>
                     )}
-                    {(addresses.length === 0 || c.addrChoice === 'new') && (
-                        <>
-                            <Input placeholder="Dirección" aria-label="Dirección de entrega" autoComplete="off" value={c.deliveryAddress} onChange={(e) => c.setDeliveryAddress(e.target.value)} />
-                            <Input placeholder="Referencia: portón negro… (opcional)" aria-label="Referencia para el repartidor" autoComplete="off" value={c.deliveryReference} onChange={(e) => c.setDeliveryReference(e.target.value)} />
-                        </>
-                    )}
+                    {/* Siempre a la vista y editables para este pedido; la dirección guardada no se pisa. */}
+                    <Input placeholder="Dirección" aria-label="Dirección de entrega" autoComplete="off" value={c.deliveryAddress} onChange={(e) => c.setDeliveryAddress(e.target.value)} />
+                    <Input placeholder="Referencia: portón negro… (opcional)" aria-label="Referencia para el repartidor" autoComplete="off" value={c.deliveryReference} onChange={(e) => c.setDeliveryReference(e.target.value)} />
                     <div className="till-delivery__pay">
                         <label htmlFor="pos-pay-with">Paga con</label>
                         <CurrencyInput id="pos-pay-with" placeholder="500" value={c.payWith} onChange={(e) => c.setPayWith(e.target.value)} />

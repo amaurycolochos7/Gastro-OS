@@ -3,6 +3,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { kvGet, kvSet } from './store'
+import { ADDRESS_COLUMNS, type SavedAddress } from '@/lib/customers'
 import { withTimeout } from './net'
 
 export interface CachedCustomer {
@@ -11,7 +12,7 @@ export interface CachedCustomer {
     phone: string | null
     orders_count: number
     last_order_at?: string | null
-    customer_addresses: { address: string; reference: string | null; last_used_at: string | null }[] | null
+    customer_addresses: SavedAddress[] | null
 }
 
 const CUSTOMERS_EVERY_MS = 5 * 60_000
@@ -46,7 +47,7 @@ export async function syncCustomers(supabase: SupabaseClient, biz: string, force
     try {
         const { data, error } = await withTimeout(
             supabase.from('customers')
-                .select('id, name, phone, orders_count, last_order_at, customer_addresses(address, reference, last_used_at)')
+                .select(`id, name, phone, orders_count, last_order_at, customer_addresses(${ADDRESS_COLUMNS})`)
                 .eq('business_id', biz)
                 .order('last_order_at', { ascending: false })
                 .limit(CUSTOMERS_MAX),
@@ -85,8 +86,12 @@ export async function rememberCustomerLocal(biz: string, c: { name: string | nul
     cur.orders_count = (cur.orders_count || 0) + 1
     cur.last_order_at = now
     if (c.address) {
-        const addrs = (cur.customer_addresses || []).filter((a) => fold(a.address) !== fold(c.address as string))
-        const first: { address: string; reference: string | null; last_used_at: string | null } = { address: c.address, reference: c.reference, last_used_at: now }
+        const prev = (cur.customer_addresses || []).find((a) => fold(a.address) === fold(c.address as string))
+        const addrs = (cur.customer_addresses || []).filter((a) => a !== prev)
+        // Lo que escribió el negocio no se cambia con un pedido (igual que en la base).
+        const first: SavedAddress = prev && prev.admin_edited_at
+            ? { ...prev, last_used_at: now }
+            : { ...prev, address: c.address, reference: c.reference || prev?.reference || null, last_used_at: now }
         cur.customer_addresses = [first].concat(addrs)
     }
     const next = idx >= 0 ? list.filter((_, i) => i !== idx) : list

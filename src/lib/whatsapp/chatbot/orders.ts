@@ -67,6 +67,7 @@ export async function submitToPos(db: Db, args: {
             customer_name: state.customerName || null,
             service_type: state.serviceType,
             address: state.address || null,
+            delivery_reference: state.reference || null,
             location_lat: state.location ? state.location.lat : null,
             location_lng: state.location ? state.location.lng : null,
             pay_with: state.pay.kind === 'amount' ? state.pay.amount : null,

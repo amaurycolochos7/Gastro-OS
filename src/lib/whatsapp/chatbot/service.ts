@@ -4,6 +4,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { botSendMessage, botSendTyping, sessionKeyFor } from '../bot'
 import { normalizePhone, toWhatsApp } from '../phone'
+import { ADDRESS_COLUMNS, LOCATION_ONLY_ADDRESS, coordsOf, plainReference, sortAddresses, type SavedAddress } from '@/lib/customers'
 import { MENU_MARK, chatGate, runTurn } from './engine'
 import { LIMITS, screenIncoming } from './guard'
 import { loadMenu } from './menu'
@@ -12,7 +13,7 @@ import { submitToPos } from './orders'
 import { handleWebOrder, parseWebCode } from './web-order'
 import { audioFailedMessage, cantChangeMessage, submitFailedMessage } from './render'
 import { transcribeAudio } from './transcribe'
-import { botSettingsFromRow, emptyState, type BotSettings, type ChatState, type HistoryMsg } from './types'
+import { botSettingsFromRow, emptyState, type BotSettings, type ChatState, type HistoryMsg, type KnownCustomer } from './types'
 
 export type InboundPayload = {
     sessionKey: string
@@ -191,6 +192,21 @@ async function run(q: Queue) {
     }
 }
 
+type CustomerRow = { name: string | null; customer_addresses: SavedAddress[] | null }
+
+/** Lo que el bot puede confirmar de un cliente registrado: su nombre y sus direcciones (la principal primero). */
+export function knownCustomer(cust: CustomerRow): KnownCustomer {
+    const addresses = sortAddresses(cust.customer_addresses).map(a => {
+        const text = (a.address || '').trim()
+        const point = coordsOf(a)
+        const written = text === LOCATION_ONLY_ADDRESS ? '' : text.slice(0, 200)
+        // Un enlace de mapa sin coordenadas viaja dentro de la referencia.
+        const reference = [plainReference(a.reference), !point && a.map_url ? `Mapa: ${a.map_url}` : ''].filter(Boolean).join(' · ').slice(0, 300)
+        return { address: written, reference, location: point }
+    }).filter(a => a.address || a.location)
+    return { name: String(cust.name || '').replace(/[^\p{L}\s.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30), addresses: addresses.slice(0, 3) }
+}
+
 type ChatRow = { state: unknown; history: unknown; paused_until: string | null; last_in_at: string | null }
 
 const hydrate = (raw: unknown): ChatState => ({ ...emptyState(), ...((raw && typeof raw === 'object') ? raw as Partial<ChatState> : {}) })
@@ -265,14 +281,9 @@ async function processTurn(q: Queue) {
         loadMenu(db, q.businessId, settings),
         db.from('businesses').select('name').eq('id', q.businessId).maybeSingle(),
         // ¿Ya es cliente? (se registra solo al guardar pedidos): se le confirma su nombre y su dirección en vez de preguntarlos.
-        db.from('customers').select('name, customer_addresses(address, reference, last_used_at)').eq('business_id', q.businessId).eq('phone', q.phone).maybeSingle(),
+        db.from('customers').select(`name, customer_addresses(${ADDRESS_COLUMNS})`).eq('business_id', q.businessId).eq('phone', q.phone).maybeSingle(),
     ])
-    const rawAddrs = ((cust?.customer_addresses || []) as { address: string; reference: string | null; last_used_at: string | null }[])
-        .filter(a => a.address && a.address.trim())
-        .sort((a, b) => String(b.last_used_at || '').localeCompare(String(a.last_used_at || '')))
-    const known = cust
-        ? { name: String(cust.name || '').replace(/[^\p{L}\s.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30), addresses: rawAddrs.slice(0, 3).map(a => `${a.address.trim()}${a.reference && a.reference.trim() ? `, ${a.reference.trim()}` : ''}`.slice(0, 200)) }
-        : null
+    const known = cust ? knownCustomer(cust as unknown as CustomerRow) : null
     const businessName = (biz?.name as string) || 'nuestro negocio'
 
     const result = await runTurn({ businessName, settings, menu, state, history, input: { text, location, pushname, fromAudio, known }, callModel, now })

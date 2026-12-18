@@ -1,4 +1,5 @@
 // Tipos y funciones puras del punto de venta (sin React).
+import { sortAddresses, type SavedAddress } from '@/lib/customers'
 import type { Product, Category, CashRegister, PaymentMethod, ProductExtra } from '@/lib/types'
 import type { LocalEdit, LocalOrder, LocalOrderItem, LocalPayment, OrderDetailsPatch } from '@/lib/offline/pos-ops'
 import { normalizePhone } from '@/lib/whatsapp/phone'
@@ -159,14 +160,11 @@ export interface CustomerHit {
     name: string | null
     phone: string | null
     orders_count: number
-    customer_addresses: { address: string; reference: string | null; last_used_at: string | null }[] | null
+    customer_addresses: SavedAddress[] | null
 }
 
-/** Direcciones del cliente, la más reciente primero. En la orden se muestran 2; el resto en "Ver más". */
-export const recentAddresses = (c: CustomerHit | null) =>
-    (c?.customer_addresses ?? [])
-        .slice()
-        .sort((a, b) => String(b.last_used_at ?? '').localeCompare(String(a.last_used_at ?? '')))
+/** Direcciones del cliente: la principal y luego la más reciente. En la orden se muestran 2; el resto en "Ver más". */
+export const recentAddresses = (c: CustomerHit | null) => sortAddresses(c?.customer_addresses)
 export const VISIBLE_ADDRESSES = 2
 /** Cuentas abiertas que se dibujan de inicio (el resto, con «Ver las N restantes»). */
 export const VISIBLE_ORDERS = 24

@@ -125,7 +125,8 @@ export function renderSummary(state: ChatState, menu: Menu, points: PickupPoint[
     if (state.serviceType === 'delivery') {
         where.push(`${E.scooter} *A domicilio*`)
         if (state.address) where.push(`${E.pin} ${state.address}`)
-        if (state.location) where.push(`${E.pin} Ubicación recibida`)
+        if (state.reference) where.push(`Referencia: ${state.reference}`)
+        if (state.location) where.push(`${E.pin} ${state.addressSaved ? `Ubicación guardada: ${mapsLink(state.location.lat, state.location.lng)}` : 'Ubicación recibida'}`)
     } else if (state.serviceType === 'pickup') {
         if (points.length === 1) where.push(`${E.bag} *Para recoger en ${points[0].name}*`)
         else if (points.length > 1) where.push(`${E.bag} *Para recoger*
@@ -157,15 +158,17 @@ export function missingFields(state: ChatState, settings: Pick<BotSettings, 'del
 /** Huella del pedido: si cambia después de mostrar el resumen, hay que volver a confirmarlo. */
 export function orderHash(state: ChatState): string {
     const items = [...state.items].sort((a, b) => a.productId.localeCompare(b.productId) || a.notes.localeCompare(b.notes)).map(i => `${i.productId}x${i.quantity}:${i.notes}:${i.ing}`).join('|')
-    return [items, state.serviceType, state.address, state.location ? `${state.location.lat},${state.location.lng}` : '', state.customerName, state.pay.kind, state.pay.amount].join('#')
+    return [items, state.serviceType, state.address, state.reference, state.location ? `${state.location.lat},${state.location.lng}` : '', state.customerName, state.pay.kind, state.pay.amount].join('#')
 }
 
 // ── Avisos fijos (no pasan por la IA) ──────────────────────────────────────
 
 export const CONFIRM_ASK = 'Si todo está bien, respóndeme *sí* y dejo tu pedido confirmado. Si quieres cambiar algo, dime qué.'
 
-export const closingMessage = (name: string, serviceType: ChatState['serviceType']) =>
+export const closingMessage = (name: string, serviceType: ChatState['serviceType'], saved?: Pick<ChatState, 'address' | 'reference' | 'addressSaved'>) =>
     `${E.check} ¡Listo${name ? `, ${name}` : ''}! Ya mandé tu pedido al local.\n` +
+    // Con la dirección guardada se repite a dónde va y con qué referencia.
+    (serviceType === 'delivery' && saved?.addressSaved ? `${E.pin} ${saved.address || 'Tu ubicación guardada'}${saved.reference ? `\nReferencia: ${saved.reference}` : ''}\n` : '') +
     `En cuanto lo acepten te aviso por aquí${serviceType === 'delivery' ? ' y te confirmamos el tiempo de entrega' : ''}.`
 
 export const offTopicMessage = (business: string) =>
@@ -267,9 +270,12 @@ export function pendingProposal(state: ChatState, settings: Pick<BotSettings, 'd
 }
 
 export function proposalQuestion(kind: 'address' | 'name', known: KnownCustomer): string {
-    return kind === 'address'
-        ? `¿Te lo llevamos a *${known.addresses[0]}*? Si es otra dirección, mándamela (o tu ubicación).`
-        : `Tu pedido queda a nombre de *${known.name}*. ¿Está bien? Si es a nombre de otra persona, dime cuál.`
+    if (kind === 'name') return `Tu pedido queda a nombre de *${known.name}*. ¿Está bien? Si es a nombre de otra persona, dime cuál.`
+    const a = known.addresses[0]
+    const ref = a.reference ? `\nReferencia: ${a.reference}` : ''
+    return a.address
+        ? `¿Te lo llevamos a *${a.address}*?${ref}\nRespóndeme *sí*, o mándame la otra dirección (o tu ubicación).`
+        : `¿Te lo llevamos a la misma ubicación que tenemos guardada?${a.location ? `\n${mapsLink(a.location.lat, a.location.lng)}` : ''}${ref}\nRespóndeme *sí*, o mándame la otra dirección (o tu ubicación).`
 }
 
 /** Respuesta a «¿cuánto sería?»: solo el total del pedido que lleva. */
